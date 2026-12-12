@@ -48,7 +48,15 @@ cat "$OUT/hardware.txt"
 CC_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0} | head -1 | tr -d .)
 PREC=""
 if [ "$CC_CAP" -lt 80 ]; then PREC="-DPRECISION_FLOAT"; fi
-echo "arch=sm_$CC_CAP precision=${PREC:-bf16}" >> "$OUT/hardware.txt"
+GPU_MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i ${CUDA_VISIBLE_DEVICES:-0} | head -1)
+# Small GPUs (e.g. 11 GB RTX 2080 Ti, fp32): the 96x55 pixel rollout + im2col
+# buffers at 4096 agents / minibatch 65536 do not fit. Shrink both stock and
+# pixel runs identically so they stay comparable on that hardware.
+TRAIN_EXTRA=${TRAIN_EXTRA:-}
+if [ -z "$TRAIN_EXTRA" ] && [ "$GPU_MEM" -lt 20000 ]; then
+    TRAIN_EXTRA="--vec.total_agents=2048 --train.minibatch_size=16384"
+fi
+echo "arch=sm_$CC_CAP precision=${PREC:-bf16} gpu_mem_mib=$GPU_MEM train_extra='${TRAIN_EXTRA}'" >> "$OUT/hardware.txt"
 
 # 1. build
 build() {  # name extra_flags
@@ -92,7 +100,7 @@ train() {  # bin run_id steps async seed [extra...]
     timeout "$RUN_TIMEOUT" "./$bin" train --base.run_id="$id" --base.seed="$seed" \
         --base.async="$async" --train.total_timesteps="$steps" \
         --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" \
-        --base.eval_episodes=2048 --sweep.downsample=64 "$@" \
+        --base.eval_episodes=2048 --sweep.downsample=64 $TRAIN_EXTRA "$@" \
         > "$OUT/logs/$id.stdout" 2>&1
     local rc=$?
     local t1=$(date +%s.%N)
@@ -120,7 +128,7 @@ if [ -n "$NSYS" ]; then
             ./puffer_pixels train --base.profile=1 --base.seed=$first --base.async=$mode \
             --base.run_id="nsys-pixels-async$mode" --train.total_timesteps=8000000 \
             --base.log_dir="$OUT/nsys" --base.checkpoint_dir="$OUT/ckpt" \
-            --base.eval_episodes=0 > "$OUT/nsys/pixels-async$mode.log" 2>&1
+            --base.eval_episodes=0 $TRAIN_EXTRA > "$OUT/nsys/pixels-async$mode.log" 2>&1
         "$NSYS" stats --force-export=true --report cuda_gpu_kern_sum,cuda_api_sum,nvtx_sum,cuda_gpu_mem_time_sum \
             --format csv -o "$OUT/nsys/pixels-async$mode" "$OUT/nsys/pixels-async$mode.nsys-rep" \
             > /dev/null 2>&1 || true
