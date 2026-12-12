@@ -1,0 +1,27 @@
+# parity run 2026-12-12T16:17:56Z
+host: Darwin MacBook-Pro-von-Sebastian.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:44:56 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6041 arm64
+cc: Apple clang version 21.0.0 (clang-2100.4.1.1)
+pinned upstream: 64e45702080a4fd60873ba0fbd0de6f08a16520b
+HEAD: 640ec188ae08bfc1c0cb05382e472f469a7bcb27
+
+## 1. stock build unchanged (preprocessed breakout.h, default flags)
+float obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+bf16(native-train) obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+
+## 2-3. sim parity and frame checks
+record: envs=64 steps=20000 episodes=3550 brick_hits=25559 trace_hash=882c5efb
+pixels: 96x55 (scale 6) = 5280 bytes/obs, uint8, 1 channel, row-major [y][x]
+replay: envs=64 steps=20000 episodes=3550 trace_hash=882c5efb
+sim parity: 0/1280000 step records differ (first at -1)
+initial frames: 0/64 differ from the reference post-reset frame
+terminal->reset: 0/3550 fail (state reset + brick band == reset frame)
+write coverage: 0 sampled frames depend on prior buffer contents
+layout: 0/292616 brick/paddle centre checks failed
+crop==direct window: 0/10764 windows differ
+vs 96x96 supersampled reference: 91 frames, mean |d|=0.0025, max |d|=2, px |d|>1: 0.0050%, px |d|>8: 0.0000%
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+
+## 4. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+bench[stock]: obs_bytes=472  puf_step=128.6 ns/agent-step (frameskip 3)  obs_write_only=36.5 ns  => sim~92.1 ns
+bench[pixels]: obs_bytes=5280  puf_step=3384.0 ns/agent-step (frameskip 3)  obs_write_only=3083.8 ns  => sim~300.2 ns

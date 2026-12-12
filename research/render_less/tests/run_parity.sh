@@ -15,7 +15,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
     LD=(-framework Cocoa -framework IOKit -framework CoreVideo -framework OpenGL)
 else
     RL=raylib-5.5_linux_amd64
-    LD=(-L/usr/lib64 -l:libGL.so.1 -ldl -lpthread)
+    LD=(-L/usr/lib64 -Wl,-rpath-link,/usr/lib64 -l:libGL.so.1 -ldl -lpthread)
 fi
 CC=${CC:-clang}
 INC=(-I. -Isrc -Iocean/breakout -Ivendor -I$RL/include)
@@ -42,16 +42,17 @@ for v in pin cur; do
             > "$OUT/build/pre_${v}${prec:+_bf16}.i"
     done
 done
-# The only allowed difference is __LINE__ inside assert() messages (lines shift).
+# The only allowed difference is __FILE__/__LINE__ inside assert() messages.
 for f in "$OUT"/build/pre_*.i; do
-    sed -E 's/"breakout\.h", [0-9]+/"breakout.h", L/' "$f" > "${f%.i}.norm"
+    sed -E 's/"[^"]*breakout\.h", [0-9]+/"breakout.h", L/' "$f" > "${f%.i}.norm"
 done
 for pair in "pin cur float" "pin_bf16 cur_bf16 bf16(native-train)"; do
     set -- $pair
     if cmp -s "$OUT/build/pre_$1.norm" "$OUT/build/pre_$2.norm"; then
-        echo "$3 obs path: identical to pinned upstream (modulo assert __LINE__)"
+        echo "$3 obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)"
     else
-        echo "$3 obs path: DIFFERS from pinned upstream"; diff "$OUT/build/pre_$1.norm" "$OUT/build/pre_$2.norm" | head
+        echo "$3 obs path: DIFFERS from pinned upstream"
+        diff "$OUT/build/pre_$1.norm" "$OUT/build/pre_$2.norm" | head || true
     fi
 done
 echo
