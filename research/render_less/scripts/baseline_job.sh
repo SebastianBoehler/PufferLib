@@ -29,7 +29,9 @@ PX_STEPS=${PX_STEPS:-55000000}
 STOCK_STEPS=${STOCK_STEPS:-55000000}
 RUN_TIMEOUT=${RUN_TIMEOUT:-900}
 export LD_LIBRARY_PATH="$NCCL_DIR/lib:$CUDA_HOME/lib64:${TOOLCHAIN_LIB:-}:${LD_LIBRARY_PATH:-}"
-export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+# Env workers use explicit omp num_threads(vec.num_threads); don't cap OpenMP.
+export OPENBLAS_NUM_THREADS=1
+unset OMP_NUM_THREADS
 
 log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
 
@@ -37,7 +39,8 @@ log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
 {
     echo "date_utc: $(date -u +%FT%TZ)"
     echo "host: $(hostname)  slurm_job: ${SLURM_JOB_ID:-none}  partition: ${SLURM_JOB_PARTITION:-none}"
-    echo "cpus_allocated: ${SLURM_CPUS_PER_TASK:-?}  nproc: $(nproc)"
+    echo "cpus_allocated: ${SLURM_CPUS_PER_TASK:-?}  nproc: $(nproc)  affinity: $(taskset -cp $$ | sed 's/.*: //')"
+    echo "threads_per_core: $(lscpu | awk -F: '/Thread\(s\) per core/{gsub(/ /,"",$2);print $2}')"
     echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0})"
     lscpu | grep -E 'Model name|Socket|Core\(s\)|Thread\(s\)|NUMA node\(s\)|MHz' || true
     echo "nvcc: $("$CUDA_HOME/bin/nvcc" --version | tail -2 | head -1)"
@@ -53,8 +56,11 @@ GPU_MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i $
 # buffers at 4096 agents / minibatch 65536 do not fit. Shrink both stock and
 # pixel runs identically so they stay comparable on that hardware.
 TRAIN_EXTRA=${TRAIN_EXTRA:-}
+EVAL_EPISODES=${EVAL_EPISODES:-2048}
 if [ -z "$TRAIN_EXTRA" ] && [ "$GPU_MEM" -lt 20000 ]; then
     TRAIN_EXTRA="--vec.total_agents=2048 --train.minibatch_size=16384"
+    # Post-train eval builds a second trainer without freeing the first: OOM at 11 GB.
+    EVAL_EPISODES=0
 fi
 echo "arch=sm_$CC_CAP precision=${PREC:-bf16} gpu_mem_mib=$GPU_MEM train_extra='${TRAIN_EXTRA}'" >> "$OUT/hardware.txt"
 
@@ -100,7 +106,7 @@ train() {  # bin run_id steps async seed [extra...]
     timeout "$RUN_TIMEOUT" "./$bin" train --base.run_id="$id" --base.seed="$seed" \
         --base.async="$async" --train.total_timesteps="$steps" \
         --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" \
-        --base.eval_episodes=2048 --sweep.downsample=64 $TRAIN_EXTRA "$@" \
+        --base.eval_episodes="$EVAL_EPISODES" --sweep.downsample=64 $TRAIN_EXTRA "$@" \
         > "$OUT/logs/$id.stdout" 2>&1
     local rc=$?
     local t1=$(date +%s.%N)
@@ -114,6 +120,10 @@ done
 first=$(echo $SEEDS | awk '{print $1}')
 train puffer_stock "stock-sync-s$first" 20000000 0 "$first"
 train puffer_pixels "pixels-sync-s$first" 20000000 0 "$first"
+# CPU sensitivity: env workers vs. wall time (serial mode, short).
+for th in ${THREAD_SWEEP:-4 8 15}; do
+    train puffer_pixels "pixels-sync-th$th-s$first" 10000000 0 "$first" --vec.num_threads="$th"
+done
 
 # 5. nsys timeline (short)
 NSYS=$(command -v nsys || ls -d /usr/local/cuda*/bin/nsys /opt/nvidia/nsight-systems*/bin/nsys \
@@ -123,7 +133,7 @@ if [ -n "$NSYS" ]; then
     for mode in 0 1; do
         log "nsys pixels async=$mode"
         timeout 600 "$NSYS" profile --force-overwrite=true --trace=cuda,nvtx,osrt \
-            --sample=cpu --cpuctxsw=none --capture-range=cudaProfilerApi \
+            --sample=cpu --cpuctxsw=none --capture-range=cudaProfilerApi --cuda-graph-trace=node \
             --capture-range-end=stop --kill=none -o "$OUT/nsys/pixels-async$mode" \
             ./puffer_pixels train --base.profile=1 --base.seed=$first --base.async=$mode \
             --base.run_id="nsys-pixels-async$mode" --train.total_timesteps=8000000 \

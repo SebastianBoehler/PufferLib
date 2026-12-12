@@ -1,0 +1,37 @@
+date_utc: 2026-12-12T17:10:42Z
+host: galvani-cn123  slurm_job: 3226777  partition: 2080-galvani
+cpus_allocated: 16  nproc: 1
+gpu: NVIDIA GeForce RTX 2080 Ti, 11264 MiB, 580.173.02, 7.5, 3, 16
+Thread(s) per core:  2
+Core(s) per socket:  18
+Socket(s):           2
+NUMA node(s):        2
+Model name:          Intel(R) Xeon(R) Gold 6240 CPU @ 2.60GHz
+CPU MHz:             3900.000
+CPU max MHz:         3900.0000
+CPU min MHz:         1000.0000
+nvcc: Cuda compilation tools, release 12.8, V12.8.93
+cxx: x86_64-conda-linux-gnu-g++ (conda-forge gcc 12.4.0-2) 12.4.0
+a8f3b152abef3d0b8cc265113b1198195ac3b999
+branch: render-less/pixel-baseline
+[2026-12-12T17:10:42Z] build start
+[2026-12-12T17:10:50Z] build ok in 8s
+[2026-12-12T17:10:50Z] parity suite
+float obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+bf16(native-train) obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+RESULT: PASS
+bench[stock]: obs_bytes=472  puf_step=191.0 ns/agent-step (frameskip 3)  obs_write_only=68.2 ns  => sim~122.8 ns
+bench[pixels]: obs_bytes=5280  puf_step=7000.6 ns/agent-step (frameskip 3)  obs_write_only=6640.8 ns  => sim~359.8 ns
+[2026-12-12T17:11:43Z] train stock-async-s73 (steps=55000000 async=1 seed=73)
+stock-async-s73 rc=0 wall_s=12.4
+[2026-12-12T17:11:55Z] train pixels-async-s73 (steps=55000000 async=1 seed=73)
+/mnt/lustre/work/gehler/gfh527/render-less/smoke2080-a8f3b152abef-20261212T162246Z/source/research/render_less/scripts/baseline_job.sh: line 96: 3375293 Aborted                 timeout "$RUN_TIMEOUT" "./$bin" train --base.run_id="$id" --base.seed="$seed" --base.async="$async" --train.total_timesteps="$steps" --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" --base.eval_episodes=2048 --sweep.downsample=64 $TRAIN_EXTRA "$@" > "$OUT/logs/$id.stdout" 2>&1
+pixels-async-s73 rc=134 wall_s=322.0
+[2026-12-12T17:17:17Z] train stock-sync-s73 (steps=20000000 async=0 seed=73)
+stock-sync-s73 rc=0 wall_s=7.7
+[2026-12-12T17:17:25Z] train pixels-sync-s73 (steps=20000000 async=0 seed=73)
+/mnt/lustre/work/gehler/gfh527/render-less/smoke2080-a8f3b152abef-20261212T162246Z/source/research/render_less/scripts/baseline_job.sh: line 96: 3376482 Aborted                 timeout "$RUN_TIMEOUT" "./$bin" train --base.run_id="$id" --base.seed="$seed" --base.async="$async" --train.total_timesteps="$steps" --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" --base.eval_episodes=2048 --sweep.downsample=64 $TRAIN_EXTRA "$@" > "$OUT/logs/$id.stdout" 2>&1
+pixels-sync-s73 rc=134 wall_s=168.9
+[2026-12-12T17:20:14Z] nsys pixels async=0
+[2026-12-12T17:21:38Z] nsys pixels async=1
+[2026-12-12T17:22:44Z] done

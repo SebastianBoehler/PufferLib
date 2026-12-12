@@ -26,6 +26,6 @@ rm -rf "$TMP"
 ssh "$HOST" "cp -r '$TOOL/source/raylib-5.5_linux_amd64' '$STAGE/source/' && cd '$STAGE' && \
   sbatch -J rl-px-$TAG -p $PARTITION --gres=gpu:1 -c 16 --mem=96G -t ${TIME:-01:15:00} \
     -o '$STAGE/slurm-%j.log' $* \
-    --export=ALL,CXX='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-g++',CC_PARITY='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-gcc',TOOLCHAIN_LIB='$TOOL/toolchain/lib',NCCL_DIR='$TOOL/nccl/nvidia/nccl',SEEDS='${SEEDS:-73}',PX_STEPS='${PX_STEPS:-55000000}',RUN_TIMEOUT='${RUN_TIMEOUT:-900}' \
+    --export=ALL,CXX='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-g++',CC_PARITY='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-gcc',TOOLCHAIN_LIB='$TOOL/toolchain/lib',NCCL_DIR='$TOOL/nccl/nvidia/nccl',SEEDS='${SEEDS:-73}',PX_STEPS='${PX_STEPS:-55000000}',RUN_TIMEOUT='${RUN_TIMEOUT:-900}',THREAD_SWEEP='${THREAD_SWEEP:-4 8 15}' \
     --wrap 'bash $STAGE/source/research/render_less/scripts/baseline_job.sh $STAGE'"
 echo "staged: $HOST:$STAGE"

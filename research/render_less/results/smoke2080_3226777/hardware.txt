@@ -1,0 +1,17 @@
+date_utc: 2026-12-12T17:10:42Z
+host: galvani-cn123  slurm_job: 3226777  partition: 2080-galvani
+cpus_allocated: 16  nproc: 1
+gpu: NVIDIA GeForce RTX 2080 Ti, 11264 MiB, 580.173.02, 7.5, 3, 16
+Thread(s) per core:  2
+Core(s) per socket:  18
+Socket(s):           2
+NUMA node(s):        2
+Model name:          Intel(R) Xeon(R) Gold 6240 CPU @ 2.60GHz
+CPU MHz:             3900.000
+CPU max MHz:         3900.0000
+CPU min MHz:         1000.0000
+nvcc: Cuda compilation tools, release 12.8, V12.8.93
+cxx: x86_64-conda-linux-gnu-g++ (conda-forge gcc 12.4.0-2) 12.4.0
+a8f3b152abef3d0b8cc265113b1198195ac3b999
+branch: render-less/pixel-baseline
+arch=sm_75 precision=-DPRECISION_FLOAT gpu_mem_mib=11264 train_extra='--vec.total_agents=2048 --train.minibatch_size=16384'
