@@ -1,0 +1,71 @@
+# Milestone 1: dense pixel baseline, run log and profile
+
+Status: smoke run done on an RTX 2080 Ti. The A100 reference run (job 3226852)
+and a 2080 Ti seed replication (job 3226853) are queued on Galvani. The numbers
+below are from **one seed on a fp32 consumer GPU**: use them for orientation,
+not as results.
+
+## Run log
+
+| | |
+|---|---|
+| Upstream pin | PufferAI/PufferLib 5.0 @ `64e45702080a4fd60873ba0fbd0de6f08a16520b` |
+| Code | fork `render-less/pixel-baseline` @ `a8f3b152` (job), parity + build flags in `results/smoke2080_3226777/` |
+| Slurm | job 3226777, `2080-galvani`, node galvani-cn123, 2026-12-12 17:10–17:22 UTC |
+| GPU | NVIDIA GeForce RTX 2080 Ti, 11 GB, driver 580.173.02, sm_75, PCIe gen3 x16 |
+| CPU | 2× Xeon Gold 6240 @ 2.6 GHz (36 cores, HT on); 16 CPUs allocated to the job |
+| Build | nvcc 12.8, conda gcc 12.4, `-O2`, **fp32** (`-DPRECISION_FLOAT`; Turing has no bf16) |
+| Config | `config/breakout.ini` hyperparameters, except `vec.total_agents=2048`, `train.minibatch_size=16384` (11 GB limit), applied to stock and pixel runs alike; `vec.num_threads=8`, `num_buffers=1`, horizon 32, frameskip 3 |
+| Seed | `base.seed=73` (policy init/sampling). Env RNG = env index (trainer default) |
+| Env step | 1 agent step = 1 policy decision = 3 simulator frames (frameskip). `steps` / `SPS` count agent steps |
+| Warm-up | first log interval at 0.8 s (pixels) / 0.06 s (stock). PufferLib subtracts CUDA-graph capture time from uptime. Breakdowns drop the first 2 intervals |
+| Post-train eval | aborted (OOM) on pixel runs: PufferLib builds a second trainer without freeing the first. Training was complete; curves come from the per-interval dashboard (`scripts/parse_dashboard.py`) |
+
+Parity on the compute node: PASS (same suite as on the Mac; see `results/smoke2080_3226777/parity/parity.log`).
+
+## Learning curves
+
+![smoke curves](results/smoke2080_3226777/curves.png)
+
+| run | steps | wall s | steps/s | score ≥ 100 | score ≥ 150 | score ≥ 400 | final train score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| stock, async=1 | 55M | 8.3 | 6.6M | 1.9 s / 12.4M | 2.5 s / 16.4M | 4.9 s / 32.6M | 857.6 |
+| stock, async=0 | 20M | 4.7 | 4.3M | 1.9 s / 8.0M | 1.9 s / 8.0M | 3.7 s / 15.8M | 798.7 |
+| **pixels, async=1** | 55M | 318.3 | 173k | 170.6 s / 29.6M | 232.3 s / 40.2M | never | 172.8 |
+| **pixels, async=0** | 20M | 168.2 | 119k | 95.1 s / 11.3M | 160.0 s / 19.0M | never | 135.2 |
+
+- Pixel-to-state cost: the pixel baseline is ~38× slower per step (173k vs 6.6M steps/s, async) and learns much less per step (score 173 at 55M vs 858). It is far from converged. The stock hyperparameters were swept for state obs (hidden size 32, lr 0.063), so the pixel baseline needs its own small tuning budget before arms are compared (each arm gets the same budget).
+- In this single seed, serial mode (`async=0`) reached score 150 **faster in wall time** (160 s vs 232 s) and in half the steps. Stale-actor pipelining seems to cost the pixel policy more samples than it saves time. The 2080 replication (2 more seeds) checks this.
+
+## Profile (pixel baseline)
+
+Shares of the summed rollout and learner timers, after warm-up (`results/smoke2080_3226777/summary.md`):
+
+| run | CPU env (sim + render) | policy inference | H2D/D2H copy | rollout other (sync/wait) | PPO update | learner misc |
+|---|---:|---:|---:|---:|---:|---:|
+| pixels async=0 (serial, additive) | 26.8% | 14.7% | 5.4% | 0.1% | **52.0%** | 0.9% |
+| pixels async=1 (overlapped) | 20.6% | 12.6% | 3.9% | 12.9% | **49.0%** | 1.0% |
+| stock async=0 | 21.2% | 12.7% | 20.5% | 2.4% | 42.1% | 1.1% |
+
+Per agent step in serial mode (20M steps / 168 s = 8.4 µs): env 2.25 µs, inference 1.24 µs, copy 0.45 µs, update 4.4 µs.
+
+Render vs sim, single-thread microbench on the same node (`puf_step` 7.0 µs, obs write alone 6.6 µs, stock step 0.19 µs): **~95% of pixel env time is rendering and obs writing; simulation is ~5%**.
+
+The env scales poorly with workers: 8 threads deliver ~3.1× single-thread throughput, both stock and pixel. PufferLib's main and vec threads busy-wait, and the 16 allocated CPUs include hyperthread siblings. The v2 job records CPU affinity and sweeps `vec.num_threads` ∈ {4, 8, 15}.
+
+nsys (`results/smoke2080_3226777/nsys/`): H2D copies took 3.6 s of an 8M-step capture (5,280 B/obs at ~11 GB/s on PCIe gen3). Kernel time was not captured: rollout and train run inside CUDA graphs, which nsys only traces with `--cuda-graph-trace=node` (fixed in the v2 job).
+
+## Go / no-go for direct crop rendering (preliminary, 2080 Ti)
+
+What direct rendering can save is bounded by render's share of the **critical path**:
+
+- **Serial (`async=0`): at most ~25% of wall time** (env 26.8% × 95% render share), and only if rendering became free. A crop at ¼ of the pixels saves at most ~19%.
+- **Pipelined (`async=1`): ≈ 0%** on this GPU. The learner (`train_model` ≈ wall time) is the critical path, and the rollout already has ~13% slack (`rollout other`). CPU render savings are hidden unless the learner also gets cheaper.
+- The largest cost is the PPO update through the conv encoder (~50%), plus inference (~13–15%). Both shrink with **smaller encoder input**, not with cheaper rendering. That is the "changes what the policy sees" effect, which the follow-up's second comparison (low-res vs fixed crop + periphery vs learned crop, equal pixel budget) measures.
+
+**Recommendation: conditional go, cheap.**
+1. Build the full-render-then-crop vs direct-crop comparison now: `bpx_render_window` exists and crop == direct is already bit-exact on 10k random windows. Measure it as a rollout-throughput test, not a learning run.
+2. Only treat direct rendering as a learning-time lever if the **A100 profile** shows rendering on the critical path: serial render share ≥ 20%, **or** with `async=1` the rollout timer exceeding the learner timer. On a faster bf16 learner that is plausible, but the 2080 Ti doesn't show it.
+3. It must also beat cheaper fixes for the same cost: more env threads (thread sweep), dirty-region rendering (Breakout frames are mostly static), and GPU-side rendering (`breakout.cu` exists, which removes the H2D copy as well).
+
+Expected negative result to watch for: render savings that are real in rollout FPS but invisible in time-to-score, because the learner, not the renderer, sets the pace.
