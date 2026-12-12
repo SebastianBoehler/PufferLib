@@ -1,0 +1,132 @@
+#!/bin/bash
+# Pixel-baseline smoke run + profile on one NVIDIA GPU (research/render_less).
+# Submit with research/render_less/scripts/submit_galvani.sh, or run directly on
+# a GPU node: baseline_job.sh STAGE_DIR
+#
+# STAGE_DIR must contain source/ (repo subset at a known commit). Needs CUDA
+# (CUDA_HOME, default /usr/local/cuda-12.8), a host C++ compiler (CXX), NCCL
+# (NCCL_DIR with include/ and lib/libnccl.so.2) and nsys (optional).
+#
+# Steps (all on the same GPU/CPU allocation):
+#   0. hardware/software record
+#   1. build stock (state obs) and pixel binaries from the same tree
+#   2. CPU parity suite (sim parity, frame checks, microbench) on this node
+#   3. training: stock state-obs reference, pixel baseline (async=1, stock hypers)
+#   4. serial (async=0) runs of both, for a non-overlapping time breakdown
+#   5. nsys timeline of a short pixel run (if nsys is available)
+set -euo pipefail
+STAGE=$(cd "$1" && pwd)
+SRC="$STAGE/source"
+OUT="$STAGE/results"
+mkdir -p "$OUT/logs" "$OUT/ckpt" "$OUT/nsys"
+cd "$SRC"
+
+CUDA_HOME=${CUDA_HOME:-/usr/local/cuda-12.8}
+CXX=${CXX:-g++}
+NCCL_DIR=${NCCL_DIR:?set NCCL_DIR}
+SEEDS=${SEEDS:-"73 74 75"}
+PX_STEPS=${PX_STEPS:-55000000}
+STOCK_STEPS=${STOCK_STEPS:-55000000}
+RUN_TIMEOUT=${RUN_TIMEOUT:-900}
+export LD_LIBRARY_PATH="$NCCL_DIR/lib:$CUDA_HOME/lib64:${TOOLCHAIN_LIB:-}:${LD_LIBRARY_PATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+
+log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
+
+# 0. record
+{
+    echo "date_utc: $(date -u +%FT%TZ)"
+    echo "host: $(hostname)  slurm_job: ${SLURM_JOB_ID:-none}  partition: ${SLURM_JOB_PARTITION:-none}"
+    echo "cpus_allocated: ${SLURM_CPUS_PER_TASK:-?}  nproc: $(nproc)"
+    echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0})"
+    lscpu | grep -E 'Model name|Socket|Core\(s\)|Thread\(s\)|NUMA node\(s\)|MHz' || true
+    echo "nvcc: $("$CUDA_HOME/bin/nvcc" --version | tail -2 | head -1)"
+    echo "cxx: $("$CXX" --version | head -1)"
+    cat "$SRC/COMMIT.txt"
+} > "$OUT/hardware.txt" 2>&1
+cat "$OUT/hardware.txt"
+CC_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0} | head -1 | tr -d .)
+PREC=""
+if [ "$CC_CAP" -lt 80 ]; then PREC="-DPRECISION_FLOAT"; fi
+echo "arch=sm_$CC_CAP precision=${PREC:-bf16}" >> "$OUT/hardware.txt"
+
+# 1. build
+build() {  # name extra_flags
+    local name=$1; shift
+    "$CUDA_HOME/bin/nvcc" -ccbin "$CXX" -O2 --threads 4 -arch=sm_$CC_CAP -std=c++17 \
+        -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
+        -I"$CUDA_HOME/include" -I"$CUDA_HOME/include/cccl" -I"$NCCL_DIR/include" \
+        -DENV_NAME=breakout '-DPUFFER_ENV_NAME="breakout"' \
+        '-DENV_HEADER="ocean/breakout/breakout.h"' -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT \
+        $PREC "$@" \
+        -Xcompiler=-DPLATFORM_DESKTOP -Xcompiler=-fopenmp -Xcompiler=-Wno-narrowing \
+        -Xcompiler=-Wno-unreachable-code \
+        --diag-suppress=2361 --diag-suppress=111 --diag-suppress=128 \
+        src/pufferl.cu raylib-5.5_linux_amd64/lib/libraylib.a \
+        -L"$CUDA_HOME/lib64" -L"$CUDA_HOME/lib64/stubs" -L"$NCCL_DIR/lib" -L/usr/lib64 \
+        -lcudart -l:libnccl.so.2 -lnvidia-ml -lcublas -lcusolver -lcurand \
+        -lgomp -l:libGL.so.1 -lm -ldl -Xlinker=-lpthread \
+        -Xlinker=-rpath-link -Xlinker=/usr/lib64 -o "puffer_$name" \
+        > "$OUT/build_$name.log" 2>&1
+}
+log "build start"
+t0=$(date +%s)
+build stock & p1=$!
+build pixels -DBREAKOUT_PIXELS & p2=$!
+wait $p1 || { log "stock build FAILED"; tail -30 "$OUT/build_stock.log"; exit 1; }
+wait $p2 || { log "pixel build FAILED"; tail -30 "$OUT/build_pixels.log"; exit 1; }
+log "build ok in $(( $(date +%s) - t0 ))s"
+sha256sum puffer_stock puffer_pixels > "$OUT/build-sha256.txt"
+
+# 2. CPU parity on this node
+log "parity suite"
+CC="${CC_PARITY:-gcc}" PIN=$(cat PIN.txt) bash research/render_less/tests/run_parity.sh "$OUT/parity" \
+    > "$OUT/parity_stdout.log" 2>&1 || log "parity suite returned $?"
+grep -E 'RESULT|bench\[|identical|DIFFERS' "$OUT/parity/parity.log" | tee -a "$OUT/run.log" || true
+
+# 3/4. training runs. agent step = one policy decision = frameskip (3) sim frames.
+train() {  # bin run_id steps async seed [extra...]
+    local bin=$1 id=$2 steps=$3 async=$4 seed=$5; shift 5
+    log "train $id (steps=$steps async=$async seed=$seed)"
+    local t0=$(date +%s.%N)
+    timeout "$RUN_TIMEOUT" "./$bin" train --base.run_id="$id" --base.seed="$seed" \
+        --base.async="$async" --train.total_timesteps="$steps" \
+        --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" \
+        --base.eval_episodes=2048 --sweep.downsample=64 "$@" \
+        > "$OUT/logs/$id.stdout" 2>&1
+    local rc=$?
+    local t1=$(date +%s.%N)
+    echo "$id rc=$rc wall_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN{printf "%.1f", b-a}')" | tee -a "$OUT/run.log"
+}
+set +e
+for s in $SEEDS; do
+    train puffer_stock "stock-async-s$s" "$STOCK_STEPS" 1 "$s"
+    train puffer_pixels "pixels-async-s$s" "$PX_STEPS" 1 "$s"
+done
+first=$(echo $SEEDS | awk '{print $1}')
+train puffer_stock "stock-sync-s$first" 20000000 0 "$first"
+train puffer_pixels "pixels-sync-s$first" 20000000 0 "$first"
+
+# 5. nsys timeline (short)
+NSYS=$(command -v nsys || ls -d /usr/local/cuda*/bin/nsys /opt/nvidia/nsight-systems*/bin/nsys \
+    /opt/nvidia/nsight-systems/*/bin/nsys 2>/dev/null | head -1 || true)
+if [ -n "$NSYS" ]; then
+    "$NSYS" --version > "$OUT/nsys/version.txt"
+    for mode in 0 1; do
+        log "nsys pixels async=$mode"
+        timeout 600 "$NSYS" profile --force-overwrite=true --trace=cuda,nvtx,osrt \
+            --sample=cpu --cpuctxsw=none --capture-range=cudaProfilerApi \
+            --capture-range-end=stop --kill=none -o "$OUT/nsys/pixels-async$mode" \
+            ./puffer_pixels train --base.profile=1 --base.seed=$first --base.async=$mode \
+            --base.run_id="nsys-pixels-async$mode" --train.total_timesteps=8000000 \
+            --base.log_dir="$OUT/nsys" --base.checkpoint_dir="$OUT/ckpt" \
+            --base.eval_episodes=0 > "$OUT/nsys/pixels-async$mode.log" 2>&1
+        "$NSYS" stats --force-export=true --report cuda_gpu_kern_sum,cuda_api_sum,nvtx_sum,cuda_gpu_mem_time_sum \
+            --format csv -o "$OUT/nsys/pixels-async$mode" "$OUT/nsys/pixels-async$mode.nsys-rep" \
+            > /dev/null 2>&1 || true
+    done
+else
+    echo "nsys unavailable" > "$OUT/nsys/error.txt"
+fi
+rm -rf "$OUT/ckpt"
+log "done"

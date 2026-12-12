@@ -7,7 +7,12 @@
 // Native bf16 train (pufferl defines from_float + precision_t before including
 // this header): store obs as precision_t so env→rollout is a D2D copy. Standalone
 // CPU / float builds keep float obs_t.
-#if defined(from_float) && !defined(PRECISION_FLOAT)
+// Opt-in headless pixel obs (research/render_less): -DBREAKOUT_PIXELS swaps the
+// state vector for a uint8 grayscale frame. Physics, rewards, actions and
+// frameskip are unchanged; see breakout_pixels.h.
+#if defined(BREAKOUT_PIXELS)
+typedef unsigned char obs_t;
+#elif defined(from_float) && !defined(PRECISION_FLOAT)
 typedef precision_t obs_t;
 #else
 typedef float obs_t;
@@ -23,7 +28,9 @@ typedef Env Breakout;
 #define HALF_PADDLE_WIDTH 31
 #define Y_OFFSET 50
 #define TICK_RATE 1.0f/60.0f
+#ifndef BREAKOUT_PIXELS
 #define OBS_SIZE 118
+#endif
 #define NUM_ATNS 1
 
 #define BRICK_INDEX_NO_COLLISION -4
@@ -176,6 +183,12 @@ void add_log(Breakout* env) {
     env->log.n += 1;
 }
 
+#ifdef BREAKOUT_PIXELS
+#include "breakout_pixels.h"
+void compute_observations(Breakout* env) {
+    bpx_render(env, env->agents[0].observations);
+}
+#else
 void compute_observations(Breakout* env) {
     obs_t* obs = env->agents[0].observations;
     obs[0] = env->paddle_x / env->width;
@@ -192,6 +205,7 @@ void compute_observations(Breakout* env) {
         obs[10 + i] = env->brick_states[i];
     }
 }
+#endif
 
 // Collision of a stationary vertical line segment (xw,yw) to (xw,yw+hw)
 // with a moving line segment (x+vx*t,y+vy*t) to (x+vx*t,y+vy*t+h).
