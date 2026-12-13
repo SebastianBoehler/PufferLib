@@ -1,0 +1,180 @@
+[2026-12-13T15:33:34Z] build start
+[2026-12-13T15:33:43Z] build ok
+pongcu: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongcu: ## 2. sim parity and frame checks
+pongcu: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongcu: RESULT: PASS
+pongcu: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongcu: gpu==cpu obs: 0/1280000 obs differ from the CPU float obs rounded to bf16
+pongcu: gpu==cpu logs: 0/64 envs differ
+pongcu: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongcu: RESULT: PASS
+pongcu: bench: 1024 envs, 15.24 us/step, 14.89 ns/env-step (obs 8 bf16)
+pongcu: bench: 4096 envs, 15.37 us/step, 3.75 ns/env-step (obs 8 bf16)
+pongpxcu16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16: ## 2. sim parity and frame checks
+pongpxcu16: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongpxcu16: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16: RESULT: PASS
+pongpxcu16: RESULT: PASS
+pongpxcu16: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongpxcu16: gpu==cpu frames: 0/1280064 frames differ, 0 non-integer or out-of-range values (34x40, PPX_SCALE 16)
+pongpxcu16: gpu==cpu logs: 0/64 envs differ
+pongpxcu16: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongpxcu16: RESULT: PASS
+pongpxcu16: bench: 1024 envs, 28.34 us/step, 27.68 ns/env-step (obs 1360 bf16)
+pongpxcu16: bench: 4096 envs, 56.62 us/step, 13.82 ns/env-step (obs 1360 bf16)
+pongpxcu16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16: ## 2. sim parity and frame checks
+pongpxcu16: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16: RESULT: PASS
+pongpxcu16: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpxcu16: bench[stock]: obs_bytes=32  puf_step=178.4 ns/agent-step (frameskip 8)  obs_write_only=8.3 ns
+pongpxcu16: bench[pixels]: obs_bytes=1360  puf_step=495.9 ns/agent-step (frameskip 8)  obs_write_only=341.1 ns
+pongpxcu16: RESULT: PASS
+pongpxcu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16: check: 258/512 reference outputs > 0
+pongpxcu16: RESULT: PASS
+pongpx16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpx16: ## 2. sim parity and frame checks
+pongpx16: sim parity: 0/1280000 step records differ (first at -1)
+pongpx16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpx16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpx16: reference tolerance (max<=3, mean<0.05): ok
+pongpx16: RESULT: PASS
+pongpx16: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpx16: bench[stock]: obs_bytes=32  puf_step=172.2 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+pongpx16: bench[pixels]: obs_bytes=1360  puf_step=500.2 ns/agent-step (frameskip 8)  obs_write_only=344.4 ns
+pongpx16: RESULT: PASS
+pongpx16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpx16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpx16: check: 258/512 reference outputs > 0
+pongpx16: RESULT: PASS
+[2026-12-13T15:35:15Z] train pongcu-h5M-s73
+pongcu-h5M-s73 rc=0 wall_s=2.3
+[2026-12-13T15:35:17Z] train pongpxcu16-h5M-s73
+pongpxcu16-h5M-s73 rc=0 wall_s=3.6
+[2026-12-13T15:35:21Z] train pong-h5M-s73
+pong-h5M-s73 rc=0 wall_s=2.2
+[2026-12-13T15:35:23Z] train pongpx16-h5M-s73
+pongpx16-h5M-s73 rc=0 wall_s=3.9
+[2026-12-13T15:35:27Z] train pongcu-h10M-s73
+pongcu-h10M-s73 rc=0 wall_s=3.1
+[2026-12-13T15:35:30Z] train pongpxcu16-h10M-s73
+pongpxcu16-h10M-s73 rc=0 wall_s=7.0
+[2026-12-13T15:35:37Z] train pong-h10M-s73
+pong-h10M-s73 rc=0 wall_s=2.9
+[2026-12-13T15:35:40Z] train pongpx16-h10M-s73
+pongpx16-h10M-s73 rc=0 wall_s=6.2
+[2026-12-13T15:35:46Z] train pongcu-h5M-s74
+pongcu-h5M-s74 rc=0 wall_s=1.8
+[2026-12-13T15:35:48Z] train pongpxcu16-h5M-s74
+pongpxcu16-h5M-s74 rc=0 wall_s=3.6
+[2026-12-13T15:35:52Z] train pong-h5M-s74
+pong-h5M-s74 rc=0 wall_s=1.8
+[2026-12-13T15:35:53Z] train pongpx16-h5M-s74
+pongpx16-h5M-s74 rc=0 wall_s=4.1
+[2026-12-13T15:35:58Z] train pongcu-h10M-s74
+pongcu-h10M-s74 rc=0 wall_s=3.4
+[2026-12-13T15:36:01Z] train pongpxcu16-h10M-s74
+pongpxcu16-h10M-s74 rc=0 wall_s=6.5
+[2026-12-13T15:36:07Z] train pong-h10M-s74
+pong-h10M-s74 rc=0 wall_s=2.9
+[2026-12-13T15:36:10Z] train pongpx16-h10M-s74
+pongpx16-h10M-s74 rc=0 wall_s=6.2
+[2026-12-13T15:36:17Z] train pongcu-h5M-s75
+pongcu-h5M-s75 rc=0 wall_s=1.7
+[2026-12-13T15:36:18Z] train pongpxcu16-h5M-s75
+pongpxcu16-h5M-s75 rc=0 wall_s=3.6
+[2026-12-13T15:36:22Z] train pong-h5M-s75
+pong-h5M-s75 rc=0 wall_s=2.3
+[2026-12-13T15:36:24Z] train pongpx16-h5M-s75
+pongpx16-h5M-s75 rc=0 wall_s=4.2
+[2026-12-13T15:36:28Z] train pongcu-h10M-s75
+pongcu-h10M-s75 rc=0 wall_s=2.7
+[2026-12-13T15:36:31Z] train pongpxcu16-h10M-s75
+pongpxcu16-h10M-s75 rc=0 wall_s=6.5
+[2026-12-13T15:36:38Z] train pong-h10M-s75
+pong-h10M-s75 rc=0 wall_s=2.9
+[2026-12-13T15:36:41Z] train pongpx16-h10M-s75
+pongpx16-h10M-s75 rc=0 wall_s=6.2
+[2026-12-13T15:36:47Z] train pongcu-h5M-s76
+pongcu-h5M-s76 rc=0 wall_s=1.8
+[2026-12-13T15:36:49Z] train pongpxcu16-h5M-s76
+pongpxcu16-h5M-s76 rc=0 wall_s=3.7
+[2026-12-13T15:36:52Z] train pong-h5M-s76
+pong-h5M-s76 rc=0 wall_s=2.2
+[2026-12-13T15:36:55Z] train pongpx16-h5M-s76
+pongpx16-h5M-s76 rc=0 wall_s=3.9
+[2026-12-13T15:36:58Z] train pongcu-h10M-s76
+pongcu-h10M-s76 rc=0 wall_s=2.7
+[2026-12-13T15:37:01Z] train pongpxcu16-h10M-s76
+pongpxcu16-h10M-s76 rc=0 wall_s=6.5
+[2026-12-13T15:37:08Z] train pong-h10M-s76
+pong-h10M-s76 rc=0 wall_s=2.9
+[2026-12-13T15:37:11Z] train pongpx16-h10M-s76
+pongpx16-h10M-s76 rc=0 wall_s=6.2
+[2026-12-13T15:37:17Z] train pongcu-h5M-s77
+pongcu-h5M-s77 rc=0 wall_s=1.7
+[2026-12-13T15:37:19Z] train pongpxcu16-h5M-s77
+pongpxcu16-h5M-s77 rc=0 wall_s=3.6
+[2026-12-13T15:37:22Z] train pong-h5M-s77
+pong-h5M-s77 rc=0 wall_s=2.2
+[2026-12-13T15:37:24Z] train pongpx16-h5M-s77
+pongpx16-h5M-s77 rc=0 wall_s=4.0
+[2026-12-13T15:37:28Z] train pongcu-h10M-s77
+pongcu-h10M-s77 rc=0 wall_s=2.8
+[2026-12-13T15:37:31Z] train pongpxcu16-h10M-s77
+pongpxcu16-h10M-s77 rc=0 wall_s=6.5
+[2026-12-13T15:37:38Z] train pong-h10M-s77
+pong-h10M-s77 rc=0 wall_s=2.9
+[2026-12-13T15:37:41Z] train pongpx16-h10M-s77
+pongpx16-h10M-s77 rc=0 wall_s=6.2
+[2026-12-13T15:37:47Z] eval pongcu-h5M-s73 (38 checkpoints)
+[2026-12-13T15:37:53Z] eval pongpxcu16-h5M-s73 (38 checkpoints)
+[2026-12-13T15:38:06Z] eval pong-h5M-s73 (38 checkpoints)
+[2026-12-13T15:38:14Z] eval pongpx16-h5M-s73 (38 checkpoints)
+[2026-12-13T15:38:41Z] eval pongcu-h10M-s73 (76 checkpoints)
+[2026-12-13T15:38:54Z] eval pongpxcu16-h10M-s73 (76 checkpoints)
+[2026-12-13T15:39:15Z] eval pong-h10M-s73 (76 checkpoints)
+[2026-12-13T15:39:31Z] eval pongpx16-h10M-s73 (76 checkpoints)
+[2026-12-13T15:40:05Z] eval pongcu-h5M-s74 (38 checkpoints)
+[2026-12-13T15:40:13Z] eval pongpxcu16-h5M-s74 (38 checkpoints)
+[2026-12-13T15:40:31Z] eval pong-h5M-s74 (38 checkpoints)
+[2026-12-13T15:40:51Z] eval pongpx16-h5M-s74 (38 checkpoints)
+[2026-12-13T15:41:13Z] eval pongcu-h10M-s74 (76 checkpoints)
+[2026-12-13T15:41:31Z] eval pongpxcu16-h10M-s74 (76 checkpoints)
+[2026-12-13T15:41:43Z] eval pong-h10M-s74 (76 checkpoints)
+[2026-12-13T15:42:10Z] eval pongpx16-h10M-s74 (76 checkpoints)
+[2026-12-13T15:42:34Z] eval pongcu-h5M-s75 (38 checkpoints)
+[2026-12-13T15:42:45Z] eval pongpxcu16-h5M-s75 (38 checkpoints)
+[2026-12-13T15:42:54Z] eval pong-h5M-s75 (38 checkpoints)
+[2026-12-13T15:43:10Z] eval pongpx16-h5M-s75 (38 checkpoints)
+[2026-12-13T15:43:22Z] eval pongcu-h10M-s75 (76 checkpoints)
+[2026-12-13T15:43:34Z] eval pongpxcu16-h10M-s75 (76 checkpoints)
+[2026-12-13T15:45:56Z] eval pong-h10M-s75 (76 checkpoints)
+[2026-12-13T15:46:11Z] eval pongpx16-h10M-s75 (76 checkpoints)
+[2026-12-13T15:46:30Z] eval pongcu-h5M-s76 (38 checkpoints)
+[2026-12-13T15:46:37Z] eval pongpxcu16-h5M-s76 (38 checkpoints)
+[2026-12-13T15:46:51Z] eval pong-h5M-s76 (38 checkpoints)
+[2026-12-13T15:47:04Z] eval pongpx16-h5M-s76 (38 checkpoints)
+[2026-12-13T15:47:17Z] eval pongcu-h10M-s76 (76 checkpoints)
+[2026-12-13T15:47:35Z] eval pongpxcu16-h10M-s76 (76 checkpoints)
+[2026-12-13T15:47:47Z] eval pong-h10M-s76 (76 checkpoints)
+[2026-12-13T15:48:12Z] eval pongpx16-h10M-s76 (76 checkpoints)
+[2026-12-13T15:49:31Z] eval pongcu-h5M-s77 (38 checkpoints)
+[2026-12-13T15:49:36Z] eval pongpxcu16-h5M-s77 (38 checkpoints)
+[2026-12-13T15:49:44Z] eval pong-h5M-s77 (38 checkpoints)
+[2026-12-13T15:49:51Z] eval pongpx16-h5M-s77 (38 checkpoints)
+[2026-12-13T15:50:08Z] eval pongcu-h10M-s77 (76 checkpoints)
+[2026-12-13T15:50:20Z] eval pongpxcu16-h10M-s77 (76 checkpoints)
+[2026-12-13T15:50:36Z] eval pong-h10M-s77 (76 checkpoints)
+[2026-12-13T15:50:53Z] eval pongpx16-h10M-s77 (76 checkpoints)
+[2026-12-13T15:51:48Z] done (failed=0)
