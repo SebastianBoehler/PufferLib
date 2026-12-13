@@ -1,0 +1,9 @@
+check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 235/512 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 1.73e-07  dProj 0.00e+00  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 274/544 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+RESULT: PASS
