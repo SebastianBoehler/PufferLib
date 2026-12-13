@@ -77,8 +77,10 @@ typedef struct Env {
     Log log;
     Agent agents[1];
     int num_agents;
+    int tag;
+    int boundary_reached;
     EnvRam ram;
-    unsigned int index;
+    unsigned int rng;  // env index: the seed of its random stream
     unsigned int nstep;
     float ep_return;
     int ep_length;
@@ -102,7 +104,7 @@ __host__ __device__ static float apong_rand(unsigned int index, unsigned int ste
 // at game over), plus PufferLib's episode log. points_diff is the score.
 __host__ __device__ static void apong_step(EnvConfig* c, Env* e, float act, float* reward,
         float* terminal) {
-    float rand = apong_rand(e->index, e->nstep);
+    float rand = apong_rand(e->rng, e->nstep);
     e->nstep += 1;
     signed char done = 0;
     float metric = 0;
@@ -207,7 +209,7 @@ Env* puf_vec_create(int n, Dict* kw, obs_t* observations, float* actions, float*
     cudaMemcpyToSymbol(d_acfg, &g_apong.cfg, sizeof(EnvConfig));
     Env* host = (Env*)calloc(n, sizeof(Env));
     for (int i = 0; i < n; i++) {
-        host[i].index = i;
+        host[i].rng = i;
         host[i].num_agents = 1;
     }
     cudaMalloc((void**)&g_apong.envs, n * sizeof(Env));
