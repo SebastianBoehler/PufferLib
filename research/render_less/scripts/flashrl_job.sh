@@ -38,6 +38,12 @@ run)
         "$VENV/bin/python" -c 'import torch; print("torch", torch.__version__, torch.version.cuda)'
     } > "$OUT/hardware.txt" 2>&1
     cat "$OUT/hardware.txt"
+    # FlashRL's native-arch check wants sm_86+ (RTX 30 series); the A100 is sm_80,
+    # which has the bf16 mma and cp.async its kernels use. FlashRL's own
+    # FLASHRL_ARCH knob builds for a named arch and skips that check; its code is
+    # unchanged. sm_80 is below what FlashRL's author supports: a deviation.
+    export FLASHRL_ARCH=${FLASHRL_ARCH:-sm_$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0} | head -1 | tr -d .)}
+    echo "FLASHRL_ARCH=$FLASHRL_ARCH" | tee -a "$OUT/hardware.txt"
     cd "$FRL/blog/appendix"
     # A first run JIT-compiles FlashRL's kernels; its times are excluded by the runner (t0 after setup).
     for i in 1 2; do
