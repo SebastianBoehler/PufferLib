@@ -1,0 +1,17 @@
+# pixelscu8-tuned: copy of pixelscu12-tuned.args (scale 12's swept config, not re-swept; amendment 5)
+# from research/render_less/results/a100_sweep_3228394 ; its total_timesteps = 35517292
+--policy.hidden_size=64
+--policy.num_layers=3.77603817
+--train.clip_coef=0.72937113
+--train.ent_coef=0.00290496694
+--train.gae_lambda=0.950033724
+--train.gamma=0.969554186
+--train.horizon=32
+--train.learning_rate=0.02739227
+--train.max_grad_norm=1.19026053
+--train.minibatch_size=65536
+--train.momentum=0.880853474
+--train.replay_ratio=1.61060488
+--train.vf_clip_coef=4.78211832
+--train.vf_coef=3.33409691
+--vec.total_agents=4096

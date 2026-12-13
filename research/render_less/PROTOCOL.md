@@ -96,3 +96,13 @@ the encoder passes its check.
 **What counts as agreement with Breakout.** Pixels reach the target on Pong,
 and the ordering found on Breakout holds: stock fastest, the smaller frame
 faster than the larger. Anything else is reported as disagreement.
+
+## Amendment 5 (2026-12-13, after job 3228506, before the runs it adds)
+
+Frame scale with the swept config: arms `pixelscu8-tuned` (42×72) and
+`pixelscu16-tuned` (21×36) train with scale 12's swept config
+(`configs/pixelscu12-tuned.args`, copied; not re-swept per scale), and
+`pixelscu12-tuned` is rerun alongside them on the same node. Same target,
+eval, seeds and horizon grid (35/40/55/70/100M; 200M dropped, as no tuned
+arm needed it). Both new arms pass the encoder and GPU render gates first. A
+scale that wins here is reported as "with scale 12's config", not as tuned.
