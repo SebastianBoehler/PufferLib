@@ -1,6 +1,6 @@
 #!/bin/bash
-# Compile-only check of the pixel trainer and encoder test (no GPU needed), for a
-# CPU Slurm node. Usage (via submit_galvani.sh JOB_SCRIPT=compile_check.sh): STAGE_DIR
+# Compile-only check of the pixel trainer and encoder test (no GPU needed), plus
+# the CPU parity suite with gcc, for a CPU Slurm node. Usage (via submit_galvani.sh JOB_SCRIPT=compile_check.sh): STAGE_DIR
 set -uo pipefail
 STAGE=$(cd "$1" && pwd)
 SRC="$STAGE/source"
@@ -34,6 +34,11 @@ run() {  # label cap name src flags...
     run 75 pixels_sm75 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DPRECISION_FLOAT
     run 80 pixels_full_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DBPX_FULL_RENDER
     run 80 stock_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT
+    echo "== CPU parity suite (gcc, this node)"
+    if CC="${CC_PARITY:-gcc}" PIN=$(cat PIN.txt) bash research/render_less/tests/run_parity.sh "$OUT/parity" \
+        > "$OUT/parity_stdout.log" 2>&1; then :; else fail=1; fi
+    grep -E 'RESULT|dirty==|bench\[|identical|DIFFERS' "$OUT/parity/parity.log" || fail=1
+    grep -q 'RESULT: PASS' "$OUT/parity/parity.log" || fail=1
     echo "RESULT: $([ $fail = 0 ] && echo PASS || echo FAIL)"
 } 2>&1 | tee "$OUT/compile_check.log"
 rm -f ./*.o
