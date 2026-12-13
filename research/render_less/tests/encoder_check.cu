@@ -84,10 +84,10 @@ static void h2d(precision_t* p, const std::vector<float>& v) {
     CK(cudaMemcpy(p, t.data(), t.size() * sizeof(precision_t), cudaMemcpyHostToDevice));
 }
 
-static uint64_t rng = 0x9E3779B97F4A7C15ull;
+static uint64_t bpxt_rng = 0x9E3779B97F4A7C15ull;
 static inline uint32_t rnd() {
-    rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
-    return (uint32_t)(rng >> 11);
+    bpxt_rng ^= bpxt_rng << 13; bpxt_rng ^= bpxt_rng >> 7; bpxt_rng ^= bpxt_rng << 17;
+    return (uint32_t)(bpxt_rng >> 11);
 }
 static inline float urand() { return (rnd() & 0xFFFFFF) / 16777216.0f; }
 
