@@ -8,7 +8,7 @@
 // the bottom and right so both strided convs cover every pixel. Without it the
 // valid convs saw only rows 0..51, cols 0..91 of 55x96 and missed the paddle.
 //
-// v2 kernels (v1 kept in research/render_less/tests/breakout_pixels_v1.cu):
+// Kernel layout:
 // - Activations stay in GEMM row layout (NHWC): rows (b, oh, ow) x channels.
 //   conv2's im2col columns are ordered (kh, kw, ic) and proj reads the conv2
 //   output as (oh, ow, oc). That is a fixed permutation of v1's weights, so the
@@ -21,8 +21,11 @@
 #error "breakout_pixels.cu needs BPX_W/BPX_H (breakout_pixels_geom.h): build the env with -DBREAKOUT_PIXELS"
 #endif
 
-#define BPXE_IN_H 60
-#define BPXE_IN_W 100
+// Smallest padded size 8 + 4k >= D with k odd, so conv1 (8/4) and conv2 (4/2)
+// both end exactly on the last row/col: 55 x 96 -> 60 x 100 at BPX_SCALE 6.
+#define BPXE_PAD(D) (8 + 4 * ((((D) - 8 + 3) / 4) | 1))
+#define BPXE_IN_H BPXE_PAD(BPX_H)
+#define BPXE_IN_W BPXE_PAD(BPX_W)
 
 #define BPXE_C1_IC 1
 #define BPXE_C1_OC 16

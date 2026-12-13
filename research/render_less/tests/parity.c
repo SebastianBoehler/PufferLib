@@ -156,6 +156,10 @@ static void ref_render(Env* e, unsigned char* out) {
                 for (int sx = 0; sx < REF_SS; sx++) {
                     float x = (px + (sx + 0.5f) / REF_SS) * BPX_SCALE;
                     int v = BPX_BG;
+                    if (x >= BPX_SRC_W || y >= BPX_SRC_H) {  // padding past the game area
+                        acc += v;
+                        continue;
+                    }
                     if (x >= e->paddle_x && x < e->paddle_x + e->paddle_width
                         && y >= e->paddle_y && y < e->paddle_y + e->paddle_height)
                         v = BPX_PADDLE;
@@ -191,6 +195,13 @@ static int ball_overlaps_pixel(Env* e, int px, int py) {
     float x1 = x0 + BPX_SCALE, y1 = y0 + BPX_SCALE;
     return e->ball_x < x1 && e->ball_x + e->ball_width > x0
         && e->ball_y < y1 && e->ball_y + e->ball_height > y0;
+}
+
+// Output pixel (px, py) lies fully inside the rect: its value is exactly the
+// rect's level (scale 6 places every brick and paddle centre pixel so).
+static int pixel_inside(float x, float y, float w, float h, int px, int py) {
+    return px * BPX_SCALE >= x && (px + 1) * BPX_SCALE <= x + w
+        && py * BPX_SCALE >= y && (py + 1) * BPX_SCALE <= y + h;
 }
 
 static int replay(const char* path, const char* frame_dir) {
@@ -281,11 +292,12 @@ static int replay(const char* path, const char* frame_dir) {
             for (int k = 0; k < e->num_bricks; k++) {
                 int px = (int)((e->brick_x[k] + e->brick_width * 0.5f) / BPX_SCALE);
                 int py = (int)((e->brick_y[k] + e->brick_height * 0.5f) / BPX_SCALE);
-                if (ball_overlaps_pixel(e, px, py)) continue;
+                if (ball_overlaps_pixel(e, px, py) || !pixel_inside(e->brick_x[k],
+                        e->brick_y[k], e->brick_width, e->brick_height, px, py))
+                    continue;
                 unsigned char want_v = e->brick_states[k] == 1.0f
                     ? BPX_BG : BPX_BRICK[(k / e->brick_cols) % 6];
-                // With the default geometry each brick's centre output pixel
-                // lies fully inside the brick, so it must equal exactly the
+                // A centre pixel inside the brick must equal exactly the
                 // brick's gray level (alive) or the background (destroyed).
                 layout_checked++;
                 if (a[py * BPX_W + px] != want_v) layout_bad++;
@@ -293,10 +305,12 @@ static int replay(const char* path, const char* frame_dir) {
             {
                 int px = (int)((e->paddle_x + e->paddle_width * 0.5f) / BPX_SCALE);
                 int py = (int)((e->paddle_y + e->paddle_height * 0.5f) / BPX_SCALE);
-                layout_checked++;
-                // Default paddle (>=31 x 8 at y=312) fully covers its centre pixel.
-                if (!ball_overlaps_pixel(e, px, py) && a[py * BPX_W + px] != BPX_PADDLE)
-                    layout_bad++;
+                if (!ball_overlaps_pixel(e, px, py) && pixel_inside(e->paddle_x, e->paddle_y,
+                        e->paddle_width, e->paddle_height, px, py)) {
+                    layout_checked++;
+                    if (a[py * BPX_W + px] != BPX_PADDLE)
+                        layout_bad++;
+                }
             }
             // 3) crop of the full frame == direct render of the same window.
             for (int k = 0; k < 4; k++) {

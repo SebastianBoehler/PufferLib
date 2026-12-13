@@ -7,7 +7,8 @@
 # EVAL_EPISODES episodes from a different seed. ttt.py turns the scores plus the
 # dashboard uptime into time/steps to the target.
 #
-# Arms are "name|env_header|flags", default: GPU env, state obs vs pixel obs.
+# Arms (GPU env, --cu): stockcu = state obs; pixelscu = pixels at BPX_SCALE 6
+# (55x96); pixelscuN = pixels at BPX_SCALE N (e.g. pixelscu12 = 28x48).
 set -euo pipefail
 STAGE=$(cd "$1" && pwd)
 SRC="$STAGE/source"
@@ -26,7 +27,15 @@ EVAL_AGENTS=${EVAL_AGENTS:-256}   # episodes run ~14k steps, so eval time is lat
 EVAL_STRIDE=${EVAL_STRIDE:-4}        # coarse pass over every 4th checkpoint, then refine
 TARGET=${TARGET:-800}
 RUN_TIMEOUT=${RUN_TIMEOUT:-900}
-ARMS=${ARMS:-"stockcu|ocean/breakout/breakout.cu| pixelscu|ocean/breakout/breakout.cu|-DBREAKOUT_PIXELS"}
+ARMS=${ARMS:-"stockcu pixelscu"}
+arm_flags() {
+    case "$1" in
+        stockcu) echo "" ;;
+        pixelscu) echo "-DBREAKOUT_PIXELS" ;;
+        pixelscu[0-9]*) echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${1#pixelscu}" ;;
+        *) echo "unknown arm $1" >&2; exit 1 ;;
+    esac
+}
 export LD_LIBRARY_PATH="$NCCL_DIR/lib:$CUDA_HOME/lib64:${TOOLCHAIN_LIB:-}:${LD_LIBRARY_PATH:-}"
 unset OMP_NUM_THREADS
 
@@ -46,36 +55,46 @@ CC_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISI
 source "$SRC/research/render_less/scripts/nvcc_build.sh"
 log "build start"
 pids=()
-for arm in $ARMS; do
-    IFS='|' read -r name header flags <<< "$arm"
-    NVCC_ENV_HEADER=$header nvcc_build "puffer_$name" src/pufferl.cu \
+for name in $ARMS; do
+    flags=$(arm_flags "$name")
+    NVCC_ENV_HEADER=ocean/breakout/breakout.cu nvcc_build "puffer_$name" src/pufferl.cu \
         -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT $flags & pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p" || { log "build FAILED (see $OUT/build_puffer_*.log)"; exit 1; }; done
 log "build ok"
 
-# Gate: the GPU renderer must still match the CPU rasterizer byte for byte.
-if echo "$ARMS" | grep -q BREAKOUT_PIXELS; then
-    "${CC_PARITY:-gcc}" -O2 -std=gnu11 -Wno-unused-function -DPLATFORM_DESKTOP -DBREAKOUT_PIXELS \
+# Gates, per pixel arm (its own -D flags): the GPU renderer matches the CPU
+# rasterizer byte for byte, and the encoder matches its CPU reference.
+for name in $ARMS; do
+    flags=$(arm_flags "$name")
+    case "$flags" in *BREAKOUT_PIXELS*) ;; *) continue ;; esac
+    "${CC_PARITY:-gcc}" -O2 -std=gnu11 -Wno-unused-function -DPLATFORM_DESKTOP $flags \
         -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
-        -c research/render_less/tests/cpu_ref_render.c -o cpu_ref_render.o \
-        > "$OUT/build_cpu_ref_render.log" 2>&1 || { log "cpu_ref_render build FAILED"; exit 1; }
-    nvcc_build gpu_render_check research/render_less/tests/gpu_render_check.cu -DBREAKOUT_PIXELS \
-        cpu_ref_render.o || { log "gpu_render_check build FAILED"; exit 1; }
-    rc=0; ./gpu_render_check 512 3000 > "$OUT/gpu_render_check.log" 2>&1 || rc=$?
-    grep -E 'gpu==cpu|bench:|RESULT' "$OUT/gpu_render_check.log" | tee -a "$OUT/run.log" || true
-    if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/gpu_render_check.log"; then
-        log "gpu render check did not pass; stopping"; exit 1
+        -c research/render_less/tests/cpu_ref_render.c -o "cpu_ref_$name.o" \
+        > "$OUT/build_cpu_ref_$name.log" 2>&1 || { log "cpu_ref_render build FAILED ($name)"; exit 1; }
+    nvcc_build "gpu_render_check_$name" research/render_less/tests/gpu_render_check.cu $flags \
+        "cpu_ref_$name.o" || { log "gpu_render_check build FAILED ($name)"; exit 1; }
+    nvcc_build "encoder_check_$name" research/render_less/tests/encoder_check.cu $flags \
+        || { log "encoder_check build FAILED ($name)"; exit 1; }
+    rc=0; "./gpu_render_check_$name" 512 3000 > "$OUT/gpu_render_check_$name.log" 2>&1 || rc=$?
+    grep -E 'gpu==cpu|bench:|RESULT' "$OUT/gpu_render_check_$name.log" | sed "s/^/$name: /" \
+        | tee -a "$OUT/run.log" || true
+    if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/gpu_render_check_$name.log"; then
+        log "gpu render check did not pass ($name); stopping"; exit 1
     fi
-fi
+    rc=0; "./encoder_check_$name" check > "$OUT/encoder_check_$name.log" 2>&1 || rc=$?
+    grep -E 'check|RESULT' "$OUT/encoder_check_$name.log" | sed "s/^/$name: /" | tee -a "$OUT/run.log" || true
+    if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/encoder_check_$name.log"; then
+        log "encoder check did not pass ($name); stopping"; exit 1
+    fi
+done
 
 set +e
 failed=0
 runs=()
 for s in $SEEDS; do
     for h in $HORIZONS; do
-        for arm in $ARMS; do
-            IFS='|' read -r name header flags <<< "$arm"
+        for name in $ARMS; do
             id="$name-h$((h / 1000000))M-s$s"
             log "train $id"
             t0=$(date +%s.%N)

@@ -3,7 +3,7 @@
 # Usage: research/render_less/scripts/submit_galvani.sh [TAG] [extra sbatch args]
 # Env: PARTITION, TIME, RES (sbatch resources), JOB_SCRIPT (default baseline_job.sh),
 #      SEEDS, PX_STEPS, STOCK_STEPS, STOCK_RUNS, RUN_TIMEOUT, THREAD_SWEEP,
-#      HORIZONS, CKPT_EPOCHS (ttt_job.sh)
+#      HORIZONS, CKPT_EPOCHS, ARMS (ttt_job.sh)
 # Reuses the CUDA 12.8 host toolchain + NCCL wheel staged earlier for a
 # PufferLib 5 build on Galvani (TOOL dir below); nothing is downloaded.
 set -euo pipefail
@@ -30,6 +30,6 @@ rm -rf "$TMP"
 ssh "$HOST" "cp -r '$TOOL/source/raylib-5.5_linux_amd64' '$STAGE/source/' && cd '$STAGE' && \
   sbatch -J rl-px-$TAG -p $PARTITION ${RES:---gres=gpu:1 -c 16 --mem=96G} -t ${TIME:-01:15:00} \
     -o '$STAGE/slurm-%j.log' $* \
-    --export=ALL,CXX='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-g++',CC_PARITY='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-gcc',TOOLCHAIN_LIB='$TOOL/toolchain/lib',NCCL_DIR='$TOOL/nccl/nvidia/nccl',SEEDS='${SEEDS:-73}',PX_STEPS='${PX_STEPS:-55000000}',RUN_TIMEOUT='${RUN_TIMEOUT:-900}',THREAD_SWEEP='${THREAD_SWEEP-4 8 15}',STOCK_RUNS='${STOCK_RUNS:-1}',STOCK_STEPS='${STOCK_STEPS:-55000000}',CU_RUNS='${CU_RUNS:-1}',CPU_PX_RUNS='${CPU_PX_RUNS:-1}',HORIZONS='${HORIZONS:-55000000 200000000}',CKPT_EPOCHS='${CKPT_EPOCHS:-20}' \
+    --export=ALL,CXX='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-g++',CC_PARITY='$TOOL/toolchain/bin/x86_64-conda-linux-gnu-gcc',TOOLCHAIN_LIB='$TOOL/toolchain/lib',NCCL_DIR='$TOOL/nccl/nvidia/nccl',SEEDS='${SEEDS:-73}',PX_STEPS='${PX_STEPS:-55000000}',RUN_TIMEOUT='${RUN_TIMEOUT:-900}',THREAD_SWEEP='${THREAD_SWEEP-4 8 15}',STOCK_RUNS='${STOCK_RUNS:-1}',STOCK_STEPS='${STOCK_STEPS:-55000000}',CU_RUNS='${CU_RUNS:-1}',CPU_PX_RUNS='${CPU_PX_RUNS:-1}',HORIZONS='${HORIZONS:-55000000 200000000}',CKPT_EPOCHS='${CKPT_EPOCHS:-20}',ARMS='${ARMS:-stockcu pixelscu}' \
     --wrap 'bash $STAGE/source/research/render_less/scripts/${JOB_SCRIPT:-baseline_job.sh} $STAGE'"
 echo "staged: $HOST:$STAGE"
