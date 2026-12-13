@@ -32,6 +32,28 @@ I didn't act on it before the smoke run.
   (3226853) had not started; its staged source was replaced in place with the
   fixed commit so it keeps its queue position (`RESTAGED.txt` in its stage dir).
 
+## Encoder v2 kernels (2026-12-13, awaiting GPU validation)
+
+Commit `ceee3372` rewrites the encoder's data-movement kernels; the GEMMs and
+the network are unchanged up to a fixed weight permutation:
+
+- im2col (both convs) and col2im: one block per sample, the sample staged in
+  shared memory, 32-bit indices with compile-time divisors, contiguous global
+  reads and writes. v1 did 64-bit div/mod per element and a strided gather.
+- Activations stay in GEMM row layout (NHWC), so the four NCHW↔rows kernels
+  are gone. conv1's ReLU is applied while conv2's im2col loads it, and its
+  backward mask inside col2im, so conv1 activations are never stored.
+- `tests/encoder_check.cu` compares the GPU encoder with a double-precision CPU
+  reference (output and all three weight gradients; fp32 tolerance 1e-4, bf16
+  3e-2), probes single pixels at the corners, paddle rows and right edge for
+  coverage, and benchmarks rollout forward and training forward+backward at
+  trainer batch sizes, for v2 and for the v1 copy.
+- `baseline_job.sh` runs that check after the parity suite and skips training
+  if it fails. Compile check on a CPU node (job 3228048): all six builds pass
+  (sm_80 bf16/fp32 trainer and tests, sm_75 fp32 trainer, stock).
+- Queued: 2080 replication 3226853 (restaged in place to `ceee3372`, seeds 74
+  75) and A100 job 3228049 (seeds 73 74, 200M pixel steps).
+
 ## A100 profile (job 3226852, old encoder: timings valid, scores invalid)
 
 A100-PCIE-40GB, bf16, AMD EPYC 7302 (16 CPUs = 8 cores × 2 HT, affinity
