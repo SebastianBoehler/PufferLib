@@ -50,6 +50,13 @@ run)
         log "run_flashrl.py pass $i"
         "$VENV/bin/python" run_flashrl.py 2>&1 | tee "$OUT/run_flashrl_pass$i.txt"
     done
+    # Its RAM config (AtariPong.CONFIGS['ram']) with the same loop and clock (our script).
+    cd "$FRL"
+    for i in 1 2; do
+        log "flashrl_ram.py pass $i"
+        "$VENV/bin/python" "$STAGE/source/research/render_less/scripts/flashrl_ram.py" 2>&1 \
+            | tee "$OUT/flashrl_ram_pass$i.txt"
+    done
     log "done"
     ;;
 esac
