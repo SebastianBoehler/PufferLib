@@ -70,7 +70,7 @@ Simoncelli & Olshausen 2001 (efficient coding); Cheung, Weiss & Olshausen 2017
 From three research subagents: `astra` = `notes/research_astra_encoder_designs.md`
 (GPT-6.3 Astra; says it opened every source), `fable` =
 `notes/research_fable_crossfield_encoders.md` (Fable; per-source status below), `opus` =
-RL literature survey (pending). Sources already in sections A-C (DeltaCNN, Skip-Conv,
+`notes/research_opus_rl_encoders_wallclock.md` (Opus; status per row). Sources already in sections A-C (DeltaCNN, Skip-Conv,
 CBinfer, DCT-based RL, Differentially Encoded Observation Spaces, CuLE, EnvPool, Madrona,
 Agarwal et al. 2021) are not repeated. Both agents independently ranked an exact
 background-referenced sparse forward+backward ("sprite-delta backprop") and rasterizing
@@ -116,6 +116,48 @@ straight into learned filters via summed-area tables as the most promising desig
 | Lu et al., PureJaxRL | https://github.com/luchris429/purejaxrl | End-to-end GPU RL (JAX) | systems related work | astra (opened) |
 | Ivanov et al., Scientific Reports 2023 (delta MLP inference for RL) | https://www.nature.com/articles/s41598-023-47245-y.pdf | Delta inference in RL policies | related work; check before citing | fable (search hit only) |
 | FlashRL source, `obs_patches_sparse` and `PatchEmbed.dct_basis` @ e801768e | https://github.com/codingfisch/flashrl/blob/e801768e7707054bd55eb9eb6b46f630fc5f1733/flashrl/flash/cuda/gemm_common.cuh ; .../flashrl/models.py | Sparse observation from the env's changed-cell list into a fixed DCT embedding, no encoder gradient | the fixed-feature baseline every new design must beat | astra, fable, us (opened) |
+
+
+**Opus survey additions** (`opus` = `notes/research_opus_rl_encoders_wallclock.md`):
+
+| Source | Link | Idea it gives us | Where it would go | Checked |
+|---|---|---|---|---|
+| Long, Blair, van Hoof, NAIT (fast RL from pixels via non-parametric values), AAAI 2022 | https://arxiv.org/abs/2203.03078 | Fixed DCT + kNN values; wall-clock on one CPU thread; fixed features saturate | fixed-feature baseline | opus (full text) |
+| Schwarzer et al., Bigger, Better, Faster (BBF), ICML 2023 | https://arxiv.org/abs/2305.19452 | Compute cost of sample-efficient pixel agents | related work | opus (compute section) |
+| Cuccu, Togelius, Cudre-Mauroux, Playing Atari with Six Neurons, AAMAS 2019 | https://arxiv.org/abs/1806.01363 | Dictionary-compressed observations, tiny policy | encoder-free baselines | opus (abstract) |
+| Stooke, Lee, Abbeel, Laskin, ATC (arXiv version) | https://arxiv.org/abs/2009.08319 | Multi-game encoder pretraining hurt 3 of 8 games | cross-game encoder (gap C) risk | opus (abstract) |
+| Parisi et al., Unsurprising Effectiveness of Pre-Trained Vision Models for Control, ICML 2022 | https://arxiv.org/abs/2203.03580 | Frozen pretrained features matched true state | related work | opus (abstract) |
+| Hansen et al., On Pre-Training for Visuo-Motor Control: Revisiting a Learning-from-Scratch Baseline, ICML 2023 | https://arxiv.org/abs/2212.05749 | From-scratch competitive with frozen PVR/MVP/R3M | related work | opus (abstract) |
+| Schneider et al., Pretrained Visual Representations in RL, 2024 | https://arxiv.org/abs/2407.17238 | Frozen encoders can help or hurt | related work | opus (abstract) |
+| Khan et al., Pretrained Encoders are All You Need, 2021 | https://arxiv.org/abs/2106.05139 | Frozen CLIP matched Atari SSL methods (expensive per step) | related work | opus (abstract) |
+| Nair et al., R3M, CoRL 2022 | https://arxiv.org/abs/2203.12601 | Pretrained visual representation for control | related work | opus (abstract) |
+| Norton, Emergent Sparsity in Frozen Random CNN Feature Extractors for Deep RL, 2026 | https://arxiv.org/abs/2607.26059 | Frozen random CNN reaches expert Pong on 2 of 3 seeds | frozen-random baseline | opus (abstract) |
+| Seo et al., RE3 (random encoders), 2021 | https://arxiv.org/abs/2102.09430 | Random encoders in RL | related work | opus (abstract) |
+| Lee, Lee, Shin, Lee, Network Randomization, ICLR 2020 | https://arxiv.org/abs/1910.05396 | Random conv layers in RL | related work | opus (abstract) |
+| Tao, Reda, van de Panne, Evaluating ViT Methods for Deep RL from Pixels, 2022 | https://arxiv.org/abs/2204.04905 | ViT worse than CNN+RAD | related work | opus (abstract) |
+| Yoon, Wu, Bae, Ahn, OCRL: pre-training object-centric representations for RL, ICML 2023 | https://arxiv.org/abs/2302.04419 | Slots help relational tasks only | related work | opus (abstract) |
+| Delfosse et al., SCoBots (concept bottlenecks), NeurIPS 2024 | https://arxiv.org/abs/2401.05821 | Object-centric RL | related work | opus (abstract) |
+| Bluml et al., OCCAM (object-centric attention), 2025 | https://arxiv.org/abs/2504.03024 | Object-centric attention for RL | related work | opus (abstract) |
+| O'Connor et al., SCOPE (sparse DCT + CMA-ES, Space Invaders), 2025 | https://arxiv.org/abs/2508.08526 | Sparse fixed DCT features in RL | fixed-feature related work | opus (abstract) |
+| Khachatourian, Reusing Convolutional Activations from Frame to Frame, 2019 | https://arxiv.org/abs/1909.05632 | Frame-to-frame activation reuse (inference) | sparse/delta prior | opus (abstract) |
+| Dutson et al., Eventful Transformers, 2023 | https://arxiv.org/abs/2308.13494 | Recompute only changed tokens (inference) | sparse/delta prior | opus (abstract) |
+| Choudhury et al., Don't Look Twice (Run-Length Tokenization), 2024 | https://arxiv.org/abs/2411.05222 | Drop repeated video patches | sparse/delta prior | opus (abstract) |
+| Sokar, Castro, Mind the GAP!, 2025 | https://arxiv.org/abs/2505.17749 | Encoder-to-dense bottleneck in deep RL | projection-layer size | opus (abstract) |
+| Trumpp et al., Impoola (higher resolution, better generalization), TMLR 2026 | https://arxiv.org/abs/2605.10546 | Resolution helps with global average pooling | frame-size ablation | opus (abstract) |
+| Hilton, Tang, Schulman, Scaling laws for single-agent RL, 2023 | https://arxiv.org/abs/2301.13442 | Compute-optimal RL scaling | related work | opus (abstract) |
+| Yarats et al., DrQ-v2, ICLR 2022 | https://arxiv.org/abs/2107.09645 | Augmentation; 8 h DMC on one GPU | related work | opus (abstract) |
+| Srinivas, Laskin, Abbeel, CURL, ICML 2020 | https://arxiv.org/abs/2004.04136 | Contrastive pixel RL | related work | opus (abstract) |
+| Ye et al., EfficientZero, NeurIPS 2021 | https://arxiv.org/abs/2111.00210 | Sample-efficient Atari at high compute | related work | opus (abstract) |
+| Gallici et al., Simplifying Deep TD Learning (PQN), ICLR 2025 | https://arxiv.org/abs/2407.04811 | GPU-vectorized Atari at ~1 h / 200M frames | systems related work | opus (abstract; authors from memory) |
+| Clark et al., Beyond The Rainbow, ICML 2025 | https://arxiv.org/abs/2411.03820 | 200M frames in 12 h on one machine | systems related work | opus (abstract) |
+| Stooke, Abbeel, Accelerated Methods for Deep RL, 2018 | https://arxiv.org/abs/1803.02811 | Large-batch GPU Atari | systems related work | opus (abstract) |
+| Lu et al., Discovered Policy Optimisation (PureJaxRL lineage), NeurIPS 2022 | https://arxiv.org/abs/2210.05639 | End-to-end JAX RL | systems related work | opus (abstract) |
+| McInroe, Garcin, PixelBrax, 2025 | https://arxiv.org/abs/2502.00021 | GPU pixel envs | systems related work | opus (abstract) |
+| Tao et al., ManiSkill3, 2024 | https://arxiv.org/abs/2410.00425 | State ~1 min vs RGB ~10 min on a 4090 | state-vs-pixel wall-clock prior | opus (abstract; authors from memory) |
+| Almuzairee, Christensen, Squint, 2026 | https://arxiv.org/abs/2602.21203 | 16x16 renders from high-res, fast visual SAC | frame-size related work | opus (abstract) |
+| Matthews et al., Craftax, ICML 2024 | https://arxiv.org/abs/2402.16801 | Symbolic env ~10x faster than pixels | state-vs-pixel prior | opus (abstract) |
+| Delfosse et al., JAXtari, 2026 | https://arxiv.org/abs/2610.23650 | 15 GPU-native Atari games; object PPO 8 min vs pixel 32 min per 100M | more games for gap B; transfer | opus (abstract) |
+| Xiao et al., MVP; Ma et al., VIP; Majumdar et al., VC-1; Locatello et al., Slot Attention; Yarats et al., SAC-AE; Cobbe et al., Procgen; Freeman et al., Brax | https://arxiv.org/abs/2203.06173 ; https://arxiv.org/abs/2210.00030 ; https://arxiv.org/abs/2303.18240 ; https://arxiv.org/abs/2006.15055 ; https://arxiv.org/abs/1910.01741 ; https://arxiv.org/abs/1912.01588 | Pretrained/object/AE encoders and benchmarks | related work | memory: check before citing |
 
 ## Engineering lessons worth citing or footnoting
 
