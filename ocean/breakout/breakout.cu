@@ -631,7 +631,7 @@ __device__ __forceinline__ float bpxg_max(float a, float b) { return a > b ? a :
 __device__ static inline void bpxg_prep(BpxgRect* r, float x0, float y0, float x1, float y1,
         float w) {
     const float s = (float)BPX_SCALE;
-    const float inv_s = __fdiv_rn(1.0f, s);
+    const float inv_s = 1.0f / (float)BPX_SCALE;  // folded at compile time, == CPU's 1.0f / s
     x0 = bpxg_max(x0, 0.0f);
     y0 = bpxg_max(y0, 0.0f);
     x1 = bpxg_min(x1, (float)BPX_SRC_W);
@@ -669,6 +669,7 @@ __global__ void __launch_bounds__(BREAKOUT_BLOCK) gpu_bpx_render_kernel(
     __shared__ BpxgRect pad, padball, ball;
     __shared__ float ball_box[4];
     __shared__ unsigned int mask[BREAKOUT_GPU_BRICK_WORDS];
+    __shared__ int band0, band1;  // output rows the brick wall can touch
     if (threadIdx.x < BREAKOUT_GPU_BRICK_WORDS) mask[threadIdx.x] = envs[idx].brick_mask[threadIdx.x];
     if (threadIdx.x == 0) {
         const Env* e = &envs[idx];
@@ -683,6 +684,8 @@ __global__ void __launch_bounds__(BREAKOUT_BLOCK) gpu_bpx_render_kernel(
         bpxg_prep(&padball, bpxg_max(qx0, bx0), bpxg_max(qy0, by0),
             bpxg_min(qx1, bx1), bpxg_min(qy1, by1), -((float)BPX_PADDLE - bg));
         bpxg_prep(&ball, bx0, by0, bx1, by1, (float)BPX_BALL - bg);
+        band0 = Y_OFFSET / BPX_SCALE;
+        band1 = (Y_OFFSET + c->brick_rows * c->brick_height + BPX_SCALE - 1) / BPX_SCALE;
     }
     __syncthreads();
     const unsigned char levels[6] = BPX_BRICK_LEVELS;
@@ -690,6 +693,14 @@ __global__ void __launch_bounds__(BREAKOUT_BLOCK) gpu_bpx_render_kernel(
     obs_t* out = observations + (long)idx * OBS_SIZE;
     for (int p = threadIdx.x; p < OBS_SIZE; p += blockDim.x) {
         int py = p / BPX_W, px = p - py * BPX_W;
+        // Rows no object reaches are background; the full computation below
+        // would return exactly bg there too.
+        if ((py < band0 || py >= band1)
+                && !(pad.valid && py >= pad.py0 && py < pad.py1)
+                && !(ball.valid && py >= ball.py0 && py < ball.py1)) {
+            out[p] = __float2bfloat16((float)BPX_BG);
+            continue;
+        }
         float a = bg;
         a = bpxg_apply(&pad, a, px, py);
         a = bpxg_apply(&padball, a, px, py);

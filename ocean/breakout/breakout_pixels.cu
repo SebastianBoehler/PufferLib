@@ -92,7 +92,14 @@ static_assert(BPXE_C2_K % BPXE_C2_S == 0, "bpxe_col2im2 assumes K divisible by S
 // Static smem per block (float staging) must stay under the 48 KB default.
 static_assert(BPXE_FRAME + BPX_H <= 12288 && BPXE_ACT1_PER <= 12288, "smem tile too big");
 
+// Eight consecutive activations, moved with one 16-byte (bf16) access.
+typedef struct __align__(8 * sizeof(precision_t)) {
+    precision_t v[8];
+} BpxeVec8;
+static_assert(BPXE_C1_K == 8, "bpxe_im2col1 writes one 8-wide kernel row per thread");
+
 // col1[b, (oh, ow), (kh, kw)] = in[b, oh*S + kh, ow*S + kw] / 255, 0 in padding.
+// One thread per (window, kernel row): 8 outputs, one vector store.
 __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_im2col1(
         const precision_t* __restrict__ in, precision_t* __restrict__ col) {
     __shared__ float tile[BPX_H * BPXE_TILE_W];
@@ -103,74 +110,89 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_im2col1(
         tile[r * BPXE_TILE_W + (i - r * BPX_W)] = to_float(src[i]) * (1.0f / 255.0f);
     }
     __syncthreads();
-    precision_t* dst = col + b * BPXE_COL1_PER;
-    for (int i = threadIdx.x; i < BPXE_COL1_PER; i += BLOCK_SIZE) {
-        int c = i % BPXE_C1_COL_W;
-        int s = i / BPXE_C1_COL_W;
-        int ih = (s / BPXE_C1_OW) * BPXE_C1_S + c / BPXE_C1_K;
-        int iw = (s % BPXE_C1_OW) * BPXE_C1_S + c % BPXE_C1_K;
-        float v = (ih < BPX_H && iw < BPX_W) ? tile[ih * BPXE_TILE_W + iw] : 0.0f;
-        dst[i] = from_float(v);
+    BpxeVec8* dst = (BpxeVec8*)(col + b * BPXE_COL1_PER);
+    for (int i = threadIdx.x; i < BPXE_C1_SPATIAL * 8; i += BLOCK_SIZE) {
+        int s = i / 8;
+        int ih = (s / BPXE_C1_OW) * BPXE_C1_S + i % 8;
+        int iw0 = (s % BPXE_C1_OW) * BPXE_C1_S;
+        BpxeVec8 r;
+        #pragma unroll
+        for (int k = 0; k < 8; k++) {
+            int iw = iw0 + k;
+            r.v[k] = from_float((ih < BPX_H && iw < BPX_W) ? tile[ih * BPXE_TILE_W + iw] : 0.0f);
+        }
+        dst[i] = r;
     }
 }
 
 #ifndef BPXE_PATCH
+static_assert(BPXE_C2_IC % 8 == 0, "conv2 kernels move 8 channels per access");
+#define BPXE_C2_V (BPXE_C2_IC / 8)
+
 // col2[b, (oh, ow), (kh, kw, ic)] = relu(mm1[b, (oh*S + kh, ow*S + kw), ic]).
+// Each (window, kh, kw) chunk is IC contiguous channels in both layouts, so
+// it is copied 8 channels at a time straight from global memory.
 __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_im2col2(
         const precision_t* __restrict__ mm1, precision_t* __restrict__ col) {
-    __shared__ float tile[BPXE_ACT1_PER];
     const long b = blockIdx.x;
-    const precision_t* src = mm1 + b * BPXE_ACT1_PER;
-    for (int i = threadIdx.x; i < BPXE_ACT1_PER; i += BLOCK_SIZE) {
-        tile[i] = fmaxf(0.0f, to_float(src[i]));
-    }
-    __syncthreads();
-    precision_t* dst = col + b * BPXE_COL2_PER;
-    for (int i = threadIdx.x; i < BPXE_COL2_PER; i += BLOCK_SIZE) {
-        int c = i % BPXE_C2_COL_W;
-        int s = i / BPXE_C2_COL_W;
-        int ic = c % BPXE_C2_IC;
-        int kk = c / BPXE_C2_IC;
+    const BpxeVec8* src = (const BpxeVec8*)(mm1 + b * BPXE_ACT1_PER);
+    BpxeVec8* dst = (BpxeVec8*)(col + b * BPXE_COL2_PER);
+    for (int i = threadIdx.x; i < BPXE_COL2_PER / 8; i += BLOCK_SIZE) {
+        int h = i % BPXE_C2_V;
+        int kk = (i / BPXE_C2_V) % (BPXE_C2_K * BPXE_C2_K);
+        int s = i / (BPXE_C2_V * BPXE_C2_K * BPXE_C2_K);
         int ih = (s / BPXE_C2_OW) * BPXE_C2_S + kk / BPXE_C2_K;
         int iw = (s % BPXE_C2_OW) * BPXE_C2_S + kk % BPXE_C2_K;
-        dst[i] = from_float(tile[(ih * BPXE_C1_OW + iw) * BPXE_C2_IC + ic]);
+        BpxeVec8 v = src[(ih * BPXE_C1_OW + iw) * BPXE_C2_V + h];
+        #pragma unroll
+        for (int k = 0; k < 8; k++) {
+            v.v[k] = from_float(fmaxf(0.0f, to_float(v.v[k])));
+        }
+        dst[i] = v;
     }
 }
 
 // Gather inverse of bpxe_im2col2, masked by conv1's ReLU:
 // g1[b, (ih, iw), ic] = (mm1 > 0) * sum over windows covering (ih, iw) of
-// gcol2[b, (oh, ow), (kh, kw, ic)].
+// gcol2[b, (oh, ow), (kh, kw, ic)]. 8 channels per thread.
 __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_col2im2(
         const precision_t* __restrict__ gcol, const precision_t* __restrict__ mm1,
         precision_t* __restrict__ g1) {
     const long b = blockIdx.x;
-    const precision_t* gc = gcol + b * BPXE_COL2_PER;
-    const precision_t* pre = mm1 + b * BPXE_ACT1_PER;
-    precision_t* out = g1 + b * BPXE_ACT1_PER;
+    const BpxeVec8* gc = (const BpxeVec8*)(gcol + b * BPXE_COL2_PER);
+    const BpxeVec8* pre = (const BpxeVec8*)(mm1 + b * BPXE_ACT1_PER);
+    BpxeVec8* out = (BpxeVec8*)(g1 + b * BPXE_ACT1_PER);
     constexpr int R = BPXE_C2_K / BPXE_C2_S;
-    for (int i = threadIdx.x; i < BPXE_ACT1_PER; i += BLOCK_SIZE) {
-        float sum = 0.0f;
-        if (to_float(pre[i]) > 0.0f) {
-            int ic = i % BPXE_C2_IC;
-            int sp = i / BPXE_C2_IC;
-            int ih = sp / BPXE_C1_OW;
-            int iw = sp % BPXE_C1_OW;
+    for (int i = threadIdx.x; i < BPXE_ACT1_PER / 8; i += BLOCK_SIZE) {
+        int h = i % BPXE_C2_V;
+        int sp = i / BPXE_C2_V;
+        int ih = sp / BPXE_C1_OW;
+        int iw = sp % BPXE_C1_OW;
+        float sum[8] = {0};
+        #pragma unroll
+        for (int rh = 0; rh < R; rh++) {
+            int kh = ih % BPXE_C2_S + rh * BPXE_C2_S;
+            int oh = (ih - kh) / BPXE_C2_S;
+            if (ih < kh || oh >= BPXE_C2_OH) continue;
             #pragma unroll
-            for (int rh = 0; rh < R; rh++) {
-                int kh = ih % BPXE_C2_S + rh * BPXE_C2_S;
-                int oh = (ih - kh) / BPXE_C2_S;
-                if (ih < kh || oh >= BPXE_C2_OH) continue;
+            for (int rw = 0; rw < R; rw++) {
+                int kw = iw % BPXE_C2_S + rw * BPXE_C2_S;
+                int ow = (iw - kw) / BPXE_C2_S;
+                if (iw < kw || ow >= BPXE_C2_OW) continue;
+                BpxeVec8 g = gc[((oh * BPXE_C2_OW + ow) * BPXE_C2_K * BPXE_C2_K
+                    + kh * BPXE_C2_K + kw) * BPXE_C2_V + h];
                 #pragma unroll
-                for (int rw = 0; rw < R; rw++) {
-                    int kw = iw % BPXE_C2_S + rw * BPXE_C2_S;
-                    int ow = (iw - kw) / BPXE_C2_S;
-                    if (iw < kw || ow >= BPXE_C2_OW) continue;
-                    sum += to_float(gc[(oh * BPXE_C2_OW + ow) * BPXE_C2_COL_W
-                        + (kh * BPXE_C2_K + kw) * BPXE_C2_IC + ic]);
+                for (int k = 0; k < 8; k++) {
+                    sum[k] += to_float(g.v[k]);
                 }
             }
         }
-        out[i] = from_float(sum);
+        BpxeVec8 m = pre[i], o;
+        #pragma unroll
+        for (int k = 0; k < 8; k++) {
+            o.v[k] = from_float(to_float(m.v[k]) > 0.0f ? sum[k] : 0.0f);
+        }
+        out[i] = o;
     }
 }
 #endif
