@@ -1,0 +1,16 @@
+# pong parity run 2026-12-13T17:49:37Z
+host: Linux galvani-cn201 4.18.0-553.169.1.el8_10.x86_64 #1 SMP Mon Sep 28 09:13:42 EDT 2026 x86_64 x86_64 x86_64 GNU/Linux
+cc: x86_64-conda-linux-gnu-gcc (conda-forge gcc 12.4.0-2) 12.4.0
+pinned upstream: 64e45702080a4fd60873ba0fbd0de6f08a16520b
+HEAD: 95ff2d0f70060543b606b7e16ed84afdd18e124f
+
+## 1. stock build unchanged (preprocessed pong.h, default flags)
+stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+
+## 2. sim parity and frame checks
+record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+
+## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+bench[stock]: obs_bytes=32  puf_step=174.2 ns/agent-step (frameskip 8)  obs_write_only=8.6 ns
+
+RESULT: PASS

@@ -1,17 +1,18 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
 Status (2026-12-14): best matched results are in the next section (jobs
-3229411 and 3229414, amendment 8, checkpoint clock).
+3229411 and 3229665, amendments 8-9, checkpoint clock).
 - **Breakout:** pixels 2.38 s vs 1.49 s for stock (1.6×). The 21×36 frame,
   fused tensor-core encoder, GPU env, 9.4M steps/s.
-- **Pong:** stock 0.32 s on our GPU Pong env. Pixels reach the target in
-  0.82 s at replay ratio 2, but on only 3 of 5 seeds; pixel Pong is still
-  unreliable.
+- **Pong, both arms swept the same way (amendment 9):** pixels 0.95 s on 5
+  of 5 seeds vs 0.22 s for stock (4.3×). Tuning fixed pixel reliability
+  (untuned: 3/5). Pixels now need about as many steps as stock (2.4M vs
+  2.0M); the gap is throughput, 2.5M vs 9.0M steps/s.
 
 Earlier sections used the training dashboard's ~0.6 s rows for time ("dash")
 and older kernels; they stay as published.
 
-## Current best (jobs 3229411, 3229414; amendment 8, checkpoint clock)
+## Current best (jobs 3229411, 3229665; amendments 8-9, checkpoint clock)
 
 Time is the trainer's uptime when the first passing checkpoint was saved
 (checkpoints every 5 epochs on Breakout, 2 on Pong), the median over seeds
@@ -34,8 +35,34 @@ the GPU env and renderer bit-exact against the CPU env.
   average, so the earlier 3.1 s vs 1.8 s is not directly comparable. The
   ratio went from 1.7× to 1.6×.
 
-**Pong** (eval ≥ 16 on 256 held-out episodes, best of horizons 5M and 10M,
-our GPU Pong env, async 0; job 3229339 for the im2col encoder row):
+**Pong, tuned** (job 3229665; eval ≥ 16 on 256 held-out episodes, seeds
+73-77, best of horizons 5M and 10M, our GPU Pong env with the fused encoder,
+async 0, checkpoints every ~131k steps). Each tuned config is the Protein
+sweep's (150 trials per arm, job 3229574) candidate that did best on seeds
+2-4 (job 3229612), picked before this run:
+
+| arm | config | steps/s | best horizon | reached | **median time** | median steps of hits |
+|---|---|---:|---:|---:|---:|---:|
+| **stock** | swept (`pongcu-c3`) | 9.0M | 10M | 5/5 | **0.22 s** | 2.0M |
+| **pixels 34×40** | swept (`pongpxcu16-c3`) | 2.5M | 10M | 5/5 | **0.95 s** | 2.4M |
+| stock, same-node control | pong.ini | 5.0M | 5M | 5/5 | 0.32 s | 1.6M |
+| pixels 34×40, same-node control | pong.ini | 2.1M | 5M | 3/5 | 1.98 s | 4.1M |
+
+- At the screened 5M horizon, swept stock reached on 3/5 seeds (the misses
+  ended at 15.0 and 15.3); at 10M it reached 5/5. Swept pixels reached 5/5 at
+  both horizons (5M: 1.05 s).
+- The sweep's fastest pixel trial on seed 1 (`-c1`, 1.7 s) reached on 0/3
+  screen seeds at 5M and 2/3 at 10M; picking from one seed would have kept the
+  reliability problem.
+- Sample efficiency is now close (2.4M vs 2.0M steps). Pixels lose on
+  throughput: the swept pixel config collects 256-step rollouts from 1024
+  envs and trains at 2.5M steps/s, the stock config 9.0M.
+- 0.95 s is at FlashRL's reported ~1 s for Pong from pixels, but on
+  different hardware and a different evaluation; a same-A100 head-to-head is
+  still to do.
+
+**Pong, untuned** (job 3229414, amendment 8; job 3229339 for the im2col
+encoder row):
 
 | arm | config | reached | **median time** | median steps of hits |
 |---|---|---:|---:|---:|
