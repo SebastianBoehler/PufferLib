@@ -1,0 +1,63 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:   0%   VRAM:   0.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env                pong    Evaluate        0ms   0%    Losses       0.360    │
+│ Params             3.5K      Model         0ms   0%    policy       0.027    │
+│ Steps             32.8K      Env           0ms   0%    value        0.078    │
+│ SPS                3.6M      Copy          0ms   0%    entropy      1.076    │
+│ Epoch                 1    Train           5ms 100%    old_kl       0.007    │
+│ Uptime              9ms      Model         5ms  98%    kl           0.007    │
+│ To go          2s 800ms      Misc          0ms   1%    clipfrac     0.000    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  78%   VRAM:   0.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env                pong    Evaluate      165ms  34%    Losses       0.034    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.007    │
+│ Steps              3.1M      Env           0ms   0%    value        0.010    │
+│ SPS                5.2M      Copy          0ms   0%    entropy      0.327    │
+│ Epoch                96    Train         321ms  65%    old_kl       0.014    │
+│ Uptime            610ms      Model       317ms  65%    kl           0.014    │
+│ To go          1s 321ms      Misc          3ms   0%    clipfrac     0.013    │
+│                                                                              │
+│ perf                          0.207   score                       -11.707    │
+│ episode_return              -11.707   episode_length               43.663    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  71%   VRAM:   0.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env                pong    Evaluate      169ms  35%    Losses       0.010    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.000    │
+│ Steps              6.8M      Env           0ms   0%    value        0.002    │
+│ SPS                6.2M      Copy          0ms   0%    entropy      0.177    │
+│ Epoch               209    Train         306ms  64%    old_kl       0.004    │
+│ Uptime         1s 211ms      Model       303ms  63%    kl           0.004    │
+│ To go             511ms      Misc          3ms   0%    clipfrac     0.003    │
+│                                                                              │
+│ perf                          0.788   score                        14.260    │
+│ episode_return               14.260   episode_length               82.404    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=9994240 uptime=1.724961
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU:  71%   VRAM:   0.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env                pong    Evaluate      142ms  35%    Losses       0.006    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.000    │
+│ Steps             10.0M      Env           0ms   0%    value        0.001    │
+│ SPS                6.1M      Copy          0ms   0%    entropy      0.214    │
+│ Epoch               305    Train         260ms  64%    old_kl       0.001    │
+│ Uptime         1s 725ms      Model       258ms  64%    kl           0.001    │
+│ To go               0ms      Misc          3ms   0%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.848   score                        17.069    │
+│ episode_return               17.069   episode_length               84.382    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/scratch_local/gfh527-3229808/tmp/nsys-report-cdca.qdstrm'
+Press Ctrl-C to stop symbol files downloading
+[1/1] [0%                          ] pongcu-c3.nsys-repProcessing events...
+[1/1] [0%                          ] pongcu-c3.nsys-rep[1/1] [0%                          ] pongcu-c3.nsys-rep[1/1] [5%                          ] pongcu-c3.nsys-rep[1/1] [8%                          ] pongcu-c3.nsys-rep[1/1] [10%                         ] pongcu-c3.nsys-rep[1/1] [12%                         ] pongcu-c3.nsys-rep[1/1] [14%                         ] pongcu-c3.nsys-rep[1/1] [=17%                        ] pongcu-c3.nsys-rep[1/1] [==19%                       ] pongcu-c3.nsys-rep[1/1] [==21%                       ] pongcu-c3.nsys-rep[1/1] [===23%                      ] pongcu-c3.nsys-rep[1/1] [====25%                     ] pongcu-c3.nsys-rep[1/1] [====28%                     ] pongcu-c3.nsys-rep[1/1] [=====30%                    ] pongcu-c3.nsys-rep[1/1] [=====32%                    ] pongcu-c3.nsys-rep[1/1] [======34%                   ] pongcu-c3.nsys-rep[1/1] [=======37%                  ] pongcu-c3.nsys-rep[1/1] [=======39%                  ] pongcu-c3.nsys-rep[1/1] [========41%                 ] pongcu-c3.nsys-rep[1/1] [=========43%                ] pongcu-c3.nsys-rep[1/1] [=========46%                ] pongcu-c3.nsys-rep[1/1] [==========48%               ] pongcu-c3.nsys-rep[1/1] [===========50%              ] pongcu-c3.nsys-rep[1/1] [===========52%              ] pongcu-c3.nsys-rep[1/1] [========================100%] pongcu-c3.nsys-rep[1/1] [========================100%] pongcu-c3.nsys-rep
+Generated:
+	/mnt/lustre/work/gehler/gfh527/render-less/profile-async0-43676ac0870b-20261213T181908Z/results/nsys/pongcu-c3.nsys-rep

@@ -1,0 +1,53 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+35.4,1483295922,2432,609907.9,607619.0,605667,685571,12057.0,"bpxe_conv_bwd(const __nv_bfloat16 *, const __nv_bfloat16 *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, int)"
+13.5,564145000,7296,77322.5,33665.0,29408,187393,60506.5,"bpxe_conv_fwd(const __nv_bfloat16 *, const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *, __nv_bfloat16 *, int)"
+6.9,290200860,72960,3977.5,3840.0,3520,13152,555.4,ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_nn
+4.1,170646457,2432,70167.1,65953.0,63520,163585,13504.4,"mingru_scan_backward(PrefixScan, const __nv_bfloat16 *)"
+4.0,165525873,2432,68061.6,66880.0,58048,110976,5580.2,mingru_scan_forward(PrefixScan)
+2.9,123570905,24320,5081.0,5184.0,4544,12224,555.0,ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_tn
+2.5,103071833,4864,21190.8,20032.0,19168,44768,3589.7,"pong_step_kernel(Env *, const float *, __nv_bfloat16 *, float *, float *, int)"
+2.3,97386289,60800,1601.7,1568.0,1376,4992,314.0,"muon_gram_poly(__nv_bfloat16 *, const __nv_bfloat16 *, int, float, float)"
+1.9,79942841,4864,16435.6,19136.0,4928,53985,10629.3,"bpxe_relu_backward(__nv_bfloat16 *, const __nv_bfloat16 *, long)"
+1.8,76536718,228,335687.4,11104.0,9952,2190057,727121.9,"transpose_102(__nv_bfloat16 *, const __nv_bfloat16 *, int, int, int)"
+1.6,65401653,24320,2689.2,2592.0,2400,8992,501.3,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_16x16_64x1_nn_align8>(T1::Params)
+1.5,61147341,29184,2095.2,1664.0,1504,8256,907.2,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, __nv_bfloat16, __nv_bfloat16, float, __nv_bfloat16, (bool)0, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"
+1.4,57056043,12160,4692.1,4576.0,4256,11168,479.7,ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_nt
+1.3,53705128,12160,4416.5,4288.0,3968,16703,619.2,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_16x16_128x2_nn_align2>(T1::Params)
+1.2,50993610,12160,4193.6,4096.0,3648,16160,500.6,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_16x16_128x2_tn_align2>(T1::Params)
+1.1,47446295,2432,19509.2,18976.0,18400,38848,2151.5,ampere_bf16_s1688gemm_bf16_64x128_sliced1x2_ldg8_f2f_tn
+1.0,41375154,2432,17012.8,16832.0,16352,31008,937.2,"puff_advantage(const __nv_bfloat16 *, const __nv_bfloat16 *, const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *, __nv_bfloat16 *, float, float, float, float, int, int)"
+0.9,39634859,2432,16297.2,16033.0,15776,34560,1178.9,ampere_bf16_s1688gemm_bf16_128x128_ldg8_f2f_stages_32x1_nn
+0.9,39263083,2432,16144.4,16000.0,14496,23712,664.2,ampere_bf16_s1688gemm_bf16_64x128_sliced1x2_ldg8_f2f_nn
+0.9,38255419,2432,15730.0,15296.0,14784,26112,1534.0,ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_64x4_nt
+0.9,36267588,2432,14912.7,14752.0,14368,20832,598.4,ampere_bf16_s1688gemm_bf16_256x128_ldg8_f2f_stages_32x1_tn
+0.8,35217417,14592,2413.5,2208.0,1888,10496,616.1,"muon_sum_sq_partials(float *, const __nv_bfloat16 *, int)"
+0.8,33093253,12160,2721.5,2656.0,2368,8352,484.0,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_16x16_64x1_tn_align8>(T1::Params)
+0.8,32832823,12160,2700.1,2592.0,2368,10688,422.7,void cutlass::Kernel2<cutlass_75_wmma_tensorop_bf16_s161616gemm_bf16_32x32_32x1_nn_align1>(T1::Params)
+0.7,31011486,4864,6375.7,5600.0,5472,16288,1162.4,ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x6_tn
+0.7,29245393,14592,2004.2,1952.0,1792,5408,267.8,"muon_sum_sq_reduce(float *, const float *, int)"
+0.7,27578700,2432,11339.9,10816.0,10112,32128,2024.6,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_128x2_nt_align2>(T1::Params)
+0.7,27409204,4864,5635.1,5088.0,4736,15776,1054.3,"sample_logits(Prec, Prec, int *, float *, float *, __nv_bfloat16 *, __nv_bfloat16 *, curandStatePhilox4_32_10 *, __nv_bfloat16 *, int)"
+0.6,25442915,4864,5230.9,4608.0,4352,18656,1543.5,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_32x1_tn_align8>(T1::Params)
+0.6,24974375,2432,10269.1,10080.0,8352,15168,677.8,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_32x1_nn_align2>(T1::Params)
+0.6,24659069,7296,3379.8,3008.0,1920,20160,1609.1,"bpxe_relu(__nv_bfloat16 *, long)"
+0.5,21316911,12160,1753.0,1664.0,1440,9056,432.9,"muon_l2_normalize(__nv_bfloat16 *, const __nv_bfloat16 *, const float *, float, int)"
+0.5,20670418,4864,4249.7,3712.0,3552,54112,1894.4,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_128x2_tn_align2>(T1::Params)
+0.5,20470821,2432,8417.3,7808.0,7520,20288,2136.3,"bpxe_wgrad_reduce(const float *, int, __nv_bfloat16 *, __nv_bfloat16 *)"
+0.5,19837682,2432,8156.9,7840.0,7456,25056,1352.4,void cutlass::Kernel2<cutlass_80_tensorop_s16816gemm_bf16_64x64_64x6_nt_align8>(T1::Params)
+0.4,16230613,2432,6673.8,6528.0,5056,10720,502.4,"ppo_loss_reduce(float *, const float *, int)"
+0.4,15065309,4864,3097.3,2656.0,2496,11808,911.2,"mingru_gate(__nv_bfloat16 *, __nv_bfloat16 *, const __nv_bfloat16 *, int, int)"
+0.3,14560084,2432,5986.9,5824.0,5632,11552,642.5,"ppo_loss_compute(float *, PPOKernelArgs, PPOGraphArgs)"
+0.3,13966585,2432,5742.8,5280.0,5120,22561,1931.6,void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_64x1_tn_align2>(T1::Params)
+0.3,11923007,2432,4902.6,4800.0,4480,9664,558.7,"cache_imp_and_v(Prec, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, Prec, const int *, __nv_bfloat16 *, __nv_bfloat16 *, float *, float *)"
+0.3,10772182,4864,2214.7,2016.0,1696,7712,631.2,"zero_term_state(Prec, Float, int, int, int)"
+0.2,10331462,2432,4248.1,4160.0,3904,7520,299.9,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"
+0.2,9780350,4864,2010.8,1663.0,1568,6912,629.9,"cast_rew_term(__nv_bfloat16 *, const float *, __nv_bfloat16 *, const float *, int)"
+0.2,9241155,4864,1899.9,1696.0,1472,7200,562.0,"cast(__nv_bfloat16 *, unsigned char *, int)"
+0.2,6711891,2432,2759.8,2752.0,2592,4799,119.7,"muon_clip_nesterov(float *, __nv_bfloat16 *, const float *, float, float, float, int)"
+0.1,5964673,2432,2452.6,2176.0,2112,13056,1350.0,"assemble_decoder_grad(__nv_bfloat16 *, const float *, const float *, int, int, int)"
+0.1,5953260,2432,2447.9,2368.0,2240,9024,481.3,"muon_weight_update(float *, __nv_bfloat16 *, const __nv_bfloat16 *, const float *, float, int)"
+0.0,416927,38,10971.8,11136.0,9344,15840,1339.1,"transpose_102(float *, const float *, int, int, int)"
+0.0,200704,8,25088.0,25968.0,20064,29152,2760.9,"log_reduce(Env *, float *, int, int)"
+0.0,170203,114,1493.0,1344.0,1216,2560,265.6,puf_stamp(unsigned long long *)
+0.0,153503,38,4039.6,3888.0,2560,16928,2431.5,"clamp_precision_kernel(__nv_bfloat16 *, float, float, int)"
+0.0,139842,38,3680.1,3664.0,3232,4352,215.2,"snapshot_state(Prec, Prec, int, int)"

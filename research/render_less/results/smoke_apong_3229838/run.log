@@ -1,0 +1,34 @@
+[2026-12-13T18:38:45Z] build start
+[2026-12-13T18:38:54Z] build ok
+apongcu: gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+apongcu: gpu==host obs: 0/1945600 values differ, max |d| 0.0000 (OBS_SIZE 8, RAM)
+apongcu: gpu==host logs: 0/64 differ
+apongcu: coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+apongcu: RESULT: PASS
+apongcu: bench: 1024 envs, 26.64 us/step, 26.02 ns/env-step (obs 8 bf16)
+apongcu: bench: 4096 envs, 25.84 us/step, 6.31 ns/env-step (obs 8 bf16)
+apongpxcu4: gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+apongpxcu4: gpu==host obs: 0/505856000 values differ, max |d| 0.0000 (OBS_SIZE 2080, pixels)
+apongpxcu4: gpu==host logs: 0/64 differ
+apongpxcu4: coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+apongpxcu4: RESULT: PASS
+apongpxcu4: bench: 1024 envs, 153.71 us/step, 150.10 ns/env-step (obs 2080 bf16)
+apongpxcu4: bench: 4096 envs, 279.29 us/step, 68.19 ns/env-step (obs 2080 bf16)
+apongpxcu4: check: repeat forward+backward bit-identical
+apongpxcu4: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+apongpxcu4: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4: check: 250/512 reference outputs > 0
+apongpxcu4: check: repeat forward+backward bit-identical
+apongpxcu4: check[v2,bf16] B=17 max|err|/max|ref|: out 8.87e-04  dW1 0.00e+00  dW2 5.46e-05  dProj 4.60e-04  (tol 2e-02)
+apongpxcu4: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4: check: 264/544 reference outputs > 0
+apongpxcu4: RESULT: PASS
+[2026-12-13T18:39:54Z] apongcu: total_agents=4096 horizon=128 checkpoint every 4 epochs
+[2026-12-13T18:39:54Z] apongpxcu4: total_agents=4096 horizon=128 checkpoint every 4 epochs
+[2026-12-13T18:39:54Z] train apongcu-h20M-s1
+apongcu-h20M-s1 rc=0 wall_s=2.0
+[2026-12-13T18:39:56Z] train apongpxcu4-h20M-s1
+apongpxcu4-h20M-s1 rc=0 wall_s=5.7
+[2026-12-13T18:40:01Z] eval apongcu-h20M-s1 (10 checkpoints)
+[2026-12-13T18:40:13Z] eval apongpxcu4-h20M-s1 (10 checkpoints)
+[2026-12-13T18:40:25Z] done (failed=0)

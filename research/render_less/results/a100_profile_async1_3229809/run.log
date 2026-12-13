@@ -1,0 +1,68 @@
+[2026-12-13T18:35:44Z] build start
+[2026-12-13T18:35:53Z] build ok
+pongcu-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongcu-c3: ## 2. sim parity and frame checks
+pongcu-c3: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongcu-c3: RESULT: PASS
+pongcu-c3: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongcu-c3: gpu==cpu obs: 0/1280000 obs differ from the CPU float obs rounded to bf16
+pongcu-c3: gpu==cpu logs: 0/64 envs differ
+pongcu-c3: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongcu-c3: RESULT: PASS
+pongcu-c3: bench: 1024 envs, 15.11 us/step, 14.75 ns/env-step (obs 8 bf16)
+pongcu-c3: bench: 4096 envs, 15.37 us/step, 3.75 ns/env-step (obs 8 bf16)
+pongpxcu16-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16-c3: ## 2. sim parity and frame checks
+pongpxcu16-c3: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongpxcu16-c3: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16-c3: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16-c3: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16-c3: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongpxcu16-c3: gpu==cpu frames: 0/1280064 frames differ, 0 non-integer or out-of-range values (34x40, PPX_SCALE 16)
+pongpxcu16-c3: gpu==cpu logs: 0/64 envs differ
+pongpxcu16-c3: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: bench: 1024 envs, 28.51 us/step, 27.84 ns/env-step (obs 1360 bf16)
+pongpxcu16-c3: bench: 4096 envs, 56.81 us/step, 13.87 ns/env-step (obs 1360 bf16)
+pongpxcu16-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16-c3: ## 2. sim parity and frame checks
+pongpxcu16-c3: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16-c3: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16-c3: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16-c3: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpxcu16-c3: bench[stock]: obs_bytes=32  puf_step=169.6 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+pongpxcu16-c3: bench[pixels]: obs_bytes=1360  puf_step=495.5 ns/agent-step (frameskip 8)  obs_write_only=340.8 ns
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: check: repeat forward+backward bit-identical
+pongpxcu16-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16-c3: check: 258/512 reference outputs > 0
+pongpxcu16-c3: check: repeat forward+backward bit-identical
+pongpxcu16-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16-c3: check: 284/544 reference outputs > 0
+pongpxcu16-c3: RESULT: PASS
+pixelscu16-tuned: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu16-tuned: bench: render kernel 0.082 ms per call at 4096 envs (20.0 ns/env); step+render 0.099 ms (24.3 ns/env)
+pixelscu16-tuned: RESULT: PASS
+pixelscu16-tuned: check: repeat forward+backward bit-identical
+pixelscu16-tuned: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-tuned: check: 235/512 reference outputs > 0
+pixelscu16-tuned: check: repeat forward+backward bit-identical
+pixelscu16-tuned: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-tuned: check: 274/544 reference outputs > 0
+pixelscu16-tuned: RESULT: PASS
+[2026-12-13T18:37:18Z] nsys pongcu-c3
+[2026-12-13T18:37:43Z] nsys pongpxcu16-c3
+[2026-12-13T18:38:17Z] nsys stockcu
+[2026-12-13T18:38:27Z] nsys pixelscu16-tuned
+pongpxcu16-c3: bench[v2,bf16] rollout fwd B=2048: 0.074 ms (36.4 ns/sample) | train fwd B=16384: 0.319 ms | train fwd+bwd B=16384: 1.515 ms (92.5 ns/sample)
+pixelscu16-tuned: bench[v2,bf16] rollout fwd B=4096: 0.055 ms (13.4 ns/sample) | train fwd B=65536: 0.461 ms | train fwd+bwd B=65536: 2.351 ms (35.9 ns/sample)
+[2026-12-13T18:38:41Z] done
