@@ -29,13 +29,19 @@
 #define PPX_BALL 255
 
 // Fraction of output pixel (px, py) covered by [x0, x1) x [y0, y1), source units.
+// Plain comparisons, not fminf/fmaxf: without -ffast-math gcc can emit those
+// as libm calls (the gcc build rendered 15x slower than clang's).
 static float ppx_cov(int px, int py, float x0, float y0, float x1, float y1) {
-    float w = fminf(x1, (px + 1) * PPX_SCALE) - fmaxf(x0, px * PPX_SCALE);
-    float h = fminf(y1, (py + 1) * PPX_SCALE) - fmaxf(y0, py * PPX_SCALE);
-    if (w <= 0 || h <= 0) {
+    float lx = px * PPX_SCALE, hx = lx + PPX_SCALE;
+    float ly = py * PPX_SCALE, hy = ly + PPX_SCALE;
+    lx = x0 > lx ? x0 : lx;
+    hx = x1 < hx ? x1 : hx;
+    ly = y0 > ly ? y0 : ly;
+    hy = y1 < hy ? y1 : hy;
+    if (hx <= lx || hy <= ly) {
         return 0;
     }
-    return w * h / (PPX_SCALE * PPX_SCALE);
+    return (hx - lx) * (hy - ly) / (PPX_SCALE * PPX_SCALE);
 }
 
 // Writes every byte of dst. Pixels outside the three object boxes are
@@ -51,6 +57,13 @@ static void ppx_render(Pong* env, unsigned char* dst) {
             env->ball_y + env->ball_height, PPX_BALL},
     };
     float* b = r[2];
+    float i[2][4];  // paddle intersect ball (empty boxes give zero coverage)
+    for (int p = 0; p < 2; p++) {
+        i[p][0] = fmaxf(r[p][0], b[0]);
+        i[p][1] = fmaxf(r[p][1], b[1]);
+        i[p][2] = fminf(r[p][2], b[2]);
+        i[p][3] = fminf(r[p][3], b[3]);
+    }
     memset(dst, PPX_BG, OBS_SIZE);
     for (int k = 0; k < 3; k++) {
         int px0 = (int)fmaxf(0, floorf(r[k][0] / PPX_SCALE));
@@ -64,11 +77,11 @@ static void ppx_render(Pong* env, unsigned char* dst) {
                 for (int p = 0; p < 2; p++) {
                     float d = r[p][4] - PPX_BG;
                     v += d * ppx_cov(px, py, r[p][0], r[p][1], r[p][2], r[p][3]);
-                    v -= d * ppx_cov(px, py, fmaxf(r[p][0], b[0]), fmaxf(r[p][1], b[1]),
-                        fminf(r[p][2], b[2]), fminf(r[p][3], b[3]));
+                    v -= d * ppx_cov(px, py, i[p][0], i[p][1], i[p][2], i[p][3]);
                 }
                 v += (PPX_BALL - PPX_BG) * ppx_cov(px, py, b[0], b[1], b[2], b[3]);
-                dst[py * PPX_W + px] = (unsigned char)fminf(255, fmaxf(0, v + 0.5f));
+                v += 0.5f;
+                dst[py * PPX_W + px] = (unsigned char)(v < 255 ? v : 255);
             }
         }
     }
