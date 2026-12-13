@@ -288,3 +288,23 @@ tuned with amendment 9's method before the head-to-head:
   and FlashRL's metric (first epoch whose mean training score ≥ 16, epoch
   logging on, `train_metric.py`). FlashRL is scored with its own runner (16
   seeds) and its own metric. The table reports which metric each number uses.
+
+**Results so far under amendments 10-11 (recorded before the Atari Pong
+confirmation runs).**
+- Breakout confirmation, seeds 73-77, async 0 (job 3229892): `stockcu-c3`
+  1.01 s (5/5 at 55M), `pixelscu16-c1` 2.31 s (5/5 at 55M); both 2/5 at
+  35.5M. Async 1 (job 3229893): pixels 2.09 s (5/5 at 55M), stock 2/5 at 55M
+  (0/5 at 35.5M): the one-update-stale policy costs the stock config its
+  reliability, while the pixel config gains 10%. Both rows are reported.
+- FlashRL's own runner on our A100 (job 3229895), commit e801768e, pixels,
+  16 seeds, its metric: 16 points at 1.24 s / 1.25 s (passes 1 / 2), beats
+  the computer at 0.73 s, 150 epochs done at 1.40 s (78.6M steps, ~56M
+  steps/s), 10/16 seeds with final points ≥ 16. Deviation: the A100 (sm_80)
+  is below FlashRL's native-arch minimum (sm_86); it ran via FlashRL's own
+  `FLASHRL_ARCH=sm_80` build knob with its code unchanged.
+- Atari Pong screen (job 3229894, seeds 2-4): every candidate 3/3 at both
+  horizons. Held-out eval medians: apongcu-c1/c2/c3 1.41/1.20/1.43 s at 30M,
+  2.78/1.51/2.17 s at 80M; apongpxcu4-c1/c2/c3 8.42/12.66/8.58 s at 30M,
+  8.13/11.36/9.08 s at 80M. Picks (ties on seeds, by median time):
+  `apongcu-c2` at 30M and `apongpxcu4-c1` at 80M. FlashRL's metric on the
+  same runs: apongcu-c2 1.48 s (30M), apongpxcu4-c1 11.57 s (80M).

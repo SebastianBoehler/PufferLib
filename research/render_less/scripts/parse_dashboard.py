@@ -36,8 +36,16 @@ def ms_pct(line: str, label: str):
     return v, float(m.group(3))
 
 
+def read_log(path: Path) -> str:
+    """Text of a log, or of its .xz (large per-epoch logs are committed compressed)."""
+    if not path.exists() and path.with_name(path.name + ".xz").exists():
+        import lzma
+        return lzma.open(path.with_name(path.name + ".xz"), "rt", errors="replace").read()
+    return path.read_text(errors="replace")
+
+
 def parse(path: Path):
-    text = path.read_text(errors="replace")
+    text = read_log(path)
     blocks = text.split("PufferLib 5.0")[1:]
     rows = []
     for b in blocks:

@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from parse_dashboard import parse  # noqa: E402
+from parse_dashboard import parse, read_log  # noqa: E402
 
 
 def wall_times(results: Path):
@@ -48,7 +48,7 @@ def main():
                        if r["score"] not in ("", "nan"))
         dash = [r for r in parse(a.results / "logs" / f"{run}.stdout")
                 if not math.isnan(r.get("steps", float("nan")))]
-        stdout = (a.results / "logs" / f"{run}.stdout").read_text(errors="replace")
+        stdout = read_log(a.results / "logs" / f"{run}.stdout")
         ckpt_t = {int(m.group(1)): float(m.group(2)) for m in
                   re.finditer(r"CUDA_CHECKPOINT step=(\d+) uptime=([0-9.]+)", stdout)}
         hit = next(((s, sc) for s, sc in evals if sc >= a.target), None)

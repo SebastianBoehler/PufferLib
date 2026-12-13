@@ -1,0 +1,34 @@
+/mnt/lustre/work/gehler/gfh527/render-less/flashrl-venv/lib/python3.11/site-packages/flashrl/flash/cuda/gemm.cuh(58): warning #2912-D: constexpr if statements are a C++17 feature
+      } else if constexpr (V > 2) {
+                ^
+          detected during instantiation of "void gemm_kernel<A_T,B_T,EPI,TM,TN>(const f16 *, const f16 *, f32 *, f16 *, const f16 *, const f16 *, i32, i32, i32, f32, GemmBatch, i32, i32) [with A_T=1, B_T=1, EPI=2, TM=32, TN=32]" at line 188
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/mnt/lustre/work/gehler/gfh527/render-less/flashrl-venv/lib/python3.11/site-packages/flashrl/flash/cuda/gemm.cuh(58): warning #2912-D: constexpr if statements are a C++17 feature
+      } else if constexpr (V > 2) {
+                ^
+          detected during instantiation of "void gemm_kernel<A_T,B_T,EPI,TM,TN>(const f16 *, const f16 *, f32 *, f16 *, const f16 *, const f16 *, i32, i32, i32, f32, GemmBatch, i32, i32) [with A_T=0, B_T=0, EPI=1, TM=32, TN=32]" at line 188
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/mnt/lustre/work/gehler/gfh527/render-less/flashrl-venv/lib/python3.11/site-packages/flashrl/flash/cuda/gemm.cuh(58): warning #2912-D: constexpr if statements are a C++17 feature
+      } else if constexpr (V > 2) {
+                ^
+          detected during instantiation of "void gemm_kernel<A_T,B_T,EPI,TM,TN>(const f16 *, const f16 *, f32 *, f16 *, const f16 *, const f16 *, i32, i32, i32, f32, GemmBatch, i32, i32) [with A_T=0, B_T=1, EPI=4, TM=32, TN=32]" at line 188
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/mnt/lustre/work/gehler/gfh527/render-less/flashrl-venv/lib/python3.11/site-packages/flashrl/flash/cuda/gemm.cuh(337): warning #2912-D: constexpr if statements are a C++17 feature
+      if constexpr (K0 > 0) {
+         ^
+          detected during instantiation of "void chain_launch<HDIM,NMID,BWD,K0>(i32, i32, const f16 *, ChainPtrs<NMID>, i64, i64, i64) [with HDIM=128, NMID=1, BWD=false, K0=240]" at line 41 of /mnt/lustre/work/gehler/gfh527/render-less/flashrl-venv/lib/python3.11/site-packages/flashrl/flash/cuda/gemm_mlp.cuh
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+Pong on NVIDIA A100-PCIE-40GB (cuda), median of 16 seeds:
+  beats the computer    0.73 s
+  16 points             1.24 s
+  training done         1.40 s
+  final points          16.7    (worst 12.9, 10/16 seeds >= 16)
+final points per seed: 14.7 16.7 14.8 15.1 15.3 16.3 17.0 17.2 17.3 15.9 17.3 12.9 16.7 17.5 17.1 17.7

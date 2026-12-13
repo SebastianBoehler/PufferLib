@@ -1,0 +1,7 @@
+date_utc: 2026-12-13T19:34:35Z  host: galvani-cn227  slurm_job: 3229894
+gpu: NVIDIA A100-PCIE-40GB, 40960 MiB, 580.173.02
+Model name:          AMD EPYC 7742 64-Core Processor
+965f15f6dd44d8208ad8bffbd33db2351a0542eb
+branch: render-less/pixel-baseline
+seeds=2 3 4 horizons=30000000 80000000 ckpt_epochs=20 ckpt_steps=1048576 eval_episodes=256
+eval_agents=256 eval_stride=8 target=16 arms=apongcu-c1 apongcu-c2 apongcu-c3 apongpxcu4-c1 apongpxcu4-c2 apongpxcu4-c3
