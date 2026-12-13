@@ -153,3 +153,30 @@ only the last checkpoint passes, the interval before it is refined too.
 `base.seed`, so eval episodes differ from training only through policy
 sampling (and, on Pong, the serve directions that follow from it). This holds
 for every arm alike and is stated here, not changed.
+
+## Amendment 8 (2026-12-14, fused encoder kernels, before the runs it adds)
+
+The pixel encoder's convolutions now run as fused tensor-core kernels
+(`bpxe_conv_fwd`, `bpxe_conv_bwd`; same function class, init and checkpoint
+layout; fp32 summation order differs from cuBLAS, so training is not
+bit-identical to the im2col build). Gates: the encoder check against the
+double-precision reference at B = 16 and 17 (tolerance 2e-2, cosine ≥ 0.999),
+pixel coverage probes, and bit-identical gradients on a repeated
+forward + backward. Profile job 3229403 (same node, scale 16, tuned config):
+kernel time 2836 → 2223 ms per 19.9M steps.
+
+**Breakout.** `stockcu` (default config), `pixelscu16-tuned` and
+`pixelscu24-tuned` in one job on one node, horizons 35.5M and 55M (every
+arm's best horizon in job 3228697 was 35-55M), seeds 73-77, same target (eval
+≥ 800 on 256 held-out episodes) and eval. Checkpoint clock (amendment 7),
+checkpoints every 5 epochs (655k steps at 4096 × 32), coarse eval of every
+8th checkpoint plus the last, then refine.
+
+**Pong.** Both GPU-env arms with the fused encoder, `pongcu` and
+`pongpxcu16`, each at three configs: `config/pong.ini` unchanged; replay
+ratio 2 (`-r2`); 4096 agents with minibatch 65536 (`-a4k`, same replay
+ratio, so the same number of minibatch updates per collected step).
+Horizons 5M and 10M, seeds 73-77, target eval ≥ 16, checkpoints every 2
+epochs (131k steps at 1024 agents, 524k at 4096). A config counts for an arm
+only as that arm's result; stock and pixels are compared at each one's best
+config, and every config's row is reported.
