@@ -240,6 +240,32 @@ __device__ __forceinline__ float bpxe_round(float v) {
     return __bfloat162float(__float2bfloat16(v));
 }
 
+// Copies frames src[0, total) (consecutive samples) into zero-padded smem
+// tiles of BPXE_IN_H x BPXE_IN_W, scaled by 1/255 and rounded to bf16; values
+// at or past n are 0 (samples past the batch). BPXE_LD loads per thread are in
+// flight before the stores. The padding is never written: zero it once.
+#define BPXE_LD 8
+__device__ __forceinline__ void bpxe_stage_frames(const precision_t* src, int n, int total,
+        __nv_bfloat16* dst, int tid, int nthr) {
+    for (int base = tid; base < total; base += nthr * BPXE_LD) {
+        float v[BPXE_LD];
+        #pragma unroll
+        for (int j = 0; j < BPXE_LD; j++) {
+            int i = base + j * nthr;
+            v[j] = i < n ? to_float(src[i]) : 0.0f;
+        }
+        #pragma unroll
+        for (int j = 0; j < BPXE_LD; j++) {
+            int i = base + j * nthr;
+            if (i < total) {
+                int bl = i / BPXE_FRAME, k = i - bl * BPXE_FRAME, r = k / BPX_W;
+                dst[bl * BPXE_IN_H * BPXE_IN_W + r * BPXE_IN_W + k - r * BPX_W]
+                    = __float2bfloat16(v[j] * (1.0f / 255.0f));
+            }
+        }
+    }
+}
+
 __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
         const precision_t* __restrict__ in, const precision_t* __restrict__ w1,
         const precision_t* __restrict__ w2, precision_t* __restrict__ mm1,
@@ -257,6 +283,9 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
     int g = lane >> 2, t = lane & 3;
     __nv_bfloat16* fr = frames[warp];
     __nv_bfloat16* act = acts[warp];
+    for (int i = lane; i < BPXE_IN_H * BPXE_IN_W; i += 32) {
+        fr[i] = __float2bfloat16(0.0f);
+    }
     // conv1 B fragments (W1 is [16][64]) for all 4 k-steps and both n-tiles.
     unsigned w1f[4][2][2];
     for (int s = 0; s < 4; s++) {
@@ -268,12 +297,7 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
     }
     for (long b = (long)blockIdx.x * BPXE_WARPS + warp; b < B;
             b += (long)gridDim.x * BPXE_WARPS) {
-        const precision_t* src = in + b * BPXE_FRAME;
-        for (int i = lane; i < BPXE_IN_H * BPXE_IN_W; i += 32) {
-            int r = i / BPXE_IN_W, c = i - r * BPXE_IN_W;
-            float v = r < BPX_H && c < BPX_W ? to_float(src[r * BPX_W + c]) * (1.0f / 255.0f) : 0.0f;
-            fr[i] = __float2bfloat16(v);
-        }
+        bpxe_stage_frames(in + b * BPXE_FRAME, BPXE_FRAME, BPXE_FRAME, fr, lane, 32);
         __syncwarp();
         for (int mt = 0; mt < BPXE_MT1; mt++) {
             int p0 = mt * 16 + g, p1 = p0 + 8;
@@ -389,29 +413,40 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
     int warp = threadIdx.x / 32, lane = threadIdx.x % 32;
     int g = lane >> 2, t = lane & 3;
     float d2[2][4][4] = {}, d1[4] = {};
+    for (int i = threadIdx.x; i < BPXE_BT * FR; i += 256) {
+        fr[i] = __float2bfloat16(0.0f);
+    }
+    for (int i = threadIdx.x; i < BPXE_R16(BPXE_R2) * BPXE_G2_S; i += 256) {
+        g2s[i] = __float2bfloat16(0.0f);
+    }
     long tiles = (B + BPXE_BT - 1) / BPXE_BT;
     for (long tile = blockIdx.x; tile < tiles; tile += gridDim.x) {
         long b0 = tile * BPXE_BT;
         __syncthreads();
-        for (int i = threadIdx.x; i < BPXE_BT * FR; i += 256) {
-            int bl = i / FR, j = i - bl * FR;
-            int r = j / BPXE_IN_W, c = j - r * BPXE_IN_W;
-            long b = b0 + bl;
-            float v = b < B && r < BPX_H && c < BPX_W
-                ? to_float(in[b * BPXE_FRAME + r * BPX_W + c]) * (1.0f / 255.0f) : 0.0f;
-            fr[i] = __float2bfloat16(v);
+        int nb = B - b0 < BPXE_BT ? (int)(B - b0) : BPXE_BT;  // valid samples in the tile
+        bpxe_stage_frames(in + b0 * BPXE_FRAME, nb * BPXE_FRAME, BPXE_BT * BPXE_FRAME, fr,
+            threadIdx.x, 256);
+        // relu(mm1) and g2, 8 channels per 16-byte load (rows are 16-byte aligned).
+        const BpxeVec8* m8 = (const BpxeVec8*)(mm1 + b0 * BPXE_C1_SPATIAL * 16);
+        for (int i = threadIdx.x; i < BPXE_R1 * 2; i += 256) {
+            int r = i / 2;
+            BpxeVec8 v = r < nb * BPXE_C1_SPATIAL ? m8[i] : BpxeVec8{};
+            unsigned* d = (unsigned*)(act + r * BPXE_ACT_S + 8 * (i % 2));
+            #pragma unroll
+            for (int k = 0; k < 4; k++) {
+                d[k] = bpxe_pack(fmaxf(to_float(v.v[2 * k]), 0.0f),
+                    fmaxf(to_float(v.v[2 * k + 1]), 0.0f));
+            }
         }
-        for (int i = threadIdx.x; i < BPXE_R1 * 16; i += 256) {
-            int r = i / 16, ch = i % 16;
-            float v = b0 + r / BPXE_C1_SPATIAL < B
-                ? fmaxf(to_float(mm1[(b0 * BPXE_C1_SPATIAL + r) * 16 + ch]), 0.0f) : 0.0f;
-            act[r * BPXE_ACT_S + ch] = __float2bfloat16(v);
-        }
-        for (int i = threadIdx.x; i < BPXE_R16(BPXE_R2) * 32; i += 256) {
-            int r = i / 32, ch = i % 32;
-            float v = r < BPXE_R2 && b0 + r / BPXE_C2_SPATIAL < B
-                ? to_float(g2[(b0 * BPXE_C2_SPATIAL + r) * 32 + ch]) : 0.0f;
-            g2s[r * BPXE_G2_S + ch] = __float2bfloat16(v);
+        const BpxeVec8* q8 = (const BpxeVec8*)(g2 + b0 * BPXE_C2_SPATIAL * 32);
+        for (int i = threadIdx.x; i < BPXE_R2 * 4; i += 256) {
+            int r = i / 4;
+            BpxeVec8 v = r < nb * BPXE_C2_SPATIAL ? q8[i] : BpxeVec8{};
+            unsigned* d = (unsigned*)(g2s + r * BPXE_G2_S + 8 * (i % 4));
+            #pragma unroll
+            for (int k = 0; k < 4; k++) {
+                d[k] = bpxe_pack(to_float(v.v[2 * k]), to_float(v.v[2 * k + 1]));
+            }
         }
         __syncthreads();
         // dW2[oc][n] += sum_r g2[r][oc] col2[r][n]: M = oc, K = r, N = n.
@@ -766,8 +801,15 @@ static void* bpx_encoder_create_weights(void* self) {
     int dev, sms;
     cudaGetDevice(&dev);
     cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
-    ew->conv_blocks = 8 * sms;  // fused forward: grid cap, warps loop over samples
-    ew->bwd_blocks = 4 * sms;   // fused backward: grid (fixed, so the reduction order is)
+    // Fused kernels: one resident wave (warps/blocks loop over samples/tiles).
+    // The backward grid is fixed per device, so its reduction order is too.
+    int per_sm = 1;
+#if !defined(BPXE_PATCH) && !defined(BPXE_IM2COL)
+    cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, bpxe_conv_fwd, BPXE_WARPS * 32, 0);
+    ew->conv_blocks = per_sm * sms;
+    cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, bpxe_conv_bwd, 256, 0);
+    ew->bwd_blocks = per_sm * sms;
+#endif
     return ew;
 }
 
