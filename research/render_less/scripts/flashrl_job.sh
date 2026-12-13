@@ -33,7 +33,7 @@ trainpy)
     cd "$FRL"
     for seed in 1 2 3; do
         log "train.py --env AtariPong -c ram --seed $seed"
-        "$VENV/bin/python" train.py --env AtariPong -c ram --seed $seed -b flash -ek device=cuda --play_time none \
+        "$VENV/bin/python" train.py --env AtariPong -c ram --seed $seed -b flash -ek use_pixels=False frameskip=4 device=cuda --play_time none \
             --plots none --log "$OUT/trainpy_ram_s$seed" > "$OUT/trainpy_ram_s$seed.txt" 2>&1 || log "rc=$?"
         tail -c 600 "$OUT/trainpy_ram_s$seed.txt" | tr '\r' '\n' | tail -3 | tee -a "$OUT/run.log"
     done
