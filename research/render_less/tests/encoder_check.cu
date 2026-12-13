@@ -131,6 +131,16 @@ static int check(int B) {
     std::vector<double> dW2 = d2h(E.a->conv2_wgrad.data, OC2 * 256);
 #endif
     std::vector<double> dP = d2h(E.a->proj_wgrad.data, (long)HID * BPXE_FLAT);
+    // Determinism: a second forward + backward gives bit-identical gradients.
+    E.e.forward(E.w, E.a, in, 0);
+    E.e.backward(E.w, E.a, gp, 0);
+    CK(cudaDeviceSynchronize());
+    int nondet = d2h(E.a->conv1_wgrad.data, OC1 * KK) != dW1
+#ifndef BPXE_PATCH
+        || d2h(E.a->conv2_wgrad.data, OC2 * 256) != dW2
+#endif
+        || d2h(E.a->proj_wgrad.data, (long)HID * BPXE_FLAT) != dP;
+    printf("check: repeat forward+backward %s\n", nondet ? "DIFFERS" : "bit-identical");
 
     // CPU reference in double precision on the same (rounded) inputs and
     // weights, rounding to precision_t wherever the GPU stores a value: the
@@ -267,6 +277,7 @@ static int check(int B) {
     int nz = 0;
     for (double v : yr) nz += v > 0;
     printf("check: %d/%d reference outputs > 0\n", nz, B * HID);
+    fails += nondet;
     fails += nz < B * HID / 8;
 
     // Coverage: a single-pixel change anywhere in the frame must reach mm1.

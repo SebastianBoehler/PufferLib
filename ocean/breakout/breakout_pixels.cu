@@ -1,6 +1,8 @@
 // Pixel encoder for -DBREAKOUT_PIXELS (research/render_less baseline).
 // Nature-CNN-style stem, kept small: conv 8x8/4 -> ReLU -> conv 4x4/2 -> ReLU ->
-// linear -> ReLU, feeding the stock MinGRU core. im2col + cuBLAS GEMMs.
+// linear -> ReLU, feeding the stock MinGRU core. The convs run as fused
+// tensor-core kernels (bpxe_conv_fwd / bpxe_conv_bwd below); -DBPXE_IM2COL
+// selects the previous im2col + cuBLAS path (research baseline). proj is cuBLAS.
 // No biases (matches the other Ocean nets).
 // Input: (B, BPX_H*BPX_W) frame, uint8 widened to precision_t by the trainer
 // (values 0..255); scaled by 1/255 inside the first im2col.
@@ -341,6 +343,206 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
         __syncwarp();
     }
 }
+
+// Fused conv backward: weight gradients of conv2 and conv1 and the conv1
+// input gradient in between, on tensor cores, without im2col buffers. A block
+// (8 warps) takes BPXE_BT samples per tile: it stages their scaled frames,
+// relu(mm1) and g2 (dL/d conv2 output, already ReLU-masked) in smem, then
+//   dW2 += g2^T col2   (warp w owns conv2 weight columns 32w..32w+31)
+//   gc   = g2 W2       (dL/d col2, rounded to bf16 as the GEMM output was)
+//   g1   = (mm1 > 0) * col2im(gc)   (same summation order as bpxe_col2im2)
+//   dW1 += g1^T col1   (warp w owns conv1 kernel row w)
+// with col1/col2 read implicitly from the frame and relu(mm1) tiles. Blocks
+// stride over tiles and keep fp32 partial sums in registers; each writes its
+// partials to part[block], and bpxe_wgrad_reduce sums them in block order, so
+// the result is deterministic for a fixed grid.
+#ifndef BPXE_IM2COL
+#define BPXE_G2_S 40
+#define BPXE_GC_S 264
+#define BPXE_G1_S 24
+#define BPXE_R16(n) (((n) + 15) / 16 * 16)
+#define BPXE_BWD_BYTES(T) (2 * ((T) * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_ACT_S) \
+    + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) \
+    + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S))
+#define BPXE_BT (BPXE_BWD_BYTES(4) <= 49152 ? 4 : BPXE_BWD_BYTES(3) <= 49152 ? 3 \
+    : BPXE_BWD_BYTES(2) <= 49152 ? 2 : 1)
+#define BPXE_R1 (BPXE_BT * BPXE_C1_SPATIAL)
+#define BPXE_R2 (BPXE_BT * BPXE_C2_SPATIAL)
+#define BPXE_WPART (BPXE_C1_OC * BPXE_C1_COL_W + BPXE_C2_OC * BPXE_C2_COL_W)
+static_assert(BPXE_BWD_BYTES(BPXE_BT) <= 49152,
+    "frame too large for the fused conv backward smem tile (build with -DBPXE_IM2COL)");
+
+__device__ __forceinline__ unsigned bpxe_pk(__nv_bfloat16 lo, __nv_bfloat16 hi) {
+    return (unsigned)__bfloat16_as_ushort(lo) | ((unsigned)__bfloat16_as_ushort(hi) << 16);
+}
+
+__global__ void __launch_bounds__(256) bpxe_conv_bwd(
+        const precision_t* __restrict__ in, const precision_t* __restrict__ mm1,
+        const precision_t* __restrict__ g2, const precision_t* __restrict__ w2,
+        float* __restrict__ part, int B) {
+    __shared__ __align__(16) __nv_bfloat16 fr[BPXE_BT * BPXE_IN_H * BPXE_IN_W];
+    __shared__ __align__(16) __nv_bfloat16 act[BPXE_R1 * BPXE_ACT_S];
+    __shared__ __align__(16) __nv_bfloat16 g2s[BPXE_R16(BPXE_R2) * BPXE_G2_S];
+    __shared__ __align__(16) __nv_bfloat16 gc[BPXE_R16(BPXE_R2) * BPXE_GC_S];
+    __shared__ __align__(16) __nv_bfloat16 g1s[BPXE_R16(BPXE_R1) * BPXE_G1_S];
+    const int FR = BPXE_IN_H * BPXE_IN_W;
+    int warp = threadIdx.x / 32, lane = threadIdx.x % 32;
+    int g = lane >> 2, t = lane & 3;
+    float d2[2][4][4] = {}, d1[4] = {};
+    long tiles = (B + BPXE_BT - 1) / BPXE_BT;
+    for (long tile = blockIdx.x; tile < tiles; tile += gridDim.x) {
+        long b0 = tile * BPXE_BT;
+        __syncthreads();
+        for (int i = threadIdx.x; i < BPXE_BT * FR; i += 256) {
+            int bl = i / FR, j = i - bl * FR;
+            int r = j / BPXE_IN_W, c = j - r * BPXE_IN_W;
+            long b = b0 + bl;
+            float v = b < B && r < BPX_H && c < BPX_W
+                ? to_float(in[b * BPXE_FRAME + r * BPX_W + c]) * (1.0f / 255.0f) : 0.0f;
+            fr[i] = __float2bfloat16(v);
+        }
+        for (int i = threadIdx.x; i < BPXE_R1 * 16; i += 256) {
+            int r = i / 16, ch = i % 16;
+            float v = b0 + r / BPXE_C1_SPATIAL < B
+                ? fmaxf(to_float(mm1[(b0 * BPXE_C1_SPATIAL + r) * 16 + ch]), 0.0f) : 0.0f;
+            act[r * BPXE_ACT_S + ch] = __float2bfloat16(v);
+        }
+        for (int i = threadIdx.x; i < BPXE_R16(BPXE_R2) * 32; i += 256) {
+            int r = i / 32, ch = i % 32;
+            float v = r < BPXE_R2 && b0 + r / BPXE_C2_SPATIAL < B
+                ? to_float(g2[(b0 * BPXE_C2_SPATIAL + r) * 32 + ch]) : 0.0f;
+            g2s[r * BPXE_G2_S + ch] = __float2bfloat16(v);
+        }
+        __syncthreads();
+        // dW2[oc][n] += sum_r g2[r][oc] col2[r][n]: M = oc, K = r, N = n.
+        for (int ks = 0; ks < BPXE_R16(BPXE_R2) / 16; ks++) {
+            int r0 = 16 * ks + 2 * t;
+            unsigned a[2][4];
+            for (int m = 0; m < 2; m++) {
+                const __nv_bfloat16* x = g2s + 16 * m + g;
+                a[m][0] = bpxe_pk(x[r0 * BPXE_G2_S], x[(r0 + 1) * BPXE_G2_S]);
+                a[m][1] = bpxe_pk(x[r0 * BPXE_G2_S + 8], x[(r0 + 1) * BPXE_G2_S + 8]);
+                a[m][2] = bpxe_pk(x[(r0 + 8) * BPXE_G2_S], x[(r0 + 9) * BPXE_G2_S]);
+                a[m][3] = bpxe_pk(x[(r0 + 8) * BPXE_G2_S + 8], x[(r0 + 9) * BPXE_G2_S + 8]);
+            }
+            int base[4];  // act row of each reduction row's conv2 window origin
+            for (int j = 0; j < 4; j++) {
+                int r = r0 + (j & 1) + (j >> 1) * 8;
+                r = r < BPXE_R2 ? r : BPXE_R2 - 1;  // padded rows: g2 is 0 there
+                int bl = r / BPXE_C2_SPATIAL, q = r - bl * BPXE_C2_SPATIAL;
+                base[j] = bl * BPXE_C1_SPATIAL + (q / BPXE_C2_OW) * BPXE_C2_S * BPXE_C1_OW
+                    + (q % BPXE_C2_OW) * BPXE_C2_S;
+            }
+            for (int i = 0; i < 4; i++) {
+                int n = 32 * warp + 8 * i + g, kk = n / 16, ic = n % 16;
+                int o = (kk / 4) * BPXE_C1_OW + kk % 4;
+                unsigned b0f = bpxe_pk(act[(base[0] + o) * BPXE_ACT_S + ic],
+                    act[(base[1] + o) * BPXE_ACT_S + ic]);
+                unsigned b1f = bpxe_pk(act[(base[2] + o) * BPXE_ACT_S + ic],
+                    act[(base[3] + o) * BPXE_ACT_S + ic]);
+                bpxe_mma(d2[0][i], a[0][0], a[0][1], a[0][2], a[0][3], b0f, b1f);
+                bpxe_mma(d2[1][i], a[1][0], a[1][1], a[1][2], a[1][3], b0f, b1f);
+            }
+        }
+        // gc[r][n] = sum_oc g2[r][oc] W2[oc][n]: M = r, K = oc, N = n.
+        for (int op = warp; op < BPXE_R16(BPXE_R2) / 16 * 32; op += 8) {
+            int r = 16 * (op / 32) + g, n = 8 * (op % 32) + g;
+            float c[4] = {};
+            for (int ks = 0; ks < 2; ks++) {
+                int k = 16 * ks + 2 * t;
+                const __nv_bfloat16* x = g2s + r * BPXE_G2_S + k;
+                const precision_t* wc = w2 + n;
+                bpxe_mma(c, bpxe_ld2(x), bpxe_ld2(x + 8 * BPXE_G2_S), bpxe_ld2(x + 8),
+                    bpxe_ld2(x + 8 * BPXE_G2_S + 8),
+                    bpxe_pack(to_float(wc[k * 256]), to_float(wc[(k + 1) * 256])),
+                    bpxe_pack(to_float(wc[(k + 8) * 256]), to_float(wc[(k + 9) * 256])));
+            }
+            int col = 8 * (op % 32) + 2 * t;
+            *(unsigned*)(gc + r * BPXE_GC_S + col) = bpxe_pack(c[0], c[1]);
+            *(unsigned*)(gc + (r + 8) * BPXE_GC_S + col) = bpxe_pack(c[2], c[3]);
+        }
+        __syncthreads();
+        for (int i = threadIdx.x; i < BPXE_R16(BPXE_R1) * 16; i += 256) {
+            int r = i / 16, ic = i % 16;
+            float sum = 0.0f;
+            if (r < BPXE_R1) {
+                int bl = r / BPXE_C1_SPATIAL, p = r - bl * BPXE_C1_SPATIAL;
+                int ih = p / BPXE_C1_OW, iw = p % BPXE_C1_OW;
+                constexpr int R = BPXE_C2_K / BPXE_C2_S;
+                for (int rh = 0; rh < R; rh++) {
+                    int kh = ih % BPXE_C2_S + rh * BPXE_C2_S;
+                    int oh = (ih - kh) / BPXE_C2_S;
+                    if (ih < kh || oh >= BPXE_C2_OH) {
+                        continue;
+                    }
+                    for (int rw = 0; rw < R; rw++) {
+                        int kw = iw % BPXE_C2_S + rw * BPXE_C2_S;
+                        int ow = (iw - kw) / BPXE_C2_S;
+                        if (iw < kw || ow >= BPXE_C2_OW) {
+                            continue;
+                        }
+                        sum += __bfloat162float(gc[(bl * BPXE_C2_SPATIAL + oh * BPXE_C2_OW + ow)
+                            * BPXE_GC_S + (kh * BPXE_C2_K + kw) * 16 + ic]);
+                    }
+                }
+                sum = __bfloat162float(act[r * BPXE_ACT_S + ic]) > 0.0f ? sum : 0.0f;
+            }
+            g1s[r * BPXE_G1_S + ic] = __float2bfloat16(sum);
+        }
+        __syncthreads();
+        // dW1[oc][n] += sum_r g1[r][oc] col1[r][n]: M = oc, K = r, N = n = (kh, kw).
+        for (int ks = 0; ks < BPXE_R16(BPXE_R1) / 16; ks++) {
+            int r0 = 16 * ks + 2 * t;
+            const __nv_bfloat16* x = g1s + g;
+            unsigned a0 = bpxe_pk(x[r0 * BPXE_G1_S], x[(r0 + 1) * BPXE_G1_S]);
+            unsigned a1 = bpxe_pk(x[r0 * BPXE_G1_S + 8], x[(r0 + 1) * BPXE_G1_S + 8]);
+            unsigned a2 = bpxe_pk(x[(r0 + 8) * BPXE_G1_S], x[(r0 + 9) * BPXE_G1_S]);
+            unsigned a3 = bpxe_pk(x[(r0 + 8) * BPXE_G1_S + 8], x[(r0 + 9) * BPXE_G1_S + 8]);
+            int pix[4];
+            for (int j = 0; j < 4; j++) {
+                int r = r0 + (j & 1) + (j >> 1) * 8;
+                r = r < BPXE_R1 ? r : BPXE_R1 - 1;  // padded rows: g1 is 0 there
+                int bl = r / BPXE_C1_SPATIAL, p = r - bl * BPXE_C1_SPATIAL;
+                pix[j] = bl * FR + ((p / BPXE_C1_OW) * BPXE_C1_S + warp) * BPXE_IN_W
+                    + (p % BPXE_C1_OW) * BPXE_C1_S + g;
+            }
+            bpxe_mma(d1, a0, a1, a2, a3, bpxe_pk(fr[pix[0]], fr[pix[1]]),
+                bpxe_pk(fr[pix[2]], fr[pix[3]]));
+        }
+    }
+    float* out = part + (long)blockIdx.x * BPXE_WPART;
+    for (int h = 0; h < 2; h++) {
+        int oc = g + 8 * h, n = 8 * warp + 2 * t;
+        out[oc * 64 + n] = d1[2 * h];
+        out[oc * 64 + n + 1] = d1[2 * h + 1];
+        for (int m = 0; m < 2; m++) {
+            for (int i = 0; i < 4; i++) {
+                int n2 = 32 * warp + 8 * i + 2 * t;
+                float* o2 = out + BPXE_C1_OC * 64 + (16 * m + oc) * 256 + n2;
+                o2[0] = d2[m][i][2 * h];
+                o2[1] = d2[m][i][2 * h + 1];
+            }
+        }
+    }
+}
+
+__global__ void bpxe_wgrad_reduce(const float* __restrict__ part, int blocks,
+        precision_t* __restrict__ dw1, precision_t* __restrict__ dw2) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= BPXE_WPART) {
+        return;
+    }
+    float sum = 0.0f;
+    for (int c = 0; c < blocks; c++) {
+        sum += part[(long)c * BPXE_WPART + i];
+    }
+    if (i < BPXE_C1_OC * 64) {
+        dw1[i] = from_float(sum);
+    } else {
+        dw2[i - BPXE_C1_OC * 64] = from_float(sum);
+    }
+}
+#endif
 #endif
 
 __global__ void bpxe_relu(precision_t* __restrict__ x, long n) {
@@ -365,7 +567,7 @@ static inline int bpxe_grid(long n) {
 
 struct BpxEncoderWeights {
     Prec conv1_w, conv2_w, proj_w;
-    int obs_size, hidden, conv_blocks;
+    int obs_size, hidden, conv_blocks, bwd_blocks;
 };
 
 // mm1: conv1 pre-activation rows (B*S1, 16). mm2: conv2 post-ReLU rows
@@ -376,6 +578,7 @@ struct BpxEncoderActivations {
     Prec col2, mm2, g2;
     Prec out;
     Prec conv1_wgrad, conv2_wgrad, proj_wgrad;
+    Float wpart;  // fused backward: per-block fp32 weight-gradient partials
 };
 
 static Prec bpx_encoder_forward(void* w, void* activations, Prec input,
@@ -446,10 +649,13 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
         a->g2.data, a->mm2.data, n2);
 
 #ifndef BPXE_IM2COL
-    // The fused forward kept no im2col buffers: build them for the weight grads.
-    bpxe_im2col1<<<B, BLOCK_SIZE, 0, stream>>>(a->in.data, a->col1.data);
-    bpxe_im2col2<<<B, BLOCK_SIZE, 0, stream>>>(a->mm1.data, a->col2.data);
-#endif
+    long tiles = (B + BPXE_BT - 1) / BPXE_BT;
+    int blocks = tiles < ew->bwd_blocks ? (int)tiles : ew->bwd_blocks;
+    bpxe_conv_bwd<<<blocks, 256, 0, stream>>>(a->in.data, a->mm1.data, a->g2.data,
+        ew->conv2_w.data, a->wpart.data, B);
+    bpxe_wgrad_reduce<<<bpxe_grid(BPXE_WPART), BLOCK_SIZE, 0, stream>>>(a->wpart.data, blocks,
+        a->conv1_wgrad.data, a->conv2_wgrad.data);
+#else
     // g2 is already in GEMM row layout (B*S2, OC2).
     Prec g2 = {.data = a->g2.data, .shape = {B * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     Prec col2 = {.data = a->col2.data, .shape = {B * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
@@ -458,10 +664,12 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
     puf_mm_nn(&g2, &ew->conv2_w, &col2, stream);
     bpxe_col2im2<<<B, BLOCK_SIZE, 0, stream>>>(a->col2.data, a->mm1.data, a->g1.data);
 #endif
-
+#endif
+#if defined(BPXE_PATCH) || defined(BPXE_IM2COL)
     Prec g1 = {.data = a->g1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_OC}};
     Prec col1 = {.data = a->col1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
     puf_mm_tn(&g1, &col1, &a->conv1_wgrad, stream);
+#endif
 }
 
 static void bpx_encoder_init_weights(void* w, uint64_t* seed, cudaStream_t stream) {
@@ -493,21 +701,28 @@ static void bpx_encoder_reg_train(void* w, void* activations, Allocator* acts,
         Allocator* grads, int B_TT) {
     BpxEncoderWeights* ew = (BpxEncoderWeights*)w;
     BpxEncoderActivations* a = (BpxEncoderActivations*)activations;
-    a->col1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
     a->mm1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_OC}};
-    a->g1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_OC}};
     a->out = {.shape = {B_TT, ew->hidden}};
     a->conv1_wgrad = {.shape = {BPXE_C1_OC, BPXE_C1_COL_W}};
     a->proj_wgrad = {.shape = {ew->hidden, BPXE_FLAT}};
-    alloc_register(acts, &a->col1);
     alloc_register(acts, &a->mm1);
+#if defined(BPXE_PATCH) || defined(BPXE_IM2COL)
+    a->col1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
+    a->g1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_OC}};
+    alloc_register(acts, &a->col1);
     alloc_register(acts, &a->g1);
+#endif
 #ifndef BPXE_PATCH
-    a->col2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
     a->mm2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     a->g2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     a->conv2_wgrad = {.shape = {BPXE_C2_OC, BPXE_C2_COL_W}};
+#ifdef BPXE_IM2COL
+    a->col2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
     alloc_register(acts, &a->col2);
+#else
+    a->wpart = {.shape = {ew->bwd_blocks, BPXE_WPART}};
+    alloc_register(acts, &a->wpart);
+#endif
     alloc_register(acts, &a->mm2);
     alloc_register(acts, &a->g2);
 #endif
@@ -552,6 +767,7 @@ static void* bpx_encoder_create_weights(void* self) {
     cudaGetDevice(&dev);
     cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
     ew->conv_blocks = 8 * sms;  // fused forward: grid cap, warps loop over samples
+    ew->bwd_blocks = 4 * sms;   // fused backward: grid (fixed, so the reduction order is)
     return ew;
 }
 
