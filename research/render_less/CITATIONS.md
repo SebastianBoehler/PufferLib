@@ -65,6 +65,58 @@ Simoncelli & Olshausen 2001 (efficient coding); Cheung, Weiss & Olshausen 2017
 2024 (Craftax); Querido et al. 2023 (learning to perceive); Zhang et al. 2020
 (Atari-HEAD). Links are in `notes/research_opus_interdisciplinary.md` §7.
 
+## D. Paper track: candidate encoder designs (2026-12-14, not built yet)
+
+From three research subagents: `astra` = `notes/research_astra_encoder_designs.md`
+(GPT-6.3 Astra; says it opened every source), `fable` =
+`notes/research_fable_crossfield_encoders.md` (Fable; per-source status below), `opus` =
+RL literature survey (pending). Sources already in sections A-C (DeltaCNN, Skip-Conv,
+CBinfer, DCT-based RL, Differentially Encoded Observation Spaces, CuLE, EnvPool, Madrona,
+Agarwal et al. 2021) are not repeated. Both agents independently ranked an exact
+background-referenced sparse forward+backward ("sprite-delta backprop") and rasterizing
+straight into learned filters via summed-area tables as the most promising designs.
+
+| Source | Link | Idea it gives us | Where it would go | Checked |
+|---|---|---|---|---|
+| Wu et al., Compressed Video Action Recognition (CoViAR), CVPR 2018 | https://arxiv.org/abs/1712.00636 | I-frame/P-frame split: big net on a reference, small on residuals. Our reference = static background shared by the batch | sprite-delta design | fable (opened) |
+| Gueguen et al., Faster Neural Networks Straight from JPEG, NeurIPS 2018 | https://papers.nips.cc/paper/2018/hash/7af6266cc52234b5aa339b16695f7fc4-Abstract.html | Learn on block-DCT coefficients, skip decode/early layers. Same function class as a learned patch embed unless truncated | related work; DCT-init ablation | astra (opened), fable (search) |
+| Xu et al., Learning in the Frequency Domain, CVPR 2020 | https://arxiv.org/abs/2002.12416 | Frequency-channel selection for CNN inputs | related work | fable (opened) |
+| Ulicny et al., DCT-Conv (harmonic/DCT convolution) | https://arxiv.org/abs/2001.08517 | Convolutions parameterized in a DCT basis | DCT-init of learned filters | astra (opened) |
+| Pan et al., Recurrent Residual Module for Fast Inference in Videos, CVPR 2018 | https://arxiv.org/abs/1802.09723 | Reuse previous-frame features, compute on residuals (inference) | related work (inference-only prior) | fable (opened) |
+| O'Connor, Welling, Sigma Delta Quantized Networks, 2016 | https://arxiv.org/abs/1611.02024 | Propagate only activation changes | related work | fable (opened) |
+| Neil et al., Delta Networks for Optimized RNN Computation, 2016 | https://arxiv.org/abs/1612.05571 | Delta updates in recurrent nets | related work | fable (opened) |
+| O'Connor, Welling, Temporally Efficient Deep Learning with Spikes, ICLR 2018 | https://mlanthology.org/iclr/2018/oconnor2018iclr-temporally/ | Sparse temporal training signal | related work (training-side prior) | astra (opened) |
+| Temporally sparse BPTT (TU Delft, AAAI 2024) | https://pure.tudelft.nl/ws/portalfiles/portal/185956368/29020-Article_Text-33074-1-2-20240324.pdf | Sparse backprop through time | related work (training-side prior); authors to fill in | astra (opened) |
+| Microsoft DeepCache (mobile vision cache) | https://www.microsoft.com/en-us/research/publication/deepcache-principled-cache-for-mobile-deep-vision/ | Cache and reuse CNN computation across frames | related work | astra (opened) |
+| Ning, Shen et al., Adaptive Deep Reuse, ICDE 2019 | https://guanh01.github.io/files/2019icde.pdf | Reuse similar neuron vectors during training | related work (training-side prior) | astra (opened) |
+| Graham, Spatially-sparse CNNs, 2014 | https://arxiv.org/abs/1409.6070 | Compute only at active sites | sparse CNN design | astra (opened) |
+| Graham, van der Maaten, Submanifold Sparse Convolutional Networks, 2017 | https://arxiv.org/abs/1706.01307 | Active-site convolution with rulebooks | sparse CNN design | astra, fable (opened) |
+| Choy et al., Minkowski CNNs, CVPR 2019 | https://arxiv.org/abs/1904.08755 | Sparse tensor convolution engine | related work | fable (opened) |
+| Ren et al., SBNet, CVPR 2018 | https://arxiv.org/abs/1801.02108 | Gather active tiles into dense blocks for tensor cores | kernel design for sparse conv | fable (opened) |
+| Messikommer et al., Event-based Asynchronous Sparse CNNs, ECCV 2020 | https://arxiv.org/abs/2003.09148 | Asynchronous sparse updates equal to the dense network (inference) | closest exactness prior | fable (opened) |
+| Gehrig et al., End-to-End Learning of Representations for Asynchronous Event-Based Data, ICCV 2019 | https://arxiv.org/abs/1904.08245 | Learned event-to-grid kernels | event-style observations | fable (opened) |
+| Vemprala et al., Representation Learning for Event-based Visuomotor Policies, 2021 (+ code microsoft/event-vae-rl) | https://arxiv.org/abs/2103.00806 ; https://github.com/microsoft/event-vae-rl | Event inputs for RL via pretrained VAE (not end to end) | related work | fable, astra (opened) |
+| Chen et al., SEER: Stored Embeddings for efficient visual RL, 2021 | https://arxiv.org/abs/2103.02886 | Freeze encoder, store embeddings to save compute | related work (fixed-encoder baseline) | fable (opened) |
+| Howard et al., MobileNets, 2017 | https://arxiv.org/abs/1704.04861 | Depthwise-separable convs | rejected (conv1 has 1 input channel; memory-bound) | memory |
+| Rastegari et al., XNOR-Net, 2016 | https://arxiv.org/abs/1603.05279 | Binary nets | rejected for now | fable (opened) |
+| Liang et al., Shallow RL / Blob-PROST, 2016 | https://arxiv.org/abs/1512.01563 | Sparse linear features competitive with DQN on ALE | n-tuple/hash design baseline | fable (abstract) |
+| Szubert, Jaskowski, TD learning of n-tuple networks for 2048, CIG 2014 | https://mszubert.github.io/papers/Szubert_2014_CIG.pdf | Lookup-table features with sparse updates | hashed window dictionary | fable (search only) |
+| van den Oord et al., VQ-VAE, 2017 | https://arxiv.org/abs/1711.00937 | Discrete visual tokens | related work | memory |
+| Micheli et al., IRIS, ICLR 2023 | https://arxiv.org/abs/2209.00588 | Tokenized observations for RL world models | related work | fable (opened) |
+| Mueller et al., Instant-NGP multiresolution hash encoding, 2022 | https://arxiv.org/abs/2201.05989 | Multiresolution hashed tables | hashed window dictionary | fable (opened) |
+| Kuettler et al., The NetHack Learning Environment, 2020 | https://arxiv.org/abs/2006.13760 | Glyph (tile id) embeddings | tile-vocabulary encoders | fable (paper opened; glyph detail memory) |
+| Thies et al., Deferred Neural Rendering (neural textures), 2019 | https://arxiv.org/abs/1904.12356 | Rasterize into a learned feature space | rasterize-into-features design | fable (opened) |
+| Burkov, Lempitsky, Deep Neural Networks with Box Convolutions, NeurIPS 2018 | https://proceedings.neurips.cc/paper/2018/hash/8e489b4966fe8f703b5be647f1cbae63-Abstract.html | Box filters via integral images (over the image; ours would be over the weights) | summed-area-table design (closest prior) | astra (opened), fable (search) |
+| Manson, Schaefer, Analytic rasterization with polynomial filters | https://people.engr.tamu.edu/schaefer/research/scanline.pdf | Exact area coverage of primitives against filters | summed-area-table design | fable (search hit only) |
+| Delfosse et al., OCAtari, 2023 | https://arxiv.org/abs/2306.08649 | Object-centric Atari state (different function class) | baseline / related work | astra, fable (opened) |
+| Karpathy, Pong from Pixels, 2016 | https://karpathy.github.io/2016/05/31/rl/ | Frame-difference input for Pong | motion-channel ablation | astra (opened) |
+| Stooke et al., Decoupling Representation Learning from RL (ATC), ICML 2021 | https://proceedings.mlr.press/v139/stooke21a.html | Pretrained encoders for RL | cross-game transfer stage | astra (opened) |
+| Schwarzer et al., SPR (self-predictive representations), 2020 | https://arxiv.org/abs/2007.05929 | Self-supervised auxiliary losses for pixel RL | related work / transfer | astra (opened) |
+| Schwarzer et al., Pretraining Representations for Data-Efficient RL (Atari pretraining), 2021 | https://arxiv.org/abs/2106.04799 | Atari encoder pretraining | cross-game transfer stage | astra (opened) |
+| Lu et al., PureJaxRL | https://github.com/luchris429/purejaxrl | End-to-end GPU RL (JAX) | systems related work | astra (opened) |
+| Ivanov et al., Scientific Reports 2023 (delta MLP inference for RL) | https://www.nature.com/articles/s41598-023-47245-y.pdf | Delta inference in RL policies | related work; check before citing | fable (search hit only) |
+| FlashRL source, `obs_patches_sparse` and `PatchEmbed.dct_basis` @ e801768e | https://github.com/codingfisch/flashrl/blob/e801768e7707054bd55eb9eb6b46f630fc5f1733/flashrl/flash/cuda/gemm_common.cuh ; .../flashrl/models.py | Sparse observation from the env's changed-cell list into a fixed DCT embedding, no encoder gradient | the fixed-feature baseline every new design must beat | astra, fable, us (opened) |
+
 ## Engineering lessons worth citing or footnoting
 
 - Coverage-based "over" compositing mis-blends pixels shared by abutting shapes
