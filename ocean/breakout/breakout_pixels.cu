@@ -400,6 +400,8 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #define BPXE_R1 (BPXE_BT * BPXE_C1_SPATIAL)
 #define BPXE_R2 (BPXE_BT * BPXE_C2_SPATIAL)
 #define BPXE_WPART (BPXE_C1_OC * BPXE_C1_COL_W + BPXE_C2_OC * BPXE_C2_COL_W)
+static_assert(BPXE_GC_S % 8 == 0 && BPXE_G1_S % 8 == 0 && BPXE_ACT_S % 4 == 0,
+    "16-byte gc loads / g1 stores and 8-byte act loads in the vector col2im");
 static_assert(BPXE_BT_FIT(BPXE_BT) && BPXE_BWD_SMEM <= 166912,
     "frame too large for the fused conv backward smem tile (build with -DBPXE_IM2COL)");
 #define BPXE_A16(n) (((n) + 15) / 16 * 16)  // byte offsets of the smem carve-up
@@ -421,6 +423,37 @@ __device__ unsigned long long bpxe_phase[4];
 
 __device__ __forceinline__ unsigned bpxe_pk(__nv_bfloat16 lo, __nv_bfloat16 hi) {
     return (unsigned)__bfloat16_as_ushort(lo) | ((unsigned)__bfloat16_as_ushort(hi) << 16);
+}
+
+#define BPXE_FR_PER ((BPXE_BT * BPXE_FRAME + 255) / 256)
+#define BPXE_ACT_PER ((BPXE_R1 * 2 + 255) / 256)
+#define BPXE_G2_PER ((BPXE_R2 * 4 + 255) / 256)
+
+// Global loads of one tile into registers (zeros past the batch): frame
+// pixels, relu-pending mm1 and g2 (8 channels per 16-byte load).
+__device__ __forceinline__ void bpxe_bwd_load(const precision_t* __restrict__ in,
+        const precision_t* __restrict__ mm1, const precision_t* __restrict__ g2, long tile,
+        int B, precision_t* pf, BpxeVec8* pa, BpxeVec8* pg) {
+    long b0 = tile * BPXE_BT;
+    int nb = B - b0 < BPXE_BT ? (int)(B - b0) : BPXE_BT;
+    const precision_t* src = in + b0 * BPXE_FRAME;
+    #pragma unroll
+    for (int j = 0; j < BPXE_FR_PER; j++) {
+        int i = threadIdx.x + 256 * j;
+        pf[j] = i < nb * BPXE_FRAME ? src[i] : from_float(0.0f);
+    }
+    const BpxeVec8* m8 = (const BpxeVec8*)(mm1 + b0 * BPXE_C1_SPATIAL * 16);
+    #pragma unroll
+    for (int j = 0; j < BPXE_ACT_PER; j++) {
+        int i = threadIdx.x + 256 * j;
+        pa[j] = i < BPXE_R1 * 2 && i / 2 < nb * BPXE_C1_SPATIAL ? m8[i] : BpxeVec8{};
+    }
+    const BpxeVec8* q8 = (const BpxeVec8*)(g2 + b0 * BPXE_C2_SPATIAL * 32);
+    #pragma unroll
+    for (int j = 0; j < BPXE_G2_PER; j++) {
+        int i = threadIdx.x + 256 * j;
+        pg[j] = i < BPXE_R2 * 4 && i / 4 < nb * BPXE_C2_SPATIAL ? q8[i] : BpxeVec8{};
+    }
 }
 
 __global__ void __launch_bounds__(256) bpxe_conv_bwd(
@@ -447,38 +480,57 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
 #ifdef BPXE_BWD_PHASES
     long long tp_ = clock64();
 #endif
-    for (long tile = blockIdx.x; tile < tiles; tile += gridDim.x) {
-        long b0 = tile * BPXE_BT;
+    // Software pipeline: the next tile's frames, mm1 and g2 are loaded into
+    // registers while this tile computes, so the global-load latency of
+    // staging overlaps the tensor-core phases. Values and order are unchanged.
+    precision_t pf[BPXE_FR_PER];
+    BpxeVec8 pa[BPXE_ACT_PER], pg[BPXE_G2_PER];
+    long tile = blockIdx.x;
+    if (tile < tiles) {
+        bpxe_bwd_load(in, mm1, g2, tile, B, pf, pa, pg);
+    }
+    for (; tile < tiles; tile += gridDim.x) {
         __syncthreads();
 #ifdef BPXE_BWD_PHASES
         tp_ = clock64();
 #endif
-        int nb = B - b0 < BPXE_BT ? (int)(B - b0) : BPXE_BT;  // valid samples in the tile
-        bpxe_stage_frames(in + b0 * BPXE_FRAME, nb * BPXE_FRAME, BPXE_BT * BPXE_FRAME, fr,
-            threadIdx.x, 256);
-        // relu(mm1) and g2, 8 channels per 16-byte load (rows are 16-byte aligned).
-        const BpxeVec8* m8 = (const BpxeVec8*)(mm1 + b0 * BPXE_C1_SPATIAL * 16);
-        for (int i = threadIdx.x; i < BPXE_R1 * 2; i += 256) {
-            int r = i / 2;
-            BpxeVec8 v = r < nb * BPXE_C1_SPATIAL ? m8[i] : BpxeVec8{};
-            unsigned* d = (unsigned*)(act + r * BPXE_ACT_S + 8 * (i % 2));
-            #pragma unroll
-            for (int k = 0; k < 4; k++) {
-                d[k] = bpxe_pack(fmaxf(to_float(v.v[2 * k]), 0.0f),
-                    fmaxf(to_float(v.v[2 * k + 1]), 0.0f));
+        // Frames scaled by 1/255 into the zero-padded tiles; relu(mm1); g2.
+        #pragma unroll
+        for (int j = 0; j < BPXE_FR_PER; j++) {
+            int i = threadIdx.x + 256 * j;
+            if (i < BPXE_BT * BPXE_FRAME) {
+                int bl = i / BPXE_FRAME, k = i - bl * BPXE_FRAME, r = k / BPX_W;
+                fr[bl * FR + r * BPXE_IN_W + k - r * BPX_W]
+                    = __float2bfloat16(to_float(pf[j]) * (1.0f / 255.0f));
             }
         }
-        const BpxeVec8* q8 = (const BpxeVec8*)(g2 + b0 * BPXE_C2_SPATIAL * 32);
-        for (int i = threadIdx.x; i < BPXE_R2 * 4; i += 256) {
-            int r = i / 4;
-            BpxeVec8 v = r < nb * BPXE_C2_SPATIAL ? q8[i] : BpxeVec8{};
-            unsigned* d = (unsigned*)(g2s + r * BPXE_G2_S + 8 * (i % 4));
-            #pragma unroll
-            for (int k = 0; k < 4; k++) {
-                d[k] = bpxe_pack(to_float(v.v[2 * k]), to_float(v.v[2 * k + 1]));
+        #pragma unroll
+        for (int j = 0; j < BPXE_ACT_PER; j++) {
+            int i = threadIdx.x + 256 * j;
+            if (i < BPXE_R1 * 2) {
+                unsigned* d = (unsigned*)(act + (i / 2) * BPXE_ACT_S + 8 * (i % 2));
+                #pragma unroll
+                for (int k = 0; k < 4; k++) {
+                    d[k] = bpxe_pack(fmaxf(to_float(pa[j].v[2 * k]), 0.0f),
+                        fmaxf(to_float(pa[j].v[2 * k + 1]), 0.0f));
+                }
+            }
+        }
+        #pragma unroll
+        for (int j = 0; j < BPXE_G2_PER; j++) {
+            int i = threadIdx.x + 256 * j;
+            if (i < BPXE_R2 * 4) {
+                unsigned* d = (unsigned*)(g2s + (i / 4) * BPXE_G2_S + 8 * (i % 4));
+                #pragma unroll
+                for (int k = 0; k < 4; k++) {
+                    d[k] = bpxe_pack(to_float(pg[j].v[2 * k]), to_float(pg[j].v[2 * k + 1]));
+                }
             }
         }
         __syncthreads();
+        if (tile + gridDim.x < tiles) {
+            bpxe_bwd_load(in, mm1, g2, tile + gridDim.x, B, pf, pa, pg);
+        }
         BPXE_MARK(0);
         // dW2[oc][n] += sum_r g2[r][oc] col2[r][n]: M = oc, K = r, N = n.
         for (int ks = 0; ks < BPXE_R16(BPXE_R2) / 16; ks++) {
@@ -529,9 +581,11 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         }
         __syncthreads();
         BPXE_MARK(1);
-        for (int i = threadIdx.x; i < BPXE_R16(BPXE_R1) * 16; i += 256) {
-            int r = i / 16, ic = i % 16;
-            float sum = 0.0f;
+        // col2im, 8 channels per item: one 16-byte gc load per window, summed in
+        // the same window order per channel as bpxe_col2im2.
+        for (int i = threadIdx.x; i < BPXE_R16(BPXE_R1) * 2; i += 256) {
+            int r = i / 2, h = i % 2;
+            float sum[8] = {};
             if (r < BPXE_R1) {
                 int bl = r / BPXE_C1_SPATIAL, p = r - bl * BPXE_C1_SPATIAL;
                 int ih = p / BPXE_C1_OW, iw = p % BPXE_C1_OW;
@@ -548,13 +602,30 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                         if (iw < kw || ow >= BPXE_C2_OW) {
                             continue;
                         }
-                        sum += __bfloat162float(gc[(bl * BPXE_C2_SPATIAL + oh * BPXE_C2_OW + ow)
-                            * BPXE_GC_S + (kh * BPXE_C2_K + kw) * 16 + ic]);
+                        uint4 q = *(const uint4*)(gc + (bl * BPXE_C2_SPATIAL
+                            + oh * BPXE_C2_OW + ow) * BPXE_GC_S + (kh * BPXE_C2_K + kw) * 16 + 8 * h);
+                        const __nv_bfloat162* v = (const __nv_bfloat162*)&q;
+                        #pragma unroll
+                        for (int c = 0; c < 4; c++) {
+                            sum[2 * c] += __low2float(v[c]);
+                            sum[2 * c + 1] += __high2float(v[c]);
+                        }
                     }
                 }
-                sum = __bfloat162float(act[r * BPXE_ACT_S + ic]) > 0.0f ? sum : 0.0f;
+                const unsigned* m = (const unsigned*)(act + r * BPXE_ACT_S + 8 * h);
+                #pragma unroll
+                for (int c = 0; c < 4; c++) {
+                    __nv_bfloat162 a2 = *(const __nv_bfloat162*)&m[c];
+                    sum[2 * c] = __low2float(a2) > 0.0f ? sum[2 * c] : 0.0f;
+                    sum[2 * c + 1] = __high2float(a2) > 0.0f ? sum[2 * c + 1] : 0.0f;
+                }
             }
-            g1s[r * BPXE_G1_S + ic] = __float2bfloat16(sum);
+            uint4 o;
+            o.x = bpxe_pack(sum[0], sum[1]);
+            o.y = bpxe_pack(sum[2], sum[3]);
+            o.z = bpxe_pack(sum[4], sum[5]);
+            o.w = bpxe_pack(sum[6], sum[7]);
+            *(uint4*)(g1s + r * BPXE_G1_S + 8 * h) = o;
         }
         __syncthreads();
         BPXE_MARK(2);
