@@ -19,7 +19,7 @@ if [ -n "$(git status --porcelain -- src ocean config research/render_less/tests
 fi
 STAGE="$ROOT/$TAG-$COMMIT-$(date -u +%Y%m%dT%H%M%SZ)"
 TMP=$(mktemp -d)
-git archive --format=tar HEAD src vendor config ocean/breakout ocean/pong research/render_less | tar -x -C "$TMP"
+git archive --format=tar HEAD src vendor config ocean/breakout ocean/pong ocean/atari_pong research/render_less | tar -x -C "$TMP"
 git rev-parse HEAD > "$TMP/COMMIT.txt"
 echo "branch: $(git rev-parse --abbrev-ref HEAD)" >> "$TMP/COMMIT.txt"
 echo "64e45702080a4fd60873ba0fbd0de6f08a16520b" > "$TMP/PIN.txt"

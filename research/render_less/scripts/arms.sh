@@ -10,6 +10,8 @@
 # Pong, CPU env (pong.h): pong = state obs; pongpxN = pixels at PPX_SCALE N
 # (pongpx10 = 54x64, pongpx16 = 34x40), same CNN encoder. Pong, GPU env
 # (pong.cu, ours): pongcu = state obs; pongpxcuN = pixels rendered on the GPU.
+# Atari Pong, GPU env wrapping FlashRL's header (ocean/atari_pong): apongcu =
+# its 8 RAM features; apongpxcuN = its frame at pixel_scale N (4 = 52x40).
 # A suffix after '-' (e.g. pixelscu12-tuned) keeps the build and adds the train
 # arguments in research/render_less/configs/<arm>.args (no total_timesteps: the
 # horizon grid sets it).
@@ -23,20 +25,23 @@ arm_flags() {
         pong|pongcu) echo "" ;;
         pongpxcu[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu}" ;;
         pongpx[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpx}" ;;
+        apongcu) echo "" ;;
+        apongpxcu[0-9]*) b=${1%%-*}; echo "-DATARI_PONG_PIXELS -DAPX_SCALE=${b#apongpxcu}" ;;
         *) echo "unknown arm $1" >&2; exit 1 ;;
     esac
 }
 
 arm_env() {  # env name (config/<env>.ini, checkpoint dir)
-    case "$1" in pong*) echo pong ;; *) echo breakout ;; esac
+    case "$1" in apong*) echo atari_pong ;; pong*) echo pong ;; *) echo breakout ;; esac
 }
 
 arm_gpu_env() {  # 0/1: arm runs a GPU env (--cu)
-    case "$1" in pongcu*|pongpxcu*) echo 1 ;; pong*) echo 0 ;; *) echo 1 ;; esac
+    case "$1" in apong*|pongcu*|pongpxcu*) echo 1 ;; pong*) echo 0 ;; *) echo 1 ;; esac
 }
 
 arm_header() {
     case "$1" in
+        apong*) echo ocean/atari_pong/atari_pong.cu ;;
         pongcu*|pongpxcu*) echo ocean/pong/pong.cu ;;
         pong*) echo ocean/pong/pong.h ;;
         *) echo ocean/breakout/breakout.cu ;;
@@ -112,6 +117,27 @@ build_and_gate() {  # arms...
             if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/pong_gpu_check_$name.log"; then
                 log "pong gpu check did not pass ($name); stopping"; exit 1
             fi
+        fi
+        if [ "$(arm_header "$name")" = ocean/atari_pong/atari_pong.cu ]; then
+            # Our GPU build of FlashRL's header vs its host build, same actions.
+            NVCC_ENV=atari_pong nvcc_build "atari_pong_check_$name" research/render_less/tests/atari_pong_check.cu \
+                $flags || { log "atari_pong_check build FAILED ($name)"; exit 1; }
+            rc=0; "./atari_pong_check_$name" check > "$OUT/atari_pong_check_$name.log" 2>&1 || rc=$?
+            "./atari_pong_check_$name" bench >> "$OUT/atari_pong_check_$name.log" 2>&1 || true
+            grep -E 'gpu==host|coverage|bench:|RESULT' "$OUT/atari_pong_check_$name.log" | sed "s/^/$name: /" \
+                | tee -a "$OUT/run.log" || true
+            if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/atari_pong_check_$name.log"; then
+                log "atari pong check did not pass ($name); stopping"; exit 1
+            fi
+            case "$flags" in *ATARI_PONG_PIXELS*) ;; *) continue ;; esac
+            NVCC_ENV=atari_pong NVCC_ENV_HEADER=ocean/atari_pong/atari_pong.cu nvcc_build "encoder_check_$name" \
+                research/render_less/tests/encoder_check.cu $flags || { log "encoder_check build FAILED ($name)"; exit 1; }
+            rc=0; "./encoder_check_$name" check > "$OUT/encoder_check_$name.log" 2>&1 || rc=$?
+            grep -E 'check|RESULT' "$OUT/encoder_check_$name.log" | sed "s/^/$name: /" | tee -a "$OUT/run.log" || true
+            if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/encoder_check_$name.log"; then
+                log "encoder check did not pass ($name); stopping"; exit 1
+            fi
+            continue
         fi
         case "$flags" in
             *PONG_PIXELS*)
