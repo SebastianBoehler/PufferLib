@@ -3113,6 +3113,10 @@ TrainResult run_train(Ini* ini, TrainContext* ctx) {
             if (ctx->artifact_owner || use_selfplay) {
                 puf_save_weights(pufferl, saved_checkpoint);
             }
+            // research/render_less: exact training uptime of each checkpoint
+            // (the dashboard prints only every ~0.6 s).
+            printf("CUDA_CHECKPOINT step=%ld uptime=%.6f\n", pufferl->global_step,
+                wall_clock() - pufferl->start_time);
             if (ctx->artifact_owner) {
                 snprintf(final_checkpoint, sizeof(final_checkpoint),
                     "%s", saved_checkpoint);

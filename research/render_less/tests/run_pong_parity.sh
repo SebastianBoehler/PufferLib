@@ -4,12 +4,14 @@
 #   2. sim parity + frame checks per PPX_SCALE (pong_parity.c)
 #   3. single-thread microbench: stock vs pixel puf_step
 # Usage: research/render_less/tests/run_pong_parity.sh [OUT_DIR]   (run from repo root)
-#        SCALES="10 16" selects the frame scales (default 10 16).
+#        SCALES="10 16" selects the frame scales (default 10 16; empty = record only).
+#        KEEP_TRACE=1 keeps build/trace.bin and build/hashes_s<scale>.bin, the
+#        reference for the GPU env check (pong_gpu_check.cu).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 PIN=${PIN:-64e45702080a4fd60873ba0fbd0de6f08a16520b}
 OUT=${1:-research/render_less/results/pong_parity_$(uname -s)_$(date -u +%Y%m%dT%H%M%SZ)}
-SCALES=${SCALES:-10 16}
+SCALES=${SCALES-10 16}
 mkdir -p "$OUT/build"
 if [ "$(uname -s)" = "Darwin" ]; then
     RL=raylib-5.5_macos
@@ -60,7 +62,8 @@ for sc in $SCALES; do
     mkdir -p "$OUT/frames_s$sc"
     $CC "${OPT[@]}" "${INC[@]}" -DPONG_PIXELS -DPPX_SCALE=$sc research/render_less/tests/pong_parity.c \
         $RL/lib/libraylib.a "${LD[@]}" -lm -o "$OUT/build/pong_pixels_s$sc"
-    "$OUT/build/pong_pixels_s$sc" replay "$OUT/build/trace.bin" "$OUT/frames_s$sc" || fail=1
+    "$OUT/build/pong_pixels_s$sc" replay "$OUT/build/trace.bin" "$OUT/frames_s$sc" \
+        "$OUT/build/hashes_s$sc.bin" || fail=1
 done
 echo
 echo "## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)"
@@ -69,6 +72,6 @@ for sc in $SCALES; do "$OUT/build/pong_pixels_s$sc" bench; done
 echo
 if [ $fail = 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; fi
 } 2>&1 | tee "$OUT/parity.log"
-rm -f "$OUT/build/trace.bin"
+if [ "${KEEP_TRACE:-0}" != 1 ]; then rm -f "$OUT/build/trace.bin" "$OUT"/build/hashes_s*.bin; fi
 echo "log: $OUT/parity.log"
 grep -q '^RESULT: PASS$' "$OUT/parity.log"

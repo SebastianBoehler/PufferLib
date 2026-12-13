@@ -9,7 +9,12 @@
 //           supersampled reference.
 // Also a single-thread microbenchmark of puf_step (sim + obs write).
 //
-// Usage: pong_parity record <trace> | pong_parity replay <trace> <frame_dir> | pong_parity bench
+// The stock trace (with float obs and the final per-env logs) and the pixel
+// build's per-frame hashes are also the reference for the GPU env
+// (pong_gpu_check.cu).
+//
+// Usage: pong_parity record <trace> | pong_parity replay <trace> <frame_dir> [hashes]
+//        | pong_parity bench
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +30,7 @@ typedef struct {
     uint32_t score_l, score_r, rng;
     int32_t tick, n_bounces;
     float action, reward, terminal;
+    float obs[8];  // stock build only (record); zero in the pixel build
 } StepRec;
 
 static uint32_t fnv1a(const void* p, size_t n, uint32_t h) {
@@ -67,6 +73,9 @@ static void make_envs(Slot* s, int n, Dict* cfg) {
 
 static void fill_rec(StepRec* r, Env* e, float action, float reward, float terminal) {
     memset(r, 0, sizeof(*r));
+#ifndef PONG_PIXELS
+    memcpy(r->obs, e->agents[0].observations, sizeof(r->obs));
+#endif
     r->paddle_yl = e->paddle_yl;
     r->paddle_yr = e->paddle_yr;
     r->ball_x = e->ball_x;
@@ -135,6 +144,9 @@ static int record(const char* path) {
             losses += s[i].reward < 0;
         }
     }
+    for (int i = 0; i < NUM_ENVS; i++) {
+        fwrite(&s[i].env.log, sizeof(Log), 1, f);
+    }
     fclose(f);
     printf("record: envs=%d steps=%d episodes=%ld points_won=%ld points_lost=%ld trace_hash=%08x\n",
         NUM_ENVS, NUM_STEPS, episodes, wins, losses, h);
@@ -195,7 +207,7 @@ static int pixel_overlaps(float x0, float y0, float x1, float y1, int px, int py
         && y0 < (py + 1) * PPX_SCALE && y1 > py * PPX_SCALE;
 }
 
-static int replay(const char* path, const char* frame_dir) {
+static int replay(const char* path, const char* frame_dir, const char* hash_path) {
     Dict* cfg = load_env_cfg();
     Slot* s = (Slot*)calloc(NUM_ENVS, sizeof(Slot));
     make_envs(s, NUM_ENVS, cfg);
@@ -218,8 +230,11 @@ static int replay(const char* path, const char* frame_dir) {
     long ref_frames = 0, ref_px_diff1 = 0;
     double ref_abs_sum = 0;
     int ref_max = 0, dumped = 0;
+    FILE* hf = hash_path ? fopen(hash_path, "wb") : NULL;
     for (int i = 0; i < NUM_ENVS; i++) {
         if (memcmp(s[i].obs, reset_frame, OBS_SIZE) != 0) init_bad++;
+        uint32_t fh = fnv1a(s[i].obs, OBS_SIZE, 2166136261u);
+        if (hf) fwrite(&fh, sizeof(fh), 1, hf);
     }
     uint32_t h = 2166136261u;
     unsigned char a[OBS_SIZE], b[OBS_SIZE], ref[OBS_SIZE];
@@ -234,7 +249,10 @@ static int replay(const char* path, const char* frame_dir) {
             puf_step(&s[i].env);
             Env* e = &s[i].env;
             fill_rec(&got, e, want.action, s[i].reward, s[i].terminal);
+            memcpy(got.obs, want.obs, sizeof(got.obs));
             h = fnv1a(&got, sizeof(got), h);
+            uint32_t fh = fnv1a(s[i].obs, OBS_SIZE, 2166136261u);
+            if (hf) fwrite(&fh, sizeof(fh), 1, hf);
             if (memcmp(&got, &want, sizeof(got)) != 0) {
                 if (first_bad < 0) first_bad = (long)t * NUM_ENVS + i;
                 state_mismatch++;
@@ -295,6 +313,7 @@ static int replay(const char* path, const char* frame_dir) {
         }
     }
     fclose(f);
+    if (hf) fclose(hf);
     long ref_px = ref_frames * OBS_SIZE;
     double ref_mean = ref_px ? ref_abs_sum / ref_px : 0.0;
     printf("replay: envs=%d steps=%d episodes=%ld trace_hash=%08x\n",
@@ -359,8 +378,9 @@ int main(int argc, char** argv) {
 #ifndef PONG_PIXELS
     if (argc >= 3 && strcmp(argv[1], "record") == 0) return record(argv[2]);
 #else
-    if (argc >= 4 && strcmp(argv[1], "replay") == 0) return replay(argv[2], argv[3]);
+    if (argc >= 4 && strcmp(argv[1], "replay") == 0)
+        return replay(argv[2], argv[3], argc >= 5 ? argv[4] : NULL);
 #endif
-    fprintf(stderr, "usage: record <trace> (stock) | replay <trace> <dir> (pixels) | bench\n");
+    fprintf(stderr, "usage: record <trace> (stock) | replay <trace> <dir> [hashes] (pixels) | bench\n");
     return 1;
 }

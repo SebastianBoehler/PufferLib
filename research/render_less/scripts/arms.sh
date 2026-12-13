@@ -5,8 +5,9 @@
 # Arms (GPU env, --cu): stockcu = state obs; pixelscu = pixels at BPX_SCALE 6
 # (55x96); pixelscuN = pixels at BPX_SCALE N (e.g. pixelscu12 = 28x48);
 # patchcuN = BPX_SCALE N with the 8x8 patch encoder (-DBPXE_PATCH=8).
-# Pong (CPU env, no GPU env upstream): pong = state obs; pongpxN = pixels at
-# PPX_SCALE N (pongpx10 = 54x64, pongpx16 = 34x40), same CNN encoder.
+# Pong, CPU env (pong.h): pong = state obs; pongpxN = pixels at PPX_SCALE N
+# (pongpx10 = 54x64, pongpx16 = 34x40), same CNN encoder. Pong, GPU env
+# (pong.cu, ours): pongcu = state obs; pongpxcuN = pixels rendered on the GPU.
 # A suffix after '-' (e.g. pixelscu12-tuned) keeps the build and adds the train
 # arguments in research/render_less/configs/<arm>.args (no total_timesteps: the
 # horizon grid sets it).
@@ -16,7 +17,8 @@ arm_flags() {
         pixelscu) echo "-DBREAKOUT_PIXELS" ;;
         pixelscu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu}" ;;
         patchcu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#patchcu} -DBPXE_PATCH=8" ;;
-        pong) echo "" ;;
+        pong|pongcu) echo "" ;;
+        pongpxcu[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu}" ;;
         pongpx[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpx}" ;;
         *) echo "unknown arm $1" >&2; exit 1 ;;
     esac
@@ -26,12 +28,20 @@ arm_env() {  # env name (config/<env>.ini, checkpoint dir)
     case "$1" in pong*) echo pong ;; *) echo breakout ;; esac
 }
 
-arm_header() {  # breakout arms use the GPU env (--cu); pong has only the CPU env
-    case "$1" in pong*) echo ocean/pong/pong.h ;; *) echo ocean/breakout/breakout.cu ;; esac
+arm_gpu_env() {  # 0/1: arm runs a GPU env (--cu)
+    case "$1" in pongcu*|pongpxcu*) echo 1 ;; pong*) echo 0 ;; *) echo 1 ;; esac
 }
 
-arm_base_args() {  # the GPU env does not support async; the CPU env uses the default (async)
-    case "$1" in pong*) echo "" ;; *) echo "--base.async=0" ;; esac
+arm_header() {
+    case "$1" in
+        pongcu*|pongpxcu*) echo ocean/pong/pong.cu ;;
+        pong*) echo ocean/pong/pong.h ;;
+        *) echo ocean/breakout/breakout.cu ;;
+    esac
+}
+
+arm_base_args() {  # GPU env arms: async=0 unless GPU_ASYNC=1; CPU env: default (async)
+    if [ "$(arm_gpu_env "$1")" = 1 ]; then echo "--base.async=${GPU_ASYNC:-0}"; fi
 }
 
 arm_args() {  # extra train arguments for a suffixed arm, one per line in the file
@@ -57,6 +67,28 @@ build_and_gate() {  # arms...
     # rasterizer byte for byte, and the encoder matches its CPU reference.
     for name in $*; do
         flags=$(arm_flags "$name")
+        if [ "$(arm_header "$name")" = ocean/pong/pong.cu ]; then
+            # GPU Pong vs the CPU env: the CPU harness records a trace (and, for
+            # pixels, its frame hashes); the GPU env replays it bit for bit.
+            sc=""; case "$flags" in *PPX_SCALE=*) sc=${flags##*PPX_SCALE=} ;; esac
+            rc=0; KEEP_TRACE=1 SCALES="$sc" CC=${CC_PARITY:-gcc} bash research/render_less/tests/run_pong_parity.sh \
+                "$OUT/pong_parity_$name" > "$OUT/pong_parity_$name.log" 2>&1 || rc=$?
+            grep -E 'stock obs path|record:|sim parity|interiors|reference|RESULT' "$OUT/pong_parity_$name.log" \
+                | sed "s/^/$name: /" | tee -a "$OUT/run.log" || true
+            [ "$rc" = 0 ] || { log "pong parity did not pass ($name); stopping"; exit 1; }
+            NVCC_ENV=pong nvcc_build "pong_gpu_check_$name" research/render_less/tests/pong_gpu_check.cu $flags \
+                || { log "pong_gpu_check build FAILED ($name)"; exit 1; }
+            hashes=""; [ -n "$sc" ] && hashes="$OUT/pong_parity_$name/build/hashes_s$sc.bin"
+            rc=0; "./pong_gpu_check_$name" "$OUT/pong_parity_$name/build/trace.bin" $hashes \
+                > "$OUT/pong_gpu_check_$name.log" 2>&1 || rc=$?
+            "./pong_gpu_check_$name" bench >> "$OUT/pong_gpu_check_$name.log" 2>&1 || true
+            rm -f "$OUT/pong_parity_$name"/build/*.bin
+            grep -E 'gpu==cpu|coverage|bench:|RESULT' "$OUT/pong_gpu_check_$name.log" | sed "s/^/$name: /" \
+                | tee -a "$OUT/run.log" || true
+            if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/pong_gpu_check_$name.log"; then
+                log "pong gpu check did not pass ($name); stopping"; exit 1
+            fi
+        fi
         case "$flags" in
             *PONG_PIXELS*)
                 # CPU renderer: sim parity, frame checks vs a supersampled

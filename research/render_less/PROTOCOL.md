@@ -120,3 +120,36 @@ rasterizer) and encoder gates first; the CPU rasterizer passes the parity
 suite at every scale used (the reference supersampler now uses a sample
 count that is a multiple of the scale, and the reset check skips the reset
 frame's ball, which the brick band reaches at scale 20).
+
+## Amendment 7 (2026-12-14, GPU Pong env and the checkpoint clock, before the runs it adds)
+
+**GPU Pong.** New arms on our CUDA port of Pong (`ocean/pong/pong.cu`):
+`pongcu` (state obs) and `pongpxcu16` (34×40 frames rendered on the GPU),
+run in the same job as the CPU-env arms `pong` and `pongpx16` (amendment 4)
+for a matched comparison. Same target (eval ≥ 16 on 256 held-out episodes),
+seeds 73-77, horizons 5M and 10M (every Pong arm's best horizon so far), and
+`config/pong.ini` unchanged. GPU-env arms run with `async = 0`, as the GPU
+Breakout arms do; CPU-env arms keep the default `async = 1`. A GPU-env run
+with `async = 1` is a separate, labeled experiment.
+
+**Gates.** Before training, the GPU env replays a 64-env × 20,000-step CPU
+trace (`tests/pong_gpu_check.cu`, recorded by `tests/pong_parity.c` on the
+job's Linux node) and must match it bit for bit at every step: state, RNG,
+rewards, terminals, obs (stock: the CPU float obs rounded to bf16; pixels:
+every frame equal to the CPU rasterizer's), and the final per-env logs. 129
+GPU envs run so the launch has partial blocks. The amendment-4 gates still
+apply to the pixel arm.
+
+**Clock.** Time to target is now the trainer's uptime when the first passing
+checkpoint was saved (`CUDA_CHECKPOINT step= uptime=`, printed after the save;
+training time only, graph capture excluded, as the dashboard's uptime).
+Earlier results used the first dashboard row at or past the checkpoint, late
+by up to one ~0.6 s interval; they stay as published and are marked "dash".
+Checkpoints go to node-local disk. Pong checkpoints every 2 epochs (131k
+steps), coarse eval of every 8th checkpoint plus the last, then refine. When
+only the last checkpoint passes, the interval before it is refined too.
+
+**Note on "held-out".** The env's RNG is seeded by env index, not by
+`base.seed`, so eval episodes differ from training only through policy
+sampling (and, on Pong, the serve directions that follow from it). This holds
+for every arm alike and is stated here, not changed.

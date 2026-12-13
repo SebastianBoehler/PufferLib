@@ -12,7 +12,10 @@ set -euo pipefail
 STAGE=$(cd "$1" && pwd)
 SRC="$STAGE/source"
 OUT="$STAGE/results"
-mkdir -p "$OUT/logs" "$OUT/evals" "$OUT/ckpt"
+# Checkpoints go to node-local disk: saves to the shared filesystem stalled
+# training for 50-390 ms at times, which the checkpoint clock would charge.
+CKPT=${CKPT_ROOT:-${TMPDIR:-/tmp}/render_less_ckpt_${SLURM_JOB_ID:-$$}}
+mkdir -p "$OUT/logs" "$OUT/evals" "$CKPT"
 cd "$SRC"
 
 CUDA_HOME=${CUDA_HOME:-/usr/local/cuda-12.8}
@@ -58,7 +61,7 @@ for s in $SEEDS; do
             timeout "$RUN_TIMEOUT" "./puffer_$name" train --base.run_id="$id" --base.seed="$s" \
                 $(arm_base_args "$name") --train.total_timesteps="$h" \
                 --base.checkpoint_interval="$CKPT_EPOCHS" --base.eval_episodes=0 \
-                --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" --sweep.downsample=64 \
+                --base.log_dir="$OUT/logs" --base.checkpoint_dir="$CKPT" --sweep.downsample=64 \
                 $(arm_args "$name") > "$OUT/logs/$id.stdout" 2>&1
             rc=$?
             echo "$id rc=$rc wall_s=$(awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}')" \
@@ -84,7 +87,7 @@ evalc() {  # bin ckpt seed csv
 }
 for r in "${runs[@]}"; do
     IFS='|' read -r name id s <<< "$r"
-    mapfile -t ck < <(ls "$OUT/ckpt/$(arm_env "$name")/$id"/*.bin 2>/dev/null | sort)
+    mapfile -t ck < <(ls "$CKPT/$(arm_env "$name")/$id"/*.bin 2>/dev/null | sort)
     csv="$OUT/evals/$id.csv"; echo "step,score" > "$csv"
     n=${#ck[@]}
     [ "$n" -gt 0 ] || { log "no checkpoints for $id"; failed=1; continue; }
@@ -94,7 +97,11 @@ for r in "${runs[@]}"; do
         sc=$(evalc "puffer_$name" "${ck[$i]}" $((s + 1000)) "$csv")
         if [ "$first" -lt 0 ] && awk -v a="$sc" -v t="$TARGET" 'BEGIN{exit !(a >= t)}'; then first=$i; fi
     done
-    [ $(( (n - 1) % EVAL_STRIDE )) = $((EVAL_STRIDE - 1)) ] || evalc "puffer_$name" "${ck[$((n - 1))]}" $((s + 1000)) "$csv" > /dev/null
+    if [ $(( (n - 1) % EVAL_STRIDE )) != $((EVAL_STRIDE - 1)) ]; then
+        sc=$(evalc "puffer_$name" "${ck[$((n - 1))]}" $((s + 1000)) "$csv")
+        # Only the final checkpoint passed: refine the interval before it too.
+        if [ "$first" -lt 0 ] && awk -v a="$sc" -v t="$TARGET" 'BEGIN{exit !(a >= t)}'; then first=$((n - 1)); fi
+    fi
     if [ "$first" -ge 0 ]; then
         for ((i = first - EVAL_STRIDE + 1; i < first; i++)); do
             [ "$i" -ge 0 ] || continue
@@ -103,6 +110,6 @@ for r in "${runs[@]}"; do
         done
     fi
 done
-rm -rf "$OUT/ckpt"
+rm -rf "$CKPT"
 log "done (failed=$failed)"
 exit $failed
