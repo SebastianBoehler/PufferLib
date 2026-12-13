@@ -218,3 +218,39 @@ median 0.85 s). The sweep's fastest pixel trial (`-c1`) reached on 0/3 seeds at
 5M and 2/3 at 10M. The confirmation job also reruns the untuned `pongcu` and
 `pongpxcu16` on the same node as a control; the registered untuned row stays
 job 3229414's (same checkpoint spacing, 131k steps).
+
+## Amendment 10 (2026-12-14, Breakout sweeps, async, FlashRL; before the runs it adds)
+
+**Breakout, both arms swept the same way.** Amendment 9's method on Breakout:
+Protein sweeps of `stockcu` and `pixelscu16` (fused kernels), 150 trials
+each, train seed 1, async 0, frameskip pinned at 3, same sweep space
+(`config/default.ini` + `config/breakout.ini`). Cost cap ~7× each arm's best
+time in job 3229411: 10 s for stock (1.49 s), 17 s for pixels (2.38 s). The
+three fastest trials with final training score ≥ 820 per arm are screened on
+seeds 2-4 at horizons 35.5M and 55M; the candidate × horizon reaching on the
+most seeds wins, ties broken by median time; the pick runs on seeds 73-77 at
+both horizons. Target, eval and checkpoint clock as in amendment 8, with
+checkpoints every ~655k steps (`CKPT_STEPS=655360`, amendment 8's spacing at
+4096 × 32). The amendment-3 picks (`stockcu-tuned`, which did not transfer,
+and `pixelscu12-tuned`) are superseded for this comparison, not deleted.
+
+**Async on the GPU path.** `--base.async=1` (Cleanba two-slot: collect epoch
+k+1 while training on epoch k, so the policy acting is one update stale) has
+not been run with a GPU env. First a profile of the tuned Pong arms and the
+Breakout arms at async 0 and 1 (steps/s and kernel overlap). Only an arm
+whose steps/s rises gets a time-to-target run with async 1, reported as its
+own row next to the async-0 row.
+
+**FlashRL head-to-head.** FlashRL's Pong is a ROM-exact Atari 2600 Pong with
+sticky actions (0.25) and a scripted bot, not Ocean Pong, so its time and
+ours are not comparable as published. Two steps:
+1. FlashRL's own runner (`blog/appendix/run_flashrl.py`, commit e801768e,
+   16 seeds, its pixel config and its metric: first epoch whose mean
+   training points ≥ 16) on our A100, as published.
+2. FlashRL's env compiled into PufferLib unchanged (its header vendored with
+   its MIT license), so both trainers run the same game on the same GPU, with
+   RAM (state) and pixel (52×40, its `pixel_scale` 4) observations. Each
+   trainer is then scored both ways: its training-points crossing (FlashRL's
+   metric) and held-out eval ≥ 16 on 256 games (ours). Its gate: our GPU
+   build's states, rewards and frames match FlashRL's own CPU build of the
+   header on a replayed random trace.

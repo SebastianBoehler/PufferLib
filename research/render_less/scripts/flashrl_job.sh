@@ -1,0 +1,43 @@
+#!/bin/bash
+# FlashRL's own Pong runner (blog/appendix/run_flashrl.py, 16 seeds) on our node.
+# Setup (CPU job, downloads): JOB_SCRIPT=flashrl_job.sh FLASHRL_MODE=setup PARTITION=cpu-galvani \
+#     RES="-c 8 --mem=32G" submit_galvani.sh flashrl-setup
+# Run (GPU job):              JOB_SCRIPT=flashrl_job.sh FLASHRL_MODE=run submit_galvani.sh flashrl
+# The venv lives outside the stage dir and is reused; FlashRL is pinned by commit.
+set -euo pipefail
+STAGE=$(cd "$1" && pwd)
+OUT="$STAGE/results"
+mkdir -p "$OUT"
+ROOT=$(dirname "$STAGE")
+VENV="$ROOT/flashrl-venv"
+FLASHRL_COMMIT=e801768e7707054bd55eb9eb6b46f630fc5f1733
+FRL="$ROOT/flashrl-$FLASHRL_COMMIT"
+log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
+case "${FLASHRL_MODE:-run}" in
+setup)
+    PY=${PY:-$HOME/.local/bin/python3.12}
+    [ -d "$FRL" ] || { git clone -q https://github.com/codingfisch/flashrl.git "$FRL" && git -C "$FRL" checkout -q "$FLASHRL_COMMIT"; }
+    [ -d "$VENV" ] || "$PY" -m venv "$VENV"
+    "$VENV/bin/pip" install -q --upgrade pip
+    "$VENV/bin/pip" install -q "$FRL"
+    "$VENV/bin/pip" freeze > "$OUT/pip_freeze.txt"
+    log "setup done: $(git -C "$FRL" rev-parse HEAD)"
+    ;;
+run)
+    {
+        echo "date_utc: $(date -u +%FT%TZ)  host: $(hostname)  slurm_job: ${SLURM_JOB_ID:-none}"
+        echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0})"
+        lscpu | grep -E 'Model name' || true
+        echo "flashrl: $(git -C "$FRL" rev-parse HEAD)"
+        "$VENV/bin/python" -c 'import torch; print("torch", torch.__version__, torch.version.cuda)'
+    } > "$OUT/hardware.txt" 2>&1
+    cat "$OUT/hardware.txt"
+    cd "$FRL/blog/appendix"
+    # A first run JIT-compiles FlashRL's kernels; its times are excluded by the runner (t0 after setup).
+    for i in 1 2; do
+        log "run_flashrl.py pass $i"
+        "$VENV/bin/python" run_flashrl.py 2>&1 | tee "$OUT/run_flashrl_pass$i.txt"
+    done
+    log "done"
+    ;;
+esac

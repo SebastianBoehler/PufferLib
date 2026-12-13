@@ -30,6 +30,7 @@ max_cost() {  # seconds: ~5x the arm's untuned best median time to target
         stockcu) echo 10 ;;
         pongcu) echo 3 ;;
         pongpx*) echo 10 ;;
+        pixelscu16) echo 17 ;;  # amendment 10: ~7x its best (2.38 s), as stockcu's 10 s is ~7x 1.49 s
         *) echo 60 ;;
     esac
 }
