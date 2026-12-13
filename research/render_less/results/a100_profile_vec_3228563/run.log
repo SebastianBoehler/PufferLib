@@ -1,0 +1,43 @@
+[2026-12-13T11:00:33Z] build start
+[2026-12-13T11:00:43Z] build ok
+pixelscu12-tuned: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu12-tuned: bench: render kernel 0.136 ms per call at 4096 envs (33.2 ns/env); step+render 0.154 ms (37.6 ns/env)
+pixelscu12-tuned: RESULT: PASS
+pixelscu12-tuned: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu12-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu12-tuned: check: 282/512 reference outputs > 0
+pixelscu12-tuned: RESULT: PASS
+pixelscu16-tuned: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu16-tuned: bench: render kernel 0.082 ms per call at 4096 envs (19.9 ns/env); step+render 0.099 ms (24.2 ns/env)
+pixelscu16-tuned: RESULT: PASS
+pixelscu16-tuned: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-tuned: check: 235/512 reference outputs > 0
+pixelscu16-tuned: RESULT: PASS
+patchcu8: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+patchcu8: bench: render kernel 0.199 ms per call at 4096 envs (48.5 ns/env); step+render 0.221 ms (54.0 ns/env)
+patchcu8: RESULT: PASS
+patchcu8: check[patch,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+patchcu8: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+patchcu8: check: 261/512 reference outputs > 0
+patchcu8: RESULT: PASS
+pongpx16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpx16: ## 2. sim parity and frame checks
+pongpx16: sim parity: 0/1280000 step records differ (first at -1)
+pongpx16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpx16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpx16: reference tolerance (max<=3, mean<0.05): ok
+pongpx16: RESULT: PASS
+pongpx16: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpx16: bench[stock]: obs_bytes=32  puf_step=179.2 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+pongpx16: bench[pixels]: obs_bytes=1360  puf_step=501.8 ns/agent-step (frameskip 8)  obs_write_only=351.9 ns
+pongpx16: RESULT: PASS
+pongpx16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpx16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpx16: check: 258/512 reference outputs > 0
+pongpx16: RESULT: PASS
+[2026-12-13T11:02:16Z] nsys pixelscu12-tuned
+[2026-12-13T11:02:30Z] nsys pixelscu16-tuned
+[2026-12-13T11:02:43Z] nsys patchcu8
+[2026-12-13T11:02:56Z] nsys pongpx16
+[2026-12-13T11:03:46Z] done
