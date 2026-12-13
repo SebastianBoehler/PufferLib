@@ -62,6 +62,8 @@ for s in $SEEDS; do
             id="$name-h$((h / 1000000))M-s$s"
             log "train $id"
             t0=$(date +%s.%N)
+            # Atari Pong (FlashRL head-to-head): log every epoch for FlashRL's metric.
+            if [[ $name == apong* ]]; then export PUF_EPOCH_LOG=1; else unset PUF_EPOCH_LOG; fi
             timeout "$RUN_TIMEOUT" "./puffer_$name" train --base.run_id="$id" --base.seed="$s" \
                 $(arm_base_args "$name") --train.total_timesteps="$h" \
                 --base.checkpoint_interval="$(arm_ckpt_epochs "$name")" --base.eval_episodes=0 \

@@ -3069,6 +3069,9 @@ TrainResult run_train(Ini* ini, TrainContext* ctx) {
     TrainResult result = {0};
     char final_checkpoint[4096] = {0};
 
+    // research/render_less: PUF_EPOCH_LOG=1 logs every epoch, for FlashRL's
+    // metric (first epoch whose mean training score reaches the target).
+    double log_interval = getenv("PUF_EPOCH_LOG") ? 0.0 : 0.6;
     for (long epoch = 0; epoch < train_epochs; epoch++) {
         if (pufferl->hypers.async) {
             // Cleanba 2-slot: warmup fills slot 0; then collect into write
@@ -3140,7 +3143,7 @@ TrainResult run_train(Ini* ini, TrainContext* ctx) {
         }
 
         if (last_log.size && wall_clock()
-                < pufferl->last_log_time + 0.6 && epoch < train_epochs - 1) {
+                < pufferl->last_log_time + log_interval && epoch < train_epochs - 1) {
             continue;
         }
 
