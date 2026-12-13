@@ -2,12 +2,40 @@
 
 Status (2026-12-13): **best matched result: next section** (jobs 3228258,
 3228331, 3228337, tuned: 3228506); Pong as the second task after it.
-Best pixel policy so far: **5.0 s vs 1.8 s for stock (2.8×)**, after a
-Protein sweep of the pixel arm's hyperparameters. First matched comparison was A100 job 3228258, under
+Best pixel policy so far: **3.1 s vs 1.8 s for stock (1.7×)** on one node
+(job 3228697): 21×36 frame, scale 12's swept hyperparameters, vectorized
+encoder kernels. See "Current best" below. First matched comparison was A100 job 3228258, under
 [PROTOCOL.md](PROTOCOL.md): time to eval score ≥ 800 on held-out episodes,
 matched LR horizons, 5 paired seeds, GPU env for every arm. Older sections
 below use training-dashboard crossings and unmatched horizons; they are
 kept for the profile data, labelled as such.
+
+## Current best (job 3228697, amendment 6; one A100 node, all arms)
+
+Same protocol (eval ≥ 800 on 256 held-out episodes, 5 seeds, median with
+misses counted as infinite, best horizon of 35.5/40/55/70M). Pixel arms use
+scale 12's swept config (`configs/pixelscu12-tuned.args`; only scale 12 was
+swept) and the vectorized encoder kernels (commit d633b9ca).
+
+| arm (GPU env) | frame | steps/s | best horizon | reached | **median time** | median steps of hits |
+|---|---|---:|---:|---:|---:|---:|
+| stock state obs (default config) | – | 28.0M | 55M | 4/5 | **1.8 s** | 43.3M |
+| CNN, scale 12 | 28×48 | 5.0M | 35M | 5/5 | 4.3 s | 21.0M |
+| **CNN, scale 16** | 21×36 | 7.1M | 35M | 5/5 | **3.1 s** | 21.0M |
+| CNN, scale 20 | 17×29 | 9.1M | 35M | 3/5 | 3.1 s | 26.2M |
+| **CNN, scale 24** | 14×24 | 10.5M | 40M | 5/5 | **3.0 s** | 28.8M |
+
+- **Pixels at 1.7× stock** (3.0-3.1 s vs 1.8 s), down from 16× at the
+  start of the matched protocol (28.7 s, 55×96, stock hyperparameters).
+- Below 21×36 the frame stops paying: each smaller frame is faster per step
+  but needs more steps (21M → 29M), so 16, 20 and 24 tie within the time
+  resolution.
+- Time resolution is the dashboard interval (~0.6 s), comparable to the
+  remaining differences between pixel arms; 3.0 vs 3.1 s is a tie.
+- Kernel change alone (same configs, job 3228562 → 3228697): scale 12
+  4.9 → 4.3 s, scale 16 3.7 → 3.1 s (6.0 → 7.1M steps/s).
+- Stock is untuned here; its swept pick did not transfer (job 3228506), so
+  a faster stock config may exist.
 
 ## Best result per arm (jobs 3228258, 3228331, 3228337; PROTOCOL.md)
 
