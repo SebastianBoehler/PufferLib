@@ -86,7 +86,11 @@ sha256sum puffer_stock puffer_pixels puffer_pixels_full > "$OUT/build-sha256.txt
 log "parity suite"
 CC="${CC_PARITY:-gcc}" PIN=$(cat PIN.txt) bash research/render_less/tests/run_parity.sh "$OUT/parity" \
     > "$OUT/parity_stdout.log" 2>&1 || log "parity suite returned $?"
-grep -E 'RESULT|bench\[|identical|DIFFERS' "$OUT/parity/parity.log" | tee -a "$OUT/run.log" || true
+grep -E 'RESULT|bench\[|identical|DIFFERS|dirty==' "$OUT/parity/parity.log" | tee -a "$OUT/run.log" || true
+if ! grep -q 'RESULT: PASS' "$OUT/parity/parity.log"; then
+    log "parity suite did not pass; skipping training"
+    exit 1
+fi
 
 # 2b. pixel encoder: correctness vs CPU reference, coverage, v1-vs-v2 benchmark
 ENC_TEST=research/render_less/tests/encoder_check.cu
