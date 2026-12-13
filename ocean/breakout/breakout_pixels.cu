@@ -386,8 +386,14 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #define BPXE_G1_S 24
 #define BPXE_BACT_S 24  // relu(mm1) row stride: 16-byte rows for ldmatrix
 #define BPXE_R16(n) (((n) + 15) / 16 * 16)
-#define BPXE_W2T_S 40  // W2^T row stride (bf16): conflict-free 32-bit B loads in gc
-#ifdef BPXE_W2T_SMEM
+// W2^T staged once per block in smem for gc's B operand (instead of strided
+// global loads); -DBPXE_W2T_SMEM=0 turns it off. Row stride 40 bf16 makes the
+// 32-bit B loads of a warp hit distinct banks.
+#ifndef BPXE_W2T_SMEM
+#define BPXE_W2T_SMEM 1
+#endif
+#define BPXE_W2T_S 40
+#if BPXE_W2T_SMEM
 #define BPXE_W2T_BYTES (2 * 256 * BPXE_W2T_S)
 #else
 #define BPXE_W2T_BYTES 0
@@ -396,10 +402,11 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
     + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) \
     + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S) + BPXE_W2T_BYTES)
 // Tile smem budget (dynamic smem; above 48 KB the kernel opts in at init).
-// Default 48 KB = the earlier static tile. Larger budgets fit more samples per
-// tile: fewer block syncs per sample and less padding in the R16-rounded GEMMs.
+// Default 48 KB (the earlier static tile) plus the W2^T stage, so the tile
+// size is unchanged by it. Larger budgets fit more samples per tile: fewer
+// block syncs per sample and less padding in the R16-rounded GEMMs.
 #ifndef BPXE_BWD_SMEM
-#define BPXE_BWD_SMEM 49152
+#define BPXE_BWD_SMEM (49152 + BPXE_W2T_BYTES)
 #endif
 #define BPXE_BT_FIT(T) (BPXE_BWD_BYTES(T) + 64 <= BPXE_BWD_SMEM)
 #define BPXE_BT (BPXE_BT_FIT(8) ? 8 : BPXE_BT_FIT(6) ? 6 : BPXE_BT_FIT(4) ? 4 \
@@ -503,7 +510,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
     for (int i = threadIdx.x; i < BPXE_R16(BPXE_R2) * BPXE_G2_S; i += 256) {
         g2s[i] = __float2bfloat16(0.0f);
     }
-#ifdef BPXE_W2T_SMEM
+#if BPXE_W2T_SMEM
     __nv_bfloat16* w2t = (__nv_bfloat16*)(bpxe_smem + BPXE_O_W2T);
     for (int i = threadIdx.x; i < 32 * 256; i += 256) {
         w2t[(i % 256) * BPXE_W2T_S + i / 256] = __float2bfloat16(to_float(w2[i]));
@@ -597,7 +604,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                 unsigned a[4];  // A = g2s rows: lane row 16 (op / 32) + 8 ((lane / 8) % 2) + lane % 8
                 bpxe_ldsm4(a, g2s + (16 * (op / 32) + 8 * ((lane / 8) % 2) + lane % 8) * BPXE_G2_S
                     + 16 * ks + 8 * (lane / 16), 0);
-#ifdef BPXE_W2T_SMEM
+#if BPXE_W2T_SMEM
                 bpxe_mma(c, a[0], a[1], a[2], a[3], bpxe_ld2(w2t + n * BPXE_W2T_S + k),
                     bpxe_ld2(w2t + n * BPXE_W2T_S + k + 8));
 #else
