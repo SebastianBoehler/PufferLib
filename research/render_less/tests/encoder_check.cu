@@ -3,16 +3,10 @@
 //
 // Built by scripts/baseline_job.sh (same nvcc flags as the trainer, minus
 // -DPUFFERLIB_BUILD_MAIN and -DPUFFER_BREAKOUT so this file picks the encoder):
-//   v2 (current): default
-//   v1 (naive kernels, kept for comparison):
-//     -DBPX_ENC_FILE='"breakout_pixels_v1.cu"' -DBPX_LAYOUT_V1
 // Usage: encoder_check check            (exit 1 on failure)
 //        encoder_check bench B_ROLL B_TRAIN [iters]
 #include "../../../src/pufferl.cu"
-#ifndef BPX_ENC_FILE
-#define BPX_ENC_FILE "../../../ocean/breakout/breakout_pixels.cu"
-#endif
-#include BPX_ENC_FILE
+#include "../../../ocean/breakout/breakout_pixels.cu"
 
 #include <vector>
 
@@ -24,22 +18,9 @@ static const int HID = 32;  // config/breakout.ini hidden_size
 static const int OH1 = BPXE_C1_OH, OW1 = BPXE_C1_OW, OC1 = BPXE_C1_OC;
 static const int OH2 = BPXE_C2_OH, OW2 = BPXE_C2_OW, OC2 = BPXE_C2_OC;
 
-// Weight layouts: v2 conv2 cols (kh, kw, ic), proj input (oh, ow, oc);
-// v1 conv2 cols (ic, kh, kw), proj input (oc, oh, ow).
-static inline int c2col(int kh, int kw, int ic) {
-#ifdef BPX_LAYOUT_V1
-    return ic * 16 + kh * 4 + kw;
-#else
-    return (kh * 4 + kw) * OC1 + ic;
-#endif
-}
-static inline int flatidx(int oh, int ow, int oc) {
-#ifdef BPX_LAYOUT_V1
-    return oc * (OH2 * OW2) + oh * OW2 + ow;
-#else
-    return (oh * OW2 + ow) * OC2 + oc;
-#endif
-}
+// Weight layouts: conv2 cols (kh, kw, ic), proj input (oh, ow, oc).
+static inline int c2col(int kh, int kw, int ic) { return (kh * 4 + kw) * OC1 + ic; }
+static inline int flatidx(int oh, int ow, int oc) { return (oh * OW2 + ow) * OC2 + oc; }
 
 struct Enc {
     Encoder e;
@@ -251,11 +232,7 @@ static int check() {
     double c_y = cosine(y, yr), c1 = cosine(dW1, dW1r), c2 = cosine(dW2, dW2r), cp = cosine(dP, dPr);
     int fails = 0;
     printf("check[%s,%s] B=%d max|err|/max|ref|: out %.2e  dW1 %.2e  dW2 %.2e  dProj %.2e  (tol %.0e)\n",
-#ifdef BPX_LAYOUT_V1
-        "v1",
-#else
         "v2",
-#endif
         USE_BF16 ? "bf16" : "fp32", B, e_y, e1, e2, ep, tol);
     printf("check: cosine(GPU, ref): out %.7f  dW1 %.7f  dW2 %.7f  dProj %.7f  (min %g)\n",
         c_y, c1, c2, cp, cos_min);
@@ -337,11 +314,7 @@ static int bench(int B_roll, int B_train, int iters) {
     float fb_train = timeit(B_train, true);
     printf("bench[%s,%s] rollout fwd B=%d: %.3f ms (%.1f ns/sample) | train fwd B=%d: %.3f ms | "
         "train fwd+bwd B=%d: %.3f ms (%.1f ns/sample)\n",
-#ifdef BPX_LAYOUT_V1
-        "v1",
-#else
         "v2",
-#endif
         USE_BF16 ? "bf16" : "fp32", B_roll, f_roll, f_roll * 1e6 / B_roll,
         B_train, f_train, B_train, fb_train, fb_train * 1e6 / B_train);
     cudaFree(x_d); cudaFree(g_d);

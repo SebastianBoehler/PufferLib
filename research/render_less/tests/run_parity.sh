@@ -31,8 +31,9 @@ echo "HEAD: $(git rev-parse HEAD 2>/dev/null || cat COMMIT.txt 2>/dev/null | hea
 echo
 echo "## 1. stock build unchanged (preprocessed breakout.h, default flags)"
 mkdir -p "$OUT/build/pin/ocean/breakout"
-if [ -f research/render_less/pinned/breakout.h ]; then
-    cp research/render_less/pinned/breakout.h "$OUT/build/pin/ocean/breakout/breakout.h"
+# Staged cluster trees have no .git; submit_galvani.sh writes PIN_breakout.h.
+if [ -f PIN_breakout.h ]; then
+    cp PIN_breakout.h "$OUT/build/pin/ocean/breakout/breakout.h"
 else
     git show "$PIN:ocean/breakout/breakout.h" > "$OUT/build/pin/ocean/breakout/breakout.h"
 fi
@@ -54,6 +55,8 @@ for pair in "pin cur float" "pin_bf16 cur_bf16 bf16(native-train)"; do
     else
         echo "$3 obs path: DIFFERS from pinned upstream"
         diff "$OUT/build/pre_$1.norm" "$OUT/build/pre_$2.norm" | head || true
+        echo "RESULT: FAIL (stock obs path changed)"
+        exit 1
     fi
 done
 echo

@@ -15,7 +15,6 @@ NVCC_COMPILE_ONLY=1
 NVCC_THREADS=${SLURM_CPUS_PER_TASK:-1}
 source research/render_less/scripts/nvcc_build.sh
 ENC=research/render_less/tests/encoder_check.cu
-V1=('-DBPX_ENC_FILE="breakout_pixels_v1.cu"' -DBPX_LAYOUT_V1)
 fail=0
 run() {  # label cap name src flags...
     local cap=$1 name=$2; shift 2
@@ -30,7 +29,6 @@ run() {  # label cap name src flags...
     run 80 pixels_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS
     run 80 enc_v2_sm80 "$ENC" -DBREAKOUT_PIXELS
     run 80 enc_v2_fp32_sm80 "$ENC" -DBREAKOUT_PIXELS -DPRECISION_FLOAT
-    run 80 enc_v1_sm80 "$ENC" -DBREAKOUT_PIXELS "${V1[@]}"
     run 75 pixels_sm75 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DPRECISION_FLOAT
     run 80 pixels_full_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DBPX_FULL_RENDER
     run 80 stock_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT

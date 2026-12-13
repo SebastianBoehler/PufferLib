@@ -92,12 +92,12 @@ log "parity suite"
 CC="${CC_PARITY:-gcc}" PIN=$(cat PIN.txt) bash research/render_less/tests/run_parity.sh "$OUT/parity" \
     > "$OUT/parity_stdout.log" 2>&1 || log "parity suite returned $?"
 grep -E 'RESULT|bench\[|identical|DIFFERS|dirty==' "$OUT/parity/parity.log" | tee -a "$OUT/run.log" || true
-if ! grep -q 'RESULT: PASS' "$OUT/parity/parity.log"; then
+if ! grep -q 'RESULT: PASS' "$OUT/parity/parity.log" || grep -qE 'DIFFERS|RESULT: FAIL' "$OUT/parity/parity.log"; then
     log "parity suite did not pass; skipping training"
     exit 1
 fi
 
-# 2b. pixel encoder: correctness vs CPU reference, coverage, v1-vs-v2 benchmark
+# 2b. pixel encoder: correctness vs CPU reference, coverage, benchmark
 ENC_TEST=research/render_less/tests/encoder_check.cu
 if [ -f "$ENC_TEST" ]; then
     log "encoder check/bench"
@@ -108,22 +108,24 @@ if [ -f "$ENC_TEST" ]; then
         print r, t }')
     ENC_PX="-DBREAKOUT_PIXELS"
     nvcc_build enc_v2 "$ENC_TEST" $ENC_PX $PREC & e1=$!
-    nvcc_build enc_v1 "$ENC_TEST" $ENC_PX $PREC '-DBPX_ENC_FILE="breakout_pixels_v1.cu"' -DBPX_LAYOUT_V1 & e2=$!
     e3=""
     if [ -z "$PREC" ]; then nvcc_build enc_v2_fp32 "$ENC_TEST" $ENC_PX -DPRECISION_FLOAT & e3=$!; fi
-    for p in $e1 $e2 $e3; do wait $p || log "encoder build FAILED (pid $p)"; done
+    enc_fail=0
+    for p in $e1 $e3; do wait $p || { log "encoder build FAILED (pid $p)"; enc_fail=1; }; done
     {
-        for b in enc_v2_fp32 enc_v2 enc_v1; do
+        for b in ${e3:+enc_v2_fp32} enc_v2; do
             [ -x "./$b" ] || { echo "$b: not built"; continue; }
             echo "== $b check"; rc=0; "./$b" check || rc=$?; echo "rc=$rc"
+            [ "$rc" = 0 ] || echo "CHECK FAILED: $b"
         done
-        for b in enc_v1 enc_v2; do
+        for b in enc_v2; do
             [ -x "./$b" ] || continue
             echo "== $b bench"; rc=0; "./$b" bench "$B_ROLL" "$B_TRAIN" 20 || rc=$?; echo "rc=$rc"
         done
     } > "$OUT/encoder_check.log" 2>&1
     grep -E 'RESULT|bench\[|check\[|not built|FAILED|CUDA' "$OUT/encoder_check.log" | tee -a "$OUT/run.log" || true
-    if grep -q 'RESULT: FAIL' "$OUT/encoder_check.log" || ! grep -q 'RESULT: PASS' "$OUT/encoder_check.log"; then
+    # Every check binary must build and pass; one PASS must not cover for another's failure.
+    if [ "$enc_fail" = 1 ] || grep -qE 'RESULT: FAIL|CHECK FAILED|not built' "$OUT/encoder_check.log"; then
         log "encoder check did not pass; skipping training"
         exit 1
     fi
@@ -138,7 +140,7 @@ if [ -f "$GPU_RENDER_TEST" ]; then
         -c research/render_less/tests/cpu_ref_render.c -o cpu_ref_render.o \
         > "$OUT/build_cpu_ref_render.log" 2>&1 || log "cpu_ref_render build FAILED"
     nvcc_build gpu_render_check "$GPU_RENDER_TEST" -DBREAKOUT_PIXELS cpu_ref_render.o \
-        || log "gpu_render_check build FAILED"
+        || { log "gpu_render_check build FAILED; skipping training"; exit 1; }
     rc=0; ./gpu_render_check 512 3000 > "$OUT/gpu_render_check.log" 2>&1 || rc=$?
     grep -E 'gpu==cpu|bench:|RESULT|CUDA' "$OUT/gpu_render_check.log" | tee -a "$OUT/run.log" || true
     if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/gpu_render_check.log"; then

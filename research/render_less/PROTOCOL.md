@@ -1,0 +1,38 @@
+# Time-to-target protocol (fixed 2026-12-13, before any run under it)
+
+Applies to every arm comparison from here on: stock state obs vs. pixels, and
+the pixel method arms. Earlier numbers in MILESTONE1.md are training-dashboard
+crossings and are labelled as such.
+
+**Target.** Mean score >= 800 (Breakout max 864) over 256 held-out episodes,
+from `puffer eval <checkpoint>` with 256 eval agents and eval seed = train seed + 1000.
+
+**Time.** Training dashboard uptime at the first checkpoint that reaches the
+target. Eval time is excluded. Checkpoint saving is included and is the same
+for every arm. Each run's process wall time (startup and graph capture
+included) is reported next to it.
+
+**Checkpoints.** Every 20 epochs: 4096 agents x 32 steps x 20 = 2.6M steps.
+The job first evaluates every 4th checkpoint and the last one. It then
+evaluates, in order, the checkpoints just before the first passing coarse
+point. The reported crossing is the first evaluated checkpoint that passes.
+It can miss a crossing that is followed by a failing coarse point. That is
+noise above the target, not learning.
+
+**Matched schedules.** Learning rate anneals to 0 over `train.total_timesteps`,
+so every arm runs at the same horizons (55M and 200M). Results are reported
+per horizon and at each arm's best horizon. Other hyperparameters stay at
+`config/breakout.ini` unless an arm is defined as changing them.
+
+**Seeds.** 73-77, paired across arms, on one node type per table. Reported:
+median and range of time to target, the count that reached it, and the best
+and final eval of runs that did not.
+
+**Backend.** The GPU env (`--cu`, `async=0`) for both state and pixel arms, so
+the comparison isolates observations and encoder. CPU-env results are a
+separate table.
+
+**Claims.** A faster renderer that doesn't shorten time to target is a
+rendering result, not a learning result. Generality needs a second task.
+
+Job: `scripts/ttt_job.sh`. Analysis: `scripts/ttt.py RESULTS_DIR`.
