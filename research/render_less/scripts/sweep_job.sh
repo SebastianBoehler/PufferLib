@@ -50,6 +50,10 @@ for ini in config/breakout.ini config/pong.ini; do
     awk '/^\[sweep\.env\.frameskip\]/{skip=1; next} /^\[/{skip=0} !skip' "$ini" > ini.tmp && mv ini.tmp "$ini"
     grep -q 'sweep.env.frameskip' "$ini" && { log "frameskip still swept ($ini)"; exit 1; }
 done
+# At the pin, config/pong.ini has vf_coef = 5 but default.ini sweeps it over
+# [0.1, 4], and `puffer sweep` refuses a default outside its range. Widen the
+# range to [0.1, 5] for Pong (both arms) so the untuned config is the start.
+printf '\n[sweep.train.vf_coef]\ndistribution = uniform\nmin = 0.1\nmax = 5.0\nscale = auto\n' >> config/pong.ini
 for env in $(for n in $ARMS; do arm_env "$n"; done | sort -u); do
     log "sweep space ($env): $(grep -ho '^\[sweep\.[a-z_]*\.[a-z_]*\]' config/default.ini config/$env.ini | sort -u | tr '\n' ' ')"
 done

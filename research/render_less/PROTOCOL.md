@@ -190,7 +190,10 @@ tuned the same way, as Breakout was in amendment 3:
 - **Sweep.** Protein (`scripts/sweep_job.sh`) on the GPU env with the fused
   encoder, `pongcu` and `pongpxcu16`, 150 trials each, train seed 1, async 0,
   cost = training uptime. Same sweep space for both: `config/default.ini` +
-  `config/pong.ini` `[sweep.*]`, frameskip pinned at 8. Cost cap 10 s for
+  `config/pong.ini` `[sweep.*]`, frameskip pinned at 8, and the `vf_coef` range
+  widened from [0.1, 4] to [0.1, 5] (job 3229533 stopped before its first trial:
+  `puffer sweep` refuses a default outside its range, and pong.ini at the pin
+  has vf_coef = 5). Cost cap 10 s for
   pixels (~5× its untuned 2.11 s) and 3 s for stock (~10× its untuned
   0.32 s, raised so the sweep's 5M-step minimum fits at ~5M steps/s).
 - **Candidates.** The three fastest trials with final training score ≥ 18
