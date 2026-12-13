@@ -384,8 +384,9 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #define BPXE_G2_S 40
 #define BPXE_GC_S 264
 #define BPXE_G1_S 24
+#define BPXE_BACT_S 24  // relu(mm1) row stride: 16-byte rows for ldmatrix
 #define BPXE_R16(n) (((n) + 15) / 16 * 16)
-#define BPXE_BWD_BYTES(T) (2 * ((T) * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_ACT_S) \
+#define BPXE_BWD_BYTES(T) (2 * ((T) * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_BACT_S) \
     + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) \
     + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S))
 // Tile smem budget (dynamic smem; above 48 KB the kernel opts in at init).
@@ -400,13 +401,13 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #define BPXE_R1 (BPXE_BT * BPXE_C1_SPATIAL)
 #define BPXE_R2 (BPXE_BT * BPXE_C2_SPATIAL)
 #define BPXE_WPART (BPXE_C1_OC * BPXE_C1_COL_W + BPXE_C2_OC * BPXE_C2_COL_W)
-static_assert(BPXE_GC_S % 8 == 0 && BPXE_G1_S % 8 == 0 && BPXE_ACT_S % 4 == 0,
-    "16-byte gc loads / g1 stores and 8-byte act loads in the vector col2im");
+static_assert(BPXE_GC_S % 8 == 0 && BPXE_G1_S % 8 == 0 && BPXE_BACT_S % 8 == 0
+    && BPXE_G2_S % 8 == 0, "16-byte smem rows for the vector col2im and ldmatrix");
 static_assert(BPXE_BT_FIT(BPXE_BT) && BPXE_BWD_SMEM <= 166912,
     "frame too large for the fused conv backward smem tile (build with -DBPXE_IM2COL)");
 #define BPXE_A16(n) (((n) + 15) / 16 * 16)  // byte offsets of the smem carve-up
 #define BPXE_O_ACT BPXE_A16(2 * BPXE_BT * BPXE_IN_H * BPXE_IN_W)
-#define BPXE_O_G2 (BPXE_O_ACT + BPXE_A16(2 * BPXE_R1 * BPXE_ACT_S))
+#define BPXE_O_G2 (BPXE_O_ACT + BPXE_A16(2 * BPXE_R1 * BPXE_BACT_S))
 #define BPXE_O_GC (BPXE_O_G2 + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_G2_S))
 #define BPXE_O_G1 (BPXE_O_GC + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_GC_S))
 #define BPXE_BWD_SMEM_USED (BPXE_O_G1 + BPXE_A16(2 * BPXE_R16(BPXE_R1) * BPXE_G1_S))
@@ -420,6 +421,25 @@ __device__ unsigned long long bpxe_phase[4];
 #else
 #define BPXE_MARK(k) do { } while (0)
 #endif
+
+// ldmatrix: each lane passes one 16-byte smem row address (lanes 8j..8j+7 the
+// rows of matrix j); .trans hands out the transposed 8x8 matrices.
+__device__ __forceinline__ void bpxe_ldsm4(unsigned r[4], const void* p, int trans) {
+    unsigned a = (unsigned)__cvta_generic_to_shared(p);
+    if (trans) {
+        asm volatile("ldmatrix.sync.aligned.m8n8.x4.trans.shared.b16 {%0, %1, %2, %3}, [%4];"
+            : "=r"(r[0]), "=r"(r[1]), "=r"(r[2]), "=r"(r[3]) : "r"(a));
+    } else {
+        asm volatile("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0, %1, %2, %3}, [%4];"
+            : "=r"(r[0]), "=r"(r[1]), "=r"(r[2]), "=r"(r[3]) : "r"(a));
+    }
+}
+
+__device__ __forceinline__ void bpxe_ldsm2t(unsigned r[2], const void* p) {
+    unsigned a = (unsigned)__cvta_generic_to_shared(p);
+    asm volatile("ldmatrix.sync.aligned.m8n8.x2.trans.shared.b16 {%0, %1}, [%2];"
+        : "=r"(r[0]), "=r"(r[1]) : "r"(a));
+}
 
 __device__ __forceinline__ unsigned bpxe_pk(__nv_bfloat16 lo, __nv_bfloat16 hi) {
     return (unsigned)__bfloat16_as_ushort(lo) | ((unsigned)__bfloat16_as_ushort(hi) << 16);
@@ -508,7 +528,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         for (int j = 0; j < BPXE_ACT_PER; j++) {
             int i = threadIdx.x + 256 * j;
             if (i < BPXE_R1 * 2) {
-                unsigned* d = (unsigned*)(act + (i / 2) * BPXE_ACT_S + 8 * (i % 2));
+                unsigned* d = (unsigned*)(act + (i / 2) * BPXE_BACT_S + 8 * (i % 2));
                 #pragma unroll
                 for (int k = 0; k < 4; k++) {
                     d[k] = bpxe_pack(fmaxf(to_float(pa[j].v[2 * k]), 0.0f),
@@ -533,33 +553,26 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         }
         BPXE_MARK(0);
         // dW2[oc][n] += sum_r g2[r][oc] col2[r][n]: M = oc, K = r, N = n.
+        // A = g2^T: ldmatrix.trans of g2s rows r (lane: row 16 ks + 8 (lane / 16)
+        // + lane % 8, oc offset 8 ((lane / 8) % 2)). B = col2 gathered from the
+        // act tile: lane l < 16 passes reduction row r = 16 ks + l's 8 channels.
         for (int ks = 0; ks < BPXE_R16(BPXE_R2) / 16; ks++) {
-            int r0 = 16 * ks + 2 * t;
             unsigned a[2][4];
-            for (int m = 0; m < 2; m++) {
-                const __nv_bfloat16* x = g2s + 16 * m + g;
-                a[m][0] = bpxe_pk(x[r0 * BPXE_G2_S], x[(r0 + 1) * BPXE_G2_S]);
-                a[m][1] = bpxe_pk(x[r0 * BPXE_G2_S + 8], x[(r0 + 1) * BPXE_G2_S + 8]);
-                a[m][2] = bpxe_pk(x[(r0 + 8) * BPXE_G2_S], x[(r0 + 9) * BPXE_G2_S]);
-                a[m][3] = bpxe_pk(x[(r0 + 8) * BPXE_G2_S + 8], x[(r0 + 9) * BPXE_G2_S + 8]);
-            }
-            int base[4];  // act row of each reduction row's conv2 window origin
-            for (int j = 0; j < 4; j++) {
-                int r = r0 + (j & 1) + (j >> 1) * 8;
-                r = r < BPXE_R2 ? r : BPXE_R2 - 1;  // padded rows: g2 is 0 there
-                int bl = r / BPXE_C2_SPATIAL, q = r - bl * BPXE_C2_SPATIAL;
-                base[j] = bl * BPXE_C1_SPATIAL + (q / BPXE_C2_OW) * BPXE_C2_S * BPXE_C1_OW
-                    + (q % BPXE_C2_OW) * BPXE_C2_S;
-            }
+            int ar = 16 * ks + 8 * (lane / 16) + lane % 8, ac = 8 * ((lane / 8) % 2);
+            bpxe_ldsm4(a[0], g2s + ar * BPXE_G2_S + ac, 1);
+            bpxe_ldsm4(a[1], g2s + ar * BPXE_G2_S + 16 + ac, 1);
+            int r = 16 * ks + lane % 16;
+            r = r < BPXE_R2 ? r : BPXE_R2 - 1;  // padded rows: g2 is 0 there
+            int bl = r / BPXE_C2_SPATIAL, q = r - bl * BPXE_C2_SPATIAL;
+            int base = bl * BPXE_C1_SPATIAL + (q / BPXE_C2_OW) * BPXE_C2_S * BPXE_C1_OW
+                + (q % BPXE_C2_OW) * BPXE_C2_S;
             for (int i = 0; i < 4; i++) {
-                int n = 32 * warp + 8 * i + g, kk = n / 16, ic = n % 16;
+                int n0 = 32 * warp + 8 * i, kk = n0 / 16;
                 int o = (kk / 4) * BPXE_C1_OW + kk % 4;
-                unsigned b0f = bpxe_pk(act[(base[0] + o) * BPXE_ACT_S + ic],
-                    act[(base[1] + o) * BPXE_ACT_S + ic]);
-                unsigned b1f = bpxe_pk(act[(base[2] + o) * BPXE_ACT_S + ic],
-                    act[(base[3] + o) * BPXE_ACT_S + ic]);
-                bpxe_mma(d2[0][i], a[0][0], a[0][1], a[0][2], a[0][3], b0f, b1f);
-                bpxe_mma(d2[1][i], a[1][0], a[1][1], a[1][2], a[1][3], b0f, b1f);
+                unsigned b[2];
+                bpxe_ldsm2t(b, act + (base + o) * BPXE_BACT_S + n0 % 16);
+                bpxe_mma(d2[0][i], a[0][0], a[0][1], a[0][2], a[0][3], b[0], b[1]);
+                bpxe_mma(d2[1][i], a[1][0], a[1][1], a[1][2], a[1][3], b[0], b[1]);
             }
         }
         // gc[r][n] = sum_oc g2[r][oc] W2[oc][n]: M = r, K = oc, N = n.
@@ -568,10 +581,11 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             float c[4] = {};
             for (int ks = 0; ks < 2; ks++) {
                 int k = 16 * ks + 2 * t;
-                const __nv_bfloat16* x = g2s + r * BPXE_G2_S + k;
+                unsigned a[4];  // A = g2s rows: lane row 16 (op / 32) + 8 ((lane / 8) % 2) + lane % 8
+                bpxe_ldsm4(a, g2s + (16 * (op / 32) + 8 * ((lane / 8) % 2) + lane % 8) * BPXE_G2_S
+                    + 16 * ks + 8 * (lane / 16), 0);
                 const precision_t* wc = w2 + n;
-                bpxe_mma(c, bpxe_ld2(x), bpxe_ld2(x + 8 * BPXE_G2_S), bpxe_ld2(x + 8),
-                    bpxe_ld2(x + 8 * BPXE_G2_S + 8),
+                bpxe_mma(c, a[0], a[1], a[2], a[3],
                     bpxe_pack(to_float(wc[k * 256]), to_float(wc[(k + 1) * 256])),
                     bpxe_pack(to_float(wc[(k + 8) * 256]), to_float(wc[(k + 9) * 256])));
             }
@@ -612,7 +626,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                         }
                     }
                 }
-                const unsigned* m = (const unsigned*)(act + r * BPXE_ACT_S + 8 * h);
+                const unsigned* m = (const unsigned*)(act + r * BPXE_BACT_S + 8 * h);
                 #pragma unroll
                 for (int c = 0; c < 4; c++) {
                     __nv_bfloat162 a2 = *(const __nv_bfloat162*)&m[c];
@@ -632,11 +646,9 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         // dW1[oc][n] += sum_r g1[r][oc] col1[r][n]: M = oc, K = r, N = n = (kh, kw).
         for (int ks = 0; ks < BPXE_R16(BPXE_R1) / 16; ks++) {
             int r0 = 16 * ks + 2 * t;
-            const __nv_bfloat16* x = g1s + g;
-            unsigned a0 = bpxe_pk(x[r0 * BPXE_G1_S], x[(r0 + 1) * BPXE_G1_S]);
-            unsigned a1 = bpxe_pk(x[r0 * BPXE_G1_S + 8], x[(r0 + 1) * BPXE_G1_S + 8]);
-            unsigned a2 = bpxe_pk(x[(r0 + 8) * BPXE_G1_S], x[(r0 + 9) * BPXE_G1_S]);
-            unsigned a3 = bpxe_pk(x[(r0 + 8) * BPXE_G1_S + 8], x[(r0 + 9) * BPXE_G1_S + 8]);
+            unsigned a[4];  // A = g1^T: ldmatrix.trans of g1s rows, as for dW2
+            bpxe_ldsm4(a, g1s + (16 * ks + 8 * (lane / 16) + lane % 8) * BPXE_G1_S
+                + 8 * ((lane / 8) % 2), 1);
             int pix[4];
             for (int j = 0; j < 4; j++) {
                 int r = r0 + (j & 1) + (j >> 1) * 8;
@@ -645,7 +657,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                 pix[j] = bl * FR + ((p / BPXE_C1_OW) * BPXE_C1_S + warp) * BPXE_IN_W
                     + (p % BPXE_C1_OW) * BPXE_C1_S + g;
             }
-            bpxe_mma(d1, a0, a1, a2, a3, bpxe_pk(fr[pix[0]], fr[pix[1]]),
+            bpxe_mma(d1, a[0], a[1], a[2], a[3], bpxe_pk(fr[pix[0]], fr[pix[1]]),
                 bpxe_pk(fr[pix[2]], fr[pix[3]]));
         }
         __syncwarp();
