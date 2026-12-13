@@ -26,6 +26,10 @@ check it before it goes into a paper.
 | Fisch, FlashRL ("Road to FlashRL", posts 1-5, Dec 2026) | https://github.com/codingfisch/flashrl ; https://codingfisch.github.io/2026/12/09/flashrl5.html | Target to beat: Pong "from pixels" in ~1 s (RTX 5090) with a **fixed** 8×8 patch DCT (8 coeffs/patch) on 52×40 gray frames, embedded incrementally from changed pixels, MLP policy. Motivated the cheap patch encoder arm: same patch geometry idea, but a **learned** linear embedding, so the policy still learns from raw pixels (Suarez's objection to the fixed transform). Their comparison was against rl_games/EnvPool at very different sample budgets | `breakout_pixels.cu` (`-DBPXE_PATCH`), ttt `patchcu*` arms | us (post, via fetch) |
 | Dosovitskiy et al., An Image is Worth 16x16 Words (ViT patch embedding), ICLR 2021 | https://arxiv.org/abs/2010.11929 | Non-overlapping patch → linear embedding as the first layer | `-DBPXE_PATCH` encoder | memory |
 | Fast and Data Efficient RL from Pixels via Non-Parametric Value Approximation (DCT features), 2022 | https://arxiv.org/abs/2203.03078 | Fixed low-frequency 2D DCT coefficients as an image representation for RL: the fixed-feature baseline a learned patch embedding should be compared against | follow-up arm (not built) | search result only |
+| Chetlur et al., cuDNN: Efficient Primitives for Deep Learning, 2014 (implicit-GEMM convolution) | https://arxiv.org/abs/1410.0759 | Convolution as a GEMM whose operand tiles are gathered on the fly from the input instead of materialized by im2col. Our fused encoder kernels do this in shared memory for both convs, forward and backward | `bpxe_conv_fwd`, `bpxe_conv_bwd` in `breakout_pixels.cu` | memory |
+| NVIDIA PTX ISA, `mma.sync.aligned.m16n8k16` (bf16, fp32 accumulate); Suarez's inline-PTX entity encoder in PufferLib `ocean/minimal/minimal.cu` | https://docs.nvidia.com/cuda/parallel-thread-execution/index.html ; github.com/PufferAI/PufferLib @ 64e45702 | Fragment layouts and the inline-PTX style (no CUTLASS/WMMA templates, CUDA C) for the fused kernels | `breakout_pixels.cu` (`bpxe_mma`) | us (code), gpt63 + opus (design reviews) |
+| Fixed-order partial-sum reduction for deterministic GPU gradients (common practice, e.g. deterministic modes in cuDNN/PyTorch) | memory | Per-block fp32 weight-gradient partials summed in block order instead of float atomics, so repeated backward passes are bit-identical (checked by the encoder gate) | `bpxe_conv_bwd`, `bpxe_wgrad_reduce` | memory |
+| glibc `rand_r` (stdlib/rand_r.c) | https://codebrowser.dev/glibc/glibc/stdlib/rand_r.c.html | Three-step LCG; Pong's serve bit is bit 16 of the third state. Ported exactly so the GPU Pong env replays the CPU env bit for bit | `ocean/pong/pong.cu` (`pong_reset_round`) | gpt63, opus (design reviews; opus checked 8M draws) |
 
 ## B. Shapes the follow-up arms (not built yet)
 
@@ -65,3 +69,11 @@ Simoncelli & Olshausen 2001 (efficient coding); Cheung, Weiss & Olshausen 2017
   of pixels at brick-row seams against a supersampled reference. Fixed with exact
   area accumulation. Background: Porter & Duff 1984, "Compositing Digital
   Images" (memory).
+- nvcc contracts `a * b + c` into an FMA by default, which changes float
+  results against the CPU env; the GPU Pong env and renderers use `__fmul_rn` /
+  `__fadd_rn` at those sites to stay bit-exact. And gcc without -ffast-math
+  emitted fminf/fmaxf as libm calls, which made the CPU Pong rasterizer 5-6x
+  slower until replaced by comparisons.
+- The trainer dashboard prints every ~0.6 s; timing time-to-target from it
+  biased every result late by up to one row. The checkpoint clock (uptime
+  printed at each save) fixed it (PROTOCOL amendment 7).
