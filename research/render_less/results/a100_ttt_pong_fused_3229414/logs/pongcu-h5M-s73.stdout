@@ -1,0 +1,92 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:   3%   VRAM:   0.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate        0ms   0%    Losses      12.715    │
+│ Params            37.6K      Model         0ms   0%    policy       1.058    │
+│ Steps             65.5K      Env           0ms   0%    value        2.331    │
+│ SPS                2.9M      Copy          0ms   0%    entropy      0.983    │
+│ Epoch                 1    Train          17ms 100%    old_kl       0.059    │
+│ Uptime             22ms      Model        17ms  99%    kl           0.059    │
+│ To go          1s 669ms      Misc          0ms   0%    clipfrac     0.071    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=131072 uptime=0.048453
+CUDA_CHECKPOINT step=262144 uptime=0.092725
+CUDA_CHECKPOINT step=393216 uptime=0.137271
+CUDA_CHECKPOINT step=524288 uptime=0.181763
+CUDA_CHECKPOINT step=655360 uptime=0.226341
+CUDA_CHECKPOINT step=786432 uptime=0.264154
+CUDA_CHECKPOINT step=917504 uptime=0.290034
+CUDA_CHECKPOINT step=1048576 uptime=0.315896
+CUDA_CHECKPOINT step=1179648 uptime=0.341770
+CUDA_CHECKPOINT step=1310720 uptime=0.367632
+CUDA_CHECKPOINT step=1441792 uptime=0.393444
+CUDA_CHECKPOINT step=1572864 uptime=0.419329
+CUDA_CHECKPOINT step=1703936 uptime=0.445175
+CUDA_CHECKPOINT step=1835008 uptime=0.470997
+CUDA_CHECKPOINT step=1966080 uptime=0.496802
+CUDA_CHECKPOINT step=2097152 uptime=0.522626
+CUDA_CHECKPOINT step=2228224 uptime=0.548450
+CUDA_CHECKPOINT step=2359296 uptime=0.574298
+CUDA_CHECKPOINT step=2490368 uptime=0.600163
+CUDA_CHECKPOINT step=2621440 uptime=0.626015
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  99%   VRAM:   0.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate      124ms  20%    Losses       0.423    │
+│ Params            37.6K      Model         0ms   0%    policy      -0.015    │
+│ Steps              2.6M      Env           0ms   0%    value        0.088    │
+│ SPS                4.2M      Copy          0ms   0%    entropy      0.308    │
+│ Epoch                40    Train         470ms  79%    old_kl       0.083    │
+│ Uptime            626ms      Model       468ms  78%    kl           0.080    │
+│ To go             557ms      Misc          2ms   0%    clipfrac     0.070    │
+│                                                                              │
+│ perf                          0.004   score                       -20.913    │
+│ episode_return              -20.913   episode_length               63.177    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=2752512 uptime=0.811444
+CUDA_CHECKPOINT step=2883584 uptime=0.837327
+CUDA_CHECKPOINT step=3014656 uptime=0.863218
+CUDA_CHECKPOINT step=3145728 uptime=0.889208
+CUDA_CHECKPOINT step=3276800 uptime=0.915105
+CUDA_CHECKPOINT step=3407872 uptime=0.940936
+CUDA_CHECKPOINT step=3538944 uptime=0.968805
+CUDA_CHECKPOINT step=3670016 uptime=0.994681
+CUDA_CHECKPOINT step=3801088 uptime=1.020522
+CUDA_CHECKPOINT step=3932160 uptime=1.046450
+CUDA_CHECKPOINT step=4063232 uptime=1.072322
+CUDA_CHECKPOINT step=4194304 uptime=1.098059
+CUDA_CHECKPOINT step=4325376 uptime=1.123933
+CUDA_CHECKPOINT step=4456448 uptime=1.149898
+CUDA_CHECKPOINT step=4587520 uptime=1.176038
+CUDA_CHECKPOINT step=4718592 uptime=1.201977
+CUDA_CHECKPOINT step=4849664 uptime=1.227845
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  98%   VRAM:   0.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate       89ms  20%    Losses       0.033    │
+│ Params            37.6K      Model         0ms   0%    policy      -0.003    │
+│ Steps              4.8M      Env           0ms   0%    value        0.007    │
+│ SPS                3.7M      Copy          0ms   0%    entropy      0.080    │
+│ Epoch                74    Train         347ms  79%    old_kl       0.006    │
+│ Uptime         1s 228ms      Model       346ms  79%    kl           0.006    │
+│ To go              35ms      Misc          1ms   0%    clipfrac     0.005    │
+│                                                                              │
+│ perf                          0.704   score                        10.299    │
+│ episode_return               10.299   episode_length               97.197    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=4980736 uptime=1.254494
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU:  98%   VRAM:   0.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate        5ms  20%    Losses       0.079    │
+│ Params            37.6K      Model         0ms   0%    policy      -0.029    │
+│ Steps              5.0M      Env           0ms   0%    value        0.022    │
+│ SPS                4.9M      Copy          0ms   0%    entropy      0.086    │
+│ Epoch                76    Train          20ms  79%    old_kl       0.000    │
+│ Uptime         1s 254ms      Model        20ms  79%    kl           0.000    │
+│ To go               0ms      Misc          0ms   0%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.818   score                        14.824    │
+│ episode_return               14.824   episode_length               76.529    │
+╰──────────────────────────────────────────────────────────────────────────────╯

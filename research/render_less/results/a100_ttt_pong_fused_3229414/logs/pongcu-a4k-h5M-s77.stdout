@@ -1,0 +1,36 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:   0%   VRAM:   0.7/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate        0ms   0%    Losses      15.905    │
+│ Params            37.6K      Model         0ms   0%    policy       1.185    │
+│ Steps            262.1K      Env           0ms   0%    value        2.944    │
+│ SPS               11.1M      Copy          0ms   0%    entropy      1.061    │
+│ Epoch                 1    Train          19ms 100%    old_kl       0.042    │
+│ Uptime             24ms      Model        19ms  99%    kl           0.042    │
+│ To go             424ms      Misc          0ms   0%    clipfrac     0.061    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=524288 uptime=0.060217
+CUDA_CHECKPOINT step=1048576 uptime=0.105832
+CUDA_CHECKPOINT step=1572864 uptime=0.151556
+CUDA_CHECKPOINT step=2097152 uptime=0.197313
+CUDA_CHECKPOINT step=2621440 uptime=0.243043
+CUDA_CHECKPOINT step=3145728 uptime=0.288724
+CUDA_CHECKPOINT step=3670016 uptime=0.334430
+CUDA_CHECKPOINT step=4194304 uptime=0.380092
+CUDA_CHECKPOINT step=4718592 uptime=0.425760
+CUDA_CHECKPOINT step=4980736 uptime=0.448688
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  66%   VRAM:   0.7/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate       61ms  14%    Losses       0.668    │
+│ Params            37.6K      Model         0ms   0%    policy      -0.019    │
+│ Steps              5.0M      Env           0ms   0%    value        0.137    │
+│ SPS               11.1M      Copy          0ms   0%    entropy      0.508    │
+│ Epoch                19    Train         348ms  85%    old_kl       0.077    │
+│ Uptime            449ms      Model       347ms  84%    kl           0.077    │
+│ To go               0ms      Misc          1ms   0%    clipfrac     0.078    │
+│                                                                              │
+│ perf                          0.002   score                       -20.965    │
+│ episode_return              -20.965   episode_length               29.650    │
+╰──────────────────────────────────────────────────────────────────────────────╯

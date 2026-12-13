@@ -1,16 +1,63 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
-Status (2026-12-13): **best matched result: next section** (jobs 3228258,
-3228331, 3228337, tuned: 3228506); Pong as the second task after it.
-Best pixel policy so far: **3.1 s vs 1.8 s for stock (1.7×)** on one node
-(job 3228697): 21×36 frame, scale 12's swept hyperparameters, vectorized
-encoder kernels. See "Current best" below. First matched comparison was A100 job 3228258, under
-[PROTOCOL.md](PROTOCOL.md): time to eval score ≥ 800 on held-out episodes,
-matched LR horizons, 5 paired seeds, GPU env for every arm. Older sections
-below use training-dashboard crossings and unmatched horizons; they are
-kept for the profile data, labelled as such.
+Status (2026-12-14): best matched results are in the next section (jobs
+3229411 and 3229414, amendment 8, checkpoint clock).
+- **Breakout:** pixels 2.38 s vs 1.49 s for stock (1.6×). The 21×36 frame,
+  fused tensor-core encoder, GPU env, 9.4M steps/s.
+- **Pong:** stock 0.32 s on our GPU Pong env. Pixels reach the target in
+  0.82 s at replay ratio 2, but on only 3 of 5 seeds; pixel Pong is still
+  unreliable.
 
-## Current best (job 3228697, amendment 6; one A100 node, all arms)
+Earlier sections used the training dashboard's ~0.6 s rows for time ("dash")
+and older kernels; they stay as published.
+
+## Current best (jobs 3229411, 3229414; amendment 8, checkpoint clock)
+
+Time is the trainer's uptime when the first passing checkpoint was saved
+(checkpoints every 5 epochs on Breakout, 2 on Pong), the median over seeds
+73-77 with misses counted as infinite. Every arm passed its gates first:
+encoder check against the reference, bit-identical repeated gradients, and
+the GPU env and renderer bit-exact against the CPU env.
+
+**Breakout** (eval ≥ 800 on 256 held-out episodes, best of horizons 35.5M and
+55M; pixel arms use scale 12's swept config):
+
+| arm (GPU env) | frame | steps/s | best horizon | reached | **median time** | median steps of hits |
+|---|---|---:|---:|---:|---:|---:|
+| stock state obs (default config) | – | 29.8M | 55M | 4/5 | **1.49 s** | 43.3M |
+| **CNN, scale 16, fused kernels** | 21×36 | 9.4M | 35M | 5/5 | **2.38 s** | 22.3M |
+| CNN, scale 24, fused kernels | 14×24 | 12.0M | 55M | 5/5 | 2.48 s | 29.5M |
+
+- The fused encoder kernels took the scale-16 arm from 7.1M to 9.4M steps/s;
+  its steps to target (21-25M) are unchanged.
+- The same runs timed from the dashboard would read about 0.3 s later on
+  average, so the earlier 3.1 s vs 1.8 s is not directly comparable. The
+  ratio went from 1.7× to 1.6×.
+
+**Pong** (eval ≥ 16 on 256 held-out episodes, best of horizons 5M and 10M,
+our GPU Pong env, async 0; job 3229339 for the im2col encoder row):
+
+| arm | config | reached | **median time** | median steps of hits |
+|---|---|---:|---:|---:|
+| **stock** | pong.ini | 5/5 | **0.32 s** | 1.6M |
+| stock | replay 2 | 4/5 | 0.40 s | 3.3M |
+| stock | 4096 agents, minibatch 65536 | 5/5 | 0.55 s | 6.3M |
+| pixels 34×40 | pong.ini | 3/5 | 2.11 s | 4.1M |
+| **pixels 34×40** | **replay 2** | 3/5 | **0.82 s** | 2.9M |
+| pixels 34×40 | 4096 agents, minibatch 65536 | 3/5 | 2.09 s | 5.2M |
+| pixels 34×40, im2col encoder (job 3229339) | pong.ini | 4/5 | 1.15 s | 1.9M |
+| stock, CPU env (job 3229339) | pong.ini | 5/5 | 0.53 s | 2.1M |
+| pixels 34×40, CPU env (job 3229339) | pong.ini | 3/5 | 2.16 s | 3.0M |
+
+- Pixel Pong's problem is now reliability, not speed: in every config, 1-2
+  of 5 seeds stall near a score of 0 or collapse. Medians with misses counted
+  as infinite are dominated by which seeds stall, so differences between the
+  pixel rows are within seed noise.
+- The 0.82 s row beats FlashRL's reported ~1 s on time, but reaches the
+  target on only 3 of 5 seeds; it is not yet a robust result, and FlashRL's
+  number comes from different hardware and a different evaluation.
+
+## Previous best (job 3228697, amendment 6; one A100 node, all arms)
 
 Same protocol (eval ≥ 800 on 256 held-out episodes, 5 seeds, median with
 misses counted as infinite, best horizon of 35.5/40/55/70M). Pixel arms use
