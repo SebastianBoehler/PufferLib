@@ -5,6 +5,32 @@ and a 2080 Ti seed replication (job 3226853) are queued on Galvani. The numbers
 below are from **one seed on a fp32 consumer GPU**: use them for orientation,
 not as results.
 
+## Correction (2026-12-13): the smoke-run encoder could not see the paddle
+
+The encoder used in job 3226777 applied two valid (unpadded) strided convs to
+the 55×96 frame: conv 8×8/4 gives 12×23, then conv 4×4/2 gives 5×10. Together
+they read only **input rows 0–51 and columns 0–91**. The paddle is drawn at
+y = 312–320 source px, i.e. frame rows 52–53, so the policy **never saw its own
+paddle**. The rightmost 4 columns (24 source px) were also invisible. The
+literature review (`notes/research_gpt63_sota.md` §4) flagged the coverage gap;
+I didn't act on it before the smoke run.
+
+- **Invalid:** the pixel learning numbers below (scores, time to score, the
+  async-vs-sync sample-efficiency comparison). They describe a policy blind to
+  the paddle, not a pixel baseline.
+- **Still valid, approximately:** the timing profile and the render-vs-sim
+  split. The renderer, observation size, copies and env cost are unchanged. The
+  fixed encoder costs more (conv1 output 12×23 → 14×24, flat 1600 → 2112), so
+  inference and update shares rise somewhat.
+- **Fix** (`ocean/breakout/breakout_pixels.cu`): conv1 reads a zero-padded
+  60×100 virtual input (5 rows at the bottom, 4 columns at the right), so both
+  convs cover every pixel. Static asserts now refuse any geometry that leaves a
+  row or column unread; the old geometry fails them. The observation (5,280 B)
+  and the parity suite are unchanged.
+- The queued jobs (3226852 A100, 3226853 2080 replication) had not started.
+  Their staged source was updated in place to the fixed commit, so they keep
+  their queue positions; see `COMMIT.txt` / `RESTAGED.txt` in each stage dir.
+
 ## Run log
 
 | | |
@@ -23,7 +49,7 @@ not as results.
 
 Parity on the compute node: PASS (same suite as on the Mac; see `results/smoke2080_3226777/parity/parity.log`).
 
-## Learning curves
+## Learning curves (invalid: blind encoder, see Correction)
 
 ![smoke curves](results/smoke2080_3226777/curves.png)
 

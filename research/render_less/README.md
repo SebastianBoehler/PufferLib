@@ -19,7 +19,7 @@ There is no gaze policy and there are no custom kernels yet.
 |---|---|
 | `ocean/breakout/breakout.h` | +15 lines, all under `#ifdef BREAKOUT_PIXELS`: `obs_t` becomes `unsigned char`, `OBS_SIZE` comes from the pixel header, and `compute_observations` calls the rasterizer. Physics, rewards, actions, frameskip and resets are untouched. |
 | `ocean/breakout/breakout_pixels.h` | new: headless rasterizer (exact area coverage, display draw order) plus `bpx_render_window` for direct crop rendering later |
-| `ocean/breakout/breakout_pixels.cu` | new: pixel encoder for the native trainer (conv 8×8/4 → conv 4×4/2 → linear → ReLU, im2col + cuBLAS, nmmo3 pattern) |
+| `ocean/breakout/breakout_pixels.cu` | new: pixel encoder for the native trainer (conv 8×8/4 on the frame zero-padded to 60×100 → conv 4×4/2 → linear → ReLU, im2col + cuBLAS, nmmo3 pattern; static asserts guarantee every pixel is read) |
 | `src/ocean.cu` | +5 lines: include and select the pixel encoder only when `PUFFER_BREAKOUT && BREAKOUT_PIXELS` |
 | `research/render_less/**` | tests, scripts, notes, results |
 

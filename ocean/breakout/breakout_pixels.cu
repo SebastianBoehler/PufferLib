@@ -4,6 +4,9 @@
 // pattern as ocean/nmmo3/nmmo3.cu. No biases (matches the other Ocean nets).
 // Input: (B, BPX_H*BPX_W) frame, uint8 widened to precision_t by the trainer
 // (values 0..255); scaled by 1/255 inside the first im2col.
+// conv1 reads a virtual BPXE_IN_H x BPXE_IN_W input: the frame, zero-padded at
+// the bottom and right so both strided convs cover every pixel. Without it the
+// valid convs saw only rows 0..51, cols 0..91 of 55x96 and missed the paddle.
 #ifndef BPX_W
 #error "breakout_pixels.cu needs the CPU env built with -DBREAKOUT_PIXELS (not --cu)"
 #endif
@@ -12,8 +15,10 @@
 #define BPXE_C1_OC 16
 #define BPXE_C1_K 8
 #define BPXE_C1_S 4
-#define BPXE_C1_OH ((BPX_H - BPXE_C1_K) / BPXE_C1_S + 1)
-#define BPXE_C1_OW ((BPX_W - BPXE_C1_K) / BPXE_C1_S + 1)
+#define BPXE_IN_H 60
+#define BPXE_IN_W 100
+#define BPXE_C1_OH ((BPXE_IN_H - BPXE_C1_K) / BPXE_C1_S + 1)
+#define BPXE_C1_OW ((BPXE_IN_W - BPXE_C1_K) / BPXE_C1_S + 1)
 #define BPXE_C1_SPATIAL (BPXE_C1_OH * BPXE_C1_OW)
 #define BPXE_C1_COL_W (BPXE_C1_IC * BPXE_C1_K * BPXE_C1_K)
 
@@ -29,8 +34,18 @@
 
 static_assert(BPXE_C1_OH > 0 && BPXE_C1_OW > 0, "frame too small for conv1");
 static_assert(BPXE_C2_OH > 0 && BPXE_C2_OW > 0, "frame too small for conv2");
+// Full coverage: padded input >= frame, each conv's windows tile its input to
+// the last row/col, and the last conv1 window still starts inside the frame.
+static_assert(BPXE_IN_H >= BPX_H && BPXE_IN_W >= BPX_W, "padding must not crop");
+static_assert((BPXE_IN_H - BPXE_C1_K) % BPXE_C1_S == 0
+    && (BPXE_IN_W - BPXE_C1_K) % BPXE_C1_S == 0, "conv1 must reach the last row/col");
+static_assert((BPXE_C1_OH - BPXE_C2_K) % BPXE_C2_S == 0
+    && (BPXE_C1_OW - BPXE_C2_K) % BPXE_C2_S == 0, "conv2 must reach the last row/col");
+static_assert(BPXE_IN_H - BPXE_C1_K < BPX_H && BPXE_IN_W - BPXE_C1_K < BPX_W,
+    "a conv1 window lies entirely in padding");
 
-// col[(b*OH*OW + oh*OW + ow), (ic*K*K + kh*K + kw)] = scale * in[b, ic, ih, iw]
+// col[(b*OH*OW + oh*OW + ow), (ic*K*K + kh*K + kw)] = scale * in[b, ic, ih, iw],
+// 0 where (ih, iw) falls outside the H x W input (bottom/right zero padding).
 __global__ void bpxe_im2col(const precision_t* __restrict__ in,
         precision_t* __restrict__ col, int B, int IC, int H, int W,
         int K, int S, int OH, int OW, float scale) {
@@ -50,7 +65,7 @@ __global__ void bpxe_im2col(const precision_t* __restrict__ in,
     int kw = c % K;
     int ih = oh * S + kh;
     int iw = ow * S + kw;
-    float v = to_float(in[((b * IC + ic) * H + ih) * W + iw]);
+    float v = (ih < H && iw < W) ? to_float(in[((b * IC + ic) * H + ih) * W + iw]) : 0.0f;
     col[idx] = from_float(v * scale);
 }
 
