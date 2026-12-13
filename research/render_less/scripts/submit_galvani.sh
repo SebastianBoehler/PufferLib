@@ -25,6 +25,11 @@ echo "branch: $(git rev-parse --abbrev-ref HEAD)" >> "$TMP/COMMIT.txt"
 echo "64e45702080a4fd60873ba0fbd0de6f08a16520b" > "$TMP/PIN.txt"
 git show "$(cat "$TMP/PIN.txt"):ocean/breakout/breakout.h" > "$TMP/PIN_breakout.h"
 git show "$(cat "$TMP/PIN.txt"):ocean/pong/pong.h" > "$TMP/PIN_pong.h"
+if [ -n "${UPSTREAM_ENVS:-}" ]; then  # unmodified upstream tree at the pin, for repro jobs
+    mkdir -p "$TMP/upstream"
+    git archive --format=tar "$(cat "$TMP/PIN.txt")" src vendor config build.sh \
+        $(for e in $UPSTREAM_ENVS; do echo "ocean/$e"; done) | tar -x -C "$TMP/upstream"
+fi
 ssh "$HOST" "umask 077; mkdir -p '$STAGE/source'"
 rsync -a "$TMP/" "$HOST:$STAGE/source/"
 rm -rf "$TMP"

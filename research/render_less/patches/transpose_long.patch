@@ -1,0 +1,62 @@
+--- a/src/pufferl.cu
++++ b/src/pufferl.cu
+@@ -57,7 +57,7 @@
+ 
+ #define PUF_MAX_DIMS 8
+ #define BLOCK_SIZE 256
+-int grid_size(int N) {
++int grid_size(long N) {
+     return (N + BLOCK_SIZE - 1) / BLOCK_SIZE;
+ }
+ 
+@@ -1406,29 +1406,29 @@
+ // Two types: actions are float32 (large discrete IDs); everything else is Prec.
+ __global__ void transpose_102(precision_t* dst, const precision_t* src,
+         int A, int B, int C) {
+-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+-    int total = A * B * C;
++    long idx = (long)blockIdx.x * blockDim.x + threadIdx.x;
++    long total = (long)A * B * C;
+     if (idx >= total) {
+         return;
+     }
+-    int a = idx / (B * C);
+-    int rem = idx % (B * C);
+-    int b = rem / C;
+-    int c = rem % C;
++    long a = idx / ((long)B * C);
++    long rem = idx % ((long)B * C);
++    long b = rem / C;
++    long c = rem % C;
+     dst[b * A * C + a * C + c] = src[idx];
+ }
+ 
+ #if !defined(PRECISION_FLOAT)
+ __global__ void transpose_102(float* dst, const float* src, int A, int B, int C) {
+-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+-    int total = A * B * C;
++    long idx = (long)blockIdx.x * blockDim.x + threadIdx.x;
++    long total = (long)A * B * C;
+     if (idx >= total) {
+         return;
+     }
+-    int a = idx / (B * C);
+-    int rem = idx % (B * C);
+-    int b = rem / C;
+-    int c = rem % C;
++    long a = idx / ((long)B * C);
++    long rem = idx % ((long)B * C);
++    long b = rem / C;
++    long c = rem % C;
+     dst[b * A * C + a * C + c] = src[idx];
+ }
+ #endif
+@@ -1467,7 +1467,7 @@
+     int obs_size = (int)src.observations.shape[2];
+     int num_atns = (int)src.actions.shape[2];
+     int mask_c = src.action_mask.shape[2];
+-    transpose_102<<<grid_size(T * B * obs_size), BLOCK_SIZE, 0, stream>>>(
++    transpose_102<<<grid_size((long)T * B * obs_size), BLOCK_SIZE, 0, stream>>>(
+         rollouts->observations.data, src.observations.data, T, B, obs_size);
+     transpose_102<<<grid_size(T * B * num_atns), BLOCK_SIZE, 0, stream>>>(
+         rollouts->actions.data, src.actions.data, T, B, num_atns);
