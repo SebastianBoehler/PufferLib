@@ -1,13 +1,47 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
-Status (2026-12-13): **latest profile = A100 job 3228121** (GPU-resident
-renderer), next section. Two code reviews against Suarez's engineering
-principles found that the earlier time-to-800 numbers are training-dashboard
-crossings and that the stock and pixel runs used different learning-rate
-horizons (55M vs 200M steps; LR anneals to 0 over the run). Those numbers are
-kept below with that label; they are not a matched comparison.
-[PROTOCOL.md](PROTOCOL.md) fixes the comparison from now on. Jobs 3228137
-(stock vs pixels) and 3228151 (frame scale 8 and 12) run under it.
+Status (2026-12-13): **first matched result = A100 job 3228258**, under
+[PROTOCOL.md](PROTOCOL.md): time to eval score ≥ 800 on held-out episodes,
+matched LR horizons, 5 paired seeds, GPU env for every arm. Older sections
+below use training-dashboard crossings and unmatched horizons; they are
+kept for the profile data, labelled as such.
+
+## A100 job 3228258: time to target on held-out evals (PROTOCOL.md)
+
+A100-PCIE-40GB, AMD EPYC 7742, commit `8e160551`. Gates passed on the node
+for every pixel arm: GPU renderer == CPU rasterizer on all 1,536,512 compared
+frames; encoder within tolerance of its double-precision reference.
+Seeds 73–77, each arm at horizons 55M and 200M (LR anneals to 0 over the
+horizon), checkpoints every 2.6M steps, eval = 256 held-out episodes (eval
+seed = train seed + 1000). Time = training uptime at the first passing
+checkpoint. Full table: `results/a100fat_ttt_3228258/ttt.md`.
+
+| arm (GPU env) | frame | steps/s | best horizon | reached 800 | **median time to 800** | range | median steps |
+|---|---|---:|---:|---:|---:|---:|---:|
+| stock state obs | – | 29.0M | 55M | 4/5 | **1.8 s** | 1.8–2.2 s | 43.3M |
+| pixels, scale 6 | 55×96 | 1.1M | 55M | 5/5 | **28.7 s** | 26.3–40.1 s | 31.5M |
+| pixels, scale 8 | 42×72 | 2.1M | 55M | 5/5 | **19.0 s** | 17.2–19.7 s | 36.7M |
+| pixels, scale 12 | 28×48 | 4.5M | 200M | 5/5 | **19.2 s** | 17.1–24.9 s | 83.9M |
+
+Other horizon: stock 200M 4.8 s (5/5); scale 6 200M 78.2 s; scale 8 200M
+37.2 s; scale 12 55M never (best evals 722–798). One stock seed at 55M
+peaked at 799.7 and is counted as not reached.
+
+- **Pixels are not less sample-efficient here.** At the matched 55M horizon,
+  scale-6 pixels reach 800 in a median 31.5M steps and stock in 43.3M. The
+  earlier "pixels learn faster per step" impression was partly the LR
+  schedule; this matched comparison still shows no per-step penalty. The
+  whole wall-time gap is throughput.
+- **Rendering fewer pixels learns faster in wall time, up to a point.** Scale 8
+  reaches 800 1.5× sooner than scale 6 (19.0 vs 28.7 s), at similar steps.
+  Scale 12 runs 4× faster per step than scale 6 but needs ~84M steps and the
+  long horizon, so it lands at the same 19 s as scale 8. This is the first
+  "render less, learn faster" result, within one task.
+- **Gap to stock: 10.6×** (19.0 vs 1.8 s), down from 16× at the default
+  resolution. Throughput is 14× lower at scale 8 (2.1M vs 29.0M steps/s).
+- Horizon matters as much as resolution: each arm's best horizon differs, and
+  only two were tried. A finer horizon grid (or a Protein sweep with wall
+  time as cost) is needed before claiming a best setting for any arm.
 
 ## A100 job 3228121: GPU-resident pixels; the encoder is now the limit
 

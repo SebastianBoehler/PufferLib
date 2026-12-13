@@ -1,0 +1,151 @@
+date_utc: 2026-12-13T06:38:21Z  host: galvani-cn239  slurm_job: 3228258
+gpu: NVIDIA A100-PCIE-40GB, 40960 MiB, 580.173.02
+Model name:          AMD EPYC 7742 64-Core Processor
+8e160551c429bb2e6e86120fff7df39edf3ce089
+branch: render-less/pixel-baseline
+seeds=73 74 75 76 77 horizons=55000000 200000000 ckpt_epochs=20 eval_episodes=256
+eval_agents=256 eval_stride=4 target=800 arms=stockcu pixelscu pixelscu8 pixelscu12
+[2026-12-13T06:38:21Z] build start
+[2026-12-13T06:38:32Z] build ok
+pixelscu: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu: bench: render kernel 0.572 ms per call at 4096 envs (139.7 ns/env); step+render 0.406 ms (99.1 ns/env)
+pixelscu: RESULT: PASS
+pixelscu: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu: check: 287/512 reference outputs > 0
+pixelscu: RESULT: PASS
+pixelscu8: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu8: bench: render kernel 0.334 ms per call at 4096 envs (81.6 ns/env); step+render 0.310 ms (75.8 ns/env)
+pixelscu8: RESULT: PASS
+pixelscu8: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 4.60e-04  (tol 2e-02)
+pixelscu8: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu8: check: 279/512 reference outputs > 0
+pixelscu8: RESULT: PASS
+pixelscu12: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu12: bench: render kernel 0.201 ms per call at 4096 envs (49.1 ns/env); step+render 0.213 ms (51.9 ns/env)
+pixelscu12: RESULT: PASS
+pixelscu12: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu12: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu12: check: 282/512 reference outputs > 0
+pixelscu12: RESULT: PASS
+[2026-12-13T06:39:52Z] train stockcu-h55M-s73
+stockcu-h55M-s73 rc=0 wall_s=3.9
+[2026-12-13T06:39:56Z] train pixelscu-h55M-s73
+pixelscu-h55M-s73 rc=0 wall_s=49.7
+[2026-12-13T06:40:46Z] train pixelscu8-h55M-s73
+pixelscu8-h55M-s73 rc=0 wall_s=27.3
+[2026-12-13T06:41:13Z] train pixelscu12-h55M-s73
+pixelscu12-h55M-s73 rc=0 wall_s=13.1
+[2026-12-13T06:41:26Z] train stockcu-h200M-s73
+stockcu-h200M-s73 rc=0 wall_s=8.1
+[2026-12-13T06:41:34Z] train pixelscu-h200M-s73
+pixelscu-h200M-s73 rc=0 wall_s=181.6
+[2026-12-13T06:44:36Z] train pixelscu8-h200M-s73
+pixelscu8-h200M-s73 rc=0 wall_s=99.0
+[2026-12-13T06:46:15Z] train pixelscu12-h200M-s73
+pixelscu12-h200M-s73 rc=0 wall_s=47.8
+[2026-12-13T06:47:03Z] train stockcu-h55M-s74
+stockcu-h55M-s74 rc=0 wall_s=2.6
+[2026-12-13T06:47:05Z] train pixelscu-h55M-s74
+pixelscu-h55M-s74 rc=0 wall_s=49.9
+[2026-12-13T06:47:55Z] train pixelscu8-h55M-s74
+pixelscu8-h55M-s74 rc=0 wall_s=28.4
+[2026-12-13T06:48:24Z] train pixelscu12-h55M-s74
+pixelscu12-h55M-s74 rc=0 wall_s=13.3
+[2026-12-13T06:48:37Z] train stockcu-h200M-s74
+stockcu-h200M-s74 rc=0 wall_s=7.6
+[2026-12-13T06:48:45Z] train pixelscu-h200M-s74
+pixelscu-h200M-s74 rc=0 wall_s=180.4
+[2026-12-13T06:51:45Z] train pixelscu8-h200M-s74
+pixelscu8-h200M-s74 rc=0 wall_s=99.5
+[2026-12-13T06:53:24Z] train pixelscu12-h200M-s74
+pixelscu12-h200M-s74 rc=0 wall_s=46.3
+[2026-12-13T06:54:11Z] train stockcu-h55M-s75
+stockcu-h55M-s75 rc=0 wall_s=2.6
+[2026-12-13T06:54:13Z] train pixelscu-h55M-s75
+pixelscu-h55M-s75 rc=0 wall_s=52.4
+[2026-12-13T06:55:06Z] train pixelscu8-h55M-s75
+pixelscu8-h55M-s75 rc=0 wall_s=28.7
+[2026-12-13T06:55:35Z] train pixelscu12-h55M-s75
+pixelscu12-h55M-s75 rc=0 wall_s=13.0
+[2026-12-13T06:55:48Z] train stockcu-h200M-s75
+stockcu-h200M-s75 rc=0 wall_s=7.9
+[2026-12-13T06:55:56Z] train pixelscu-h200M-s75
+pixelscu-h200M-s75 rc=0 wall_s=180.7
+[2026-12-13T06:58:56Z] train pixelscu8-h200M-s75
+pixelscu8-h200M-s75 rc=0 wall_s=98.8
+[2026-12-13T07:00:35Z] train pixelscu12-h200M-s75
+pixelscu12-h200M-s75 rc=0 wall_s=45.4
+[2026-12-13T07:01:20Z] train stockcu-h55M-s76
+stockcu-h55M-s76 rc=0 wall_s=2.7
+[2026-12-13T07:01:23Z] train pixelscu-h55M-s76
+pixelscu-h55M-s76 rc=0 wall_s=50.4
+[2026-12-13T07:02:14Z] train pixelscu8-h55M-s76
+pixelscu8-h55M-s76 rc=0 wall_s=28.3
+[2026-12-13T07:02:42Z] train pixelscu12-h55M-s76
+pixelscu12-h55M-s76 rc=0 wall_s=12.9
+[2026-12-13T07:02:55Z] train stockcu-h200M-s76
+stockcu-h200M-s76 rc=0 wall_s=7.6
+[2026-12-13T07:03:02Z] train pixelscu-h200M-s76
+pixelscu-h200M-s76 rc=0 wall_s=180.9
+[2026-12-13T07:06:03Z] train pixelscu8-h200M-s76
+pixelscu8-h200M-s76 rc=0 wall_s=97.8
+[2026-12-13T07:07:41Z] train pixelscu12-h200M-s76
+pixelscu12-h200M-s76 rc=0 wall_s=46.4
+[2026-12-13T07:08:28Z] train stockcu-h55M-s77
+stockcu-h55M-s77 rc=0 wall_s=3.0
+[2026-12-13T07:08:31Z] train pixelscu-h55M-s77
+pixelscu-h55M-s77 rc=0 wall_s=49.9
+[2026-12-13T07:09:21Z] train pixelscu8-h55M-s77
+pixelscu8-h55M-s77 rc=0 wall_s=28.0
+[2026-12-13T07:09:49Z] train pixelscu12-h55M-s77
+pixelscu12-h55M-s77 rc=0 wall_s=13.2
+[2026-12-13T07:10:02Z] train stockcu-h200M-s77
+stockcu-h200M-s77 rc=0 wall_s=7.6
+[2026-12-13T07:10:09Z] train pixelscu-h200M-s77
+pixelscu-h200M-s77 rc=0 wall_s=179.6
+[2026-12-13T07:13:09Z] train pixelscu8-h200M-s77
+pixelscu8-h200M-s77 rc=0 wall_s=99.2
+[2026-12-13T07:14:48Z] train pixelscu12-h200M-s77
+pixelscu12-h200M-s77 rc=0 wall_s=45.4
+[2026-12-13T07:15:34Z] eval stockcu-h55M-s73 (21 checkpoints)
+[2026-12-13T07:15:43Z] eval pixelscu-h55M-s73 (21 checkpoints)
+[2026-12-13T07:16:02Z] eval pixelscu8-h55M-s73 (21 checkpoints)
+[2026-12-13T07:16:15Z] eval pixelscu12-h55M-s73 (21 checkpoints)
+[2026-12-13T07:16:23Z] eval stockcu-h200M-s73 (77 checkpoints)
+[2026-12-13T07:16:50Z] eval pixelscu-h200M-s73 (77 checkpoints)
+[2026-12-13T07:17:35Z] eval pixelscu8-h200M-s73 (77 checkpoints)
+[2026-12-13T07:18:09Z] eval pixelscu12-h200M-s73 (77 checkpoints)
+[2026-12-13T07:18:42Z] eval stockcu-h55M-s74 (21 checkpoints)
+[2026-12-13T07:18:48Z] eval pixelscu-h55M-s74 (21 checkpoints)
+[2026-12-13T07:19:05Z] eval pixelscu8-h55M-s74 (21 checkpoints)
+[2026-12-13T07:19:18Z] eval pixelscu12-h55M-s74 (21 checkpoints)
+[2026-12-13T07:19:27Z] eval stockcu-h200M-s74 (77 checkpoints)
+[2026-12-13T07:19:52Z] eval pixelscu-h200M-s74 (77 checkpoints)
+[2026-12-13T07:20:33Z] eval pixelscu8-h200M-s74 (77 checkpoints)
+[2026-12-13T07:21:06Z] eval pixelscu12-h200M-s74 (77 checkpoints)
+[2026-12-13T07:21:35Z] eval stockcu-h55M-s75 (21 checkpoints)
+[2026-12-13T07:21:45Z] eval pixelscu-h55M-s75 (21 checkpoints)
+[2026-12-13T07:22:03Z] eval pixelscu8-h55M-s75 (21 checkpoints)
+[2026-12-13T07:22:15Z] eval pixelscu12-h55M-s75 (21 checkpoints)
+[2026-12-13T07:22:23Z] eval stockcu-h200M-s75 (77 checkpoints)
+[2026-12-13T07:22:47Z] eval pixelscu-h200M-s75 (77 checkpoints)
+[2026-12-13T07:23:28Z] eval pixelscu8-h200M-s75 (77 checkpoints)
+[2026-12-13T07:24:04Z] eval pixelscu12-h200M-s75 (77 checkpoints)
+[2026-12-13T07:24:36Z] eval stockcu-h55M-s76 (21 checkpoints)
+[2026-12-13T07:24:46Z] eval pixelscu-h55M-s76 (21 checkpoints)
+[2026-12-13T07:25:04Z] eval pixelscu8-h55M-s76 (21 checkpoints)
+[2026-12-13T07:25:14Z] eval pixelscu12-h55M-s76 (21 checkpoints)
+[2026-12-13T07:25:22Z] eval stockcu-h200M-s76 (77 checkpoints)
+[2026-12-13T07:25:46Z] eval pixelscu-h200M-s76 (77 checkpoints)
+[2026-12-13T07:26:29Z] eval pixelscu8-h200M-s76 (77 checkpoints)
+[2026-12-13T07:27:03Z] eval pixelscu12-h200M-s76 (77 checkpoints)
+[2026-12-13T07:27:32Z] eval stockcu-h55M-s77 (21 checkpoints)
+[2026-12-13T07:27:40Z] eval pixelscu-h55M-s77 (21 checkpoints)
+[2026-12-13T07:27:56Z] eval pixelscu8-h55M-s77 (21 checkpoints)
+[2026-12-13T07:28:07Z] eval pixelscu12-h55M-s77 (21 checkpoints)
+[2026-12-13T07:28:15Z] eval stockcu-h200M-s77 (77 checkpoints)
+[2026-12-13T07:28:39Z] eval pixelscu-h200M-s77 (77 checkpoints)
+[2026-12-13T07:29:24Z] eval pixelscu8-h200M-s77 (77 checkpoints)
+[2026-12-13T07:29:56Z] eval pixelscu12-h200M-s77 (77 checkpoints)
+[2026-12-13T07:30:28Z] done (failed=0)
