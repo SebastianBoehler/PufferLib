@@ -13,8 +13,7 @@ VENV="$ROOT/flashrl-venv"
 FLASHRL_COMMIT=e801768e7707054bd55eb9eb6b46f630fc5f1733
 FRL="$ROOT/flashrl-$FLASHRL_COMMIT"
 log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
-case "${FLASHRL_MODE:-run}" in
-setup)
+setup() {
     PY=${PY:-$HOME/.local/bin/python3.12}
     [ -d "$FRL" ] || { git clone -q https://github.com/codingfisch/flashrl.git "$FRL" && git -C "$FRL" checkout -q "$FLASHRL_COMMIT"; }
     [ -d "$VENV" ] || "$PY" -m venv "$VENV"
@@ -22,8 +21,14 @@ setup)
     "$VENV/bin/pip" install -q "$FRL"
     "$VENV/bin/pip" freeze > "$OUT/pip_freeze.txt"
     log "setup done: $(git -C "$FRL" rev-parse HEAD)"
+}
+case "${FLASHRL_MODE:-run}" in
+setup)
+    setup
     ;;
 run)
+    # The CPU queue can be slow: a run job sets up the venv itself when it is missing.
+    [ -x "$VENV/bin/python" ] && [ -d "$FRL" ] || setup
     {
         echo "date_utc: $(date -u +%FT%TZ)  host: $(hostname)  slurm_job: ${SLURM_JOB_ID:-none}"
         echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0})"

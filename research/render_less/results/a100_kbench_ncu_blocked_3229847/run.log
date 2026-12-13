@@ -1,0 +1,25 @@
+[2026-12-13T18:45:59Z] kb1_pongpxcu16 [-DPONG_PIXELS -DPPX_SCALE=16 ] check rc=0: 1 PASS
+kb1_pongpxcu16: check: repeat forward+backward bit-identical
+kb1_pongpxcu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+kb1_pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16: check: repeat forward+backward bit-identical
+kb1_pongpxcu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb1_pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+[2026-12-13T18:46:01Z] ncu kb1_pongpxcu16 rc=1
+kb1_pongpxcu16 ncu: ==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0. For instructions on enabling permissions and to get more information see https://developer.nvidia.com/ERR_NVGPUCTRPERM
+kb1_pongpxcu16 [] rep1: bench[v2,bf16] rollout fwd B=2048: 0.075 ms (36.6 ns/sample) | train fwd B=16384: 0.320 ms | train fwd+bwd B=16384: 1.313 ms (80.1 ns/sample)
+kb1_pongpxcu16 [] rep2: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.2 ns/sample) | train fwd B=16384: 0.191 ms | train fwd+bwd B=16384: 0.856 ms (52.3 ns/sample)
+kb1_pongpxcu16 [] rep3: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.1 ns/sample) | train fwd B=16384: 0.193 ms | train fwd+bwd B=16384: 0.856 ms (52.2 ns/sample)
+[2026-12-13T18:46:15Z] kb2_pixelscu16 [-DBREAKOUT_PIXELS -DBPX_SCALE=16 ] check rc=0: 1 PASS
+kb2_pixelscu16: check: repeat forward+backward bit-identical
+kb2_pixelscu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb2_pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pixelscu16: check: repeat forward+backward bit-identical
+kb2_pixelscu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb2_pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+[2026-12-13T18:46:17Z] ncu kb2_pixelscu16 rc=1
+kb2_pixelscu16 ncu: ==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0. For instructions on enabling permissions and to get more information see https://developer.nvidia.com/ERR_NVGPUCTRPERM
+kb2_pixelscu16 [] rep1: bench[v2,bf16] rollout fwd B=4096: 0.064 ms (15.7 ns/sample) | train fwd B=65536: 0.538 ms | train fwd+bwd B=65536: 2.023 ms (30.9 ns/sample)
+kb2_pixelscu16 [] rep2: bench[v2,bf16] rollout fwd B=4096: 0.039 ms (9.6 ns/sample) | train fwd B=65536: 0.350 ms | train fwd+bwd B=65536: 1.777 ms (27.1 ns/sample)
+kb2_pixelscu16 [] rep3: bench[v2,bf16] rollout fwd B=4096: 0.040 ms (9.7 ns/sample) | train fwd B=65536: 0.353 ms | train fwd+bwd B=65536: 1.778 ms (27.1 ns/sample)
+[2026-12-13T18:46:22Z] done

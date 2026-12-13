@@ -386,9 +386,15 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #define BPXE_G1_S 24
 #define BPXE_BACT_S 24  // relu(mm1) row stride: 16-byte rows for ldmatrix
 #define BPXE_R16(n) (((n) + 15) / 16 * 16)
+#define BPXE_W2T_S 40  // W2^T row stride (bf16): conflict-free 32-bit B loads in gc
+#ifdef BPXE_W2T_SMEM
+#define BPXE_W2T_BYTES (2 * 256 * BPXE_W2T_S)
+#else
+#define BPXE_W2T_BYTES 0
+#endif
 #define BPXE_BWD_BYTES(T) (2 * ((T) * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_BACT_S) \
     + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) \
-    + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S))
+    + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S) + BPXE_W2T_BYTES)
 // Tile smem budget (dynamic smem; above 48 KB the kernel opts in at init).
 // Default 48 KB = the earlier static tile. Larger budgets fit more samples per
 // tile: fewer block syncs per sample and less padding in the R16-rounded GEMMs.
@@ -410,7 +416,8 @@ static_assert(BPXE_BT_FIT(BPXE_BT) && BPXE_BWD_SMEM <= 166912,
 #define BPXE_O_G2 (BPXE_O_ACT + BPXE_A16(2 * BPXE_R1 * BPXE_BACT_S))
 #define BPXE_O_GC (BPXE_O_G2 + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_G2_S))
 #define BPXE_O_G1 (BPXE_O_GC + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_GC_S))
-#define BPXE_BWD_SMEM_USED (BPXE_O_G1 + BPXE_A16(2 * BPXE_R16(BPXE_R1) * BPXE_G1_S))
+#define BPXE_O_W2T (BPXE_O_G1 + BPXE_A16(2 * BPXE_R16(BPXE_R1) * BPXE_G1_S))
+#define BPXE_BWD_SMEM_USED (BPXE_O_W2T + BPXE_W2T_BYTES)
 
 // -DBPXE_BWD_PHASES (research): block 0, thread 0 adds clock64 deltas per
 // phase (stage, dW2 + gc, col2im, dW1) to bpxe_phase; encoder_check prints it.
@@ -496,6 +503,12 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
     for (int i = threadIdx.x; i < BPXE_R16(BPXE_R2) * BPXE_G2_S; i += 256) {
         g2s[i] = __float2bfloat16(0.0f);
     }
+#ifdef BPXE_W2T_SMEM
+    __nv_bfloat16* w2t = (__nv_bfloat16*)(bpxe_smem + BPXE_O_W2T);
+    for (int i = threadIdx.x; i < 32 * 256; i += 256) {
+        w2t[(i % 256) * BPXE_W2T_S + i / 256] = __float2bfloat16(to_float(w2[i]));
+    }
+#endif
     long tiles = (B + BPXE_BT - 1) / BPXE_BT;
 #ifdef BPXE_BWD_PHASES
     long long tp_ = clock64();
@@ -584,10 +597,15 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                 unsigned a[4];  // A = g2s rows: lane row 16 (op / 32) + 8 ((lane / 8) % 2) + lane % 8
                 bpxe_ldsm4(a, g2s + (16 * (op / 32) + 8 * ((lane / 8) % 2) + lane % 8) * BPXE_G2_S
                     + 16 * ks + 8 * (lane / 16), 0);
+#ifdef BPXE_W2T_SMEM
+                bpxe_mma(c, a[0], a[1], a[2], a[3], bpxe_ld2(w2t + n * BPXE_W2T_S + k),
+                    bpxe_ld2(w2t + n * BPXE_W2T_S + k + 8));
+#else
                 const precision_t* wc = w2 + n;
                 bpxe_mma(c, a[0], a[1], a[2], a[3],
                     bpxe_pack(to_float(wc[k * 256]), to_float(wc[(k + 1) * 256])),
                     bpxe_pack(to_float(wc[(k + 8) * 256]), to_float(wc[(k + 9) * 256])));
+#endif
             }
             int col = 8 * (op % 32) + 2 * t;
             *(unsigned*)(gc + r * BPXE_GC_S + col) = bpxe_pack(c[0], c[1]);
