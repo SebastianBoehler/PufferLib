@@ -1,0 +1,32 @@
+Model name:          Intel(R) Xeon(R) Gold 6226R CPU @ 2.90GHz
+x86_64-conda-linux-gnu-gcc (conda-forge gcc 12.4.0-2) 12.4.0
+=== d63203e4
+libm min/max calls in ppx_render asm: 28
+## 2. sim parity and frame checks
+sim parity: 0/1280000 step records differ (first at -1)
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+sim parity: 0/1280000 step records differ (first at -1)
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+bench[stock]: obs_bytes=32  puf_step=173.0 ns/agent-step (frameskip 8)  obs_write_only=8.0 ns
+bench[pixels]: obs_bytes=3456  puf_step=3109.5 ns/agent-step (frameskip 8)  obs_write_only=2993.6 ns
+bench[pixels]: obs_bytes=1360  puf_step=2074.4 ns/agent-step (frameskip 8)  obs_write_only=1926.3 ns
+RESULT: PASS
+=== 8f8dae65
+libm min/max calls in ppx_render asm: 22
+## 2. sim parity and frame checks
+sim parity: 0/1280000 step records differ (first at -1)
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+sim parity: 0/1280000 step records differ (first at -1)
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+bench[stock]: obs_bytes=32  puf_step=172.0 ns/agent-step (frameskip 8)  obs_write_only=7.8 ns
+bench[pixels]: obs_bytes=3456  puf_step=707.4 ns/agent-step (frameskip 8)  obs_write_only=571.2 ns
+bench[pixels]: obs_bytes=1360  puf_step=465.5 ns/agent-step (frameskip 8)  obs_write_only=334.9 ns
+RESULT: PASS
+
+[exited with code 0]
