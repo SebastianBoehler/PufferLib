@@ -1,0 +1,324 @@
+// Breakout pixel encoder: correctness vs a double-precision CPU reference, pixel
+// coverage, and a forward / forward+backward benchmark at trainer batch sizes.
+//
+// Built by scripts/baseline_job.sh (same nvcc flags as the trainer, minus
+// -DPUFFERLIB_BUILD_MAIN and -DPUFFER_BREAKOUT so this file picks the encoder):
+//   v2 (current): default
+//   v1 (naive kernels, kept for comparison):
+//     -DBPX_ENC_FILE='"breakout_pixels_v1.cu"' -DBPX_LAYOUT_V1
+// Usage: encoder_check check            (exit 1 on failure)
+//        encoder_check bench B_ROLL B_TRAIN [iters]
+#include "../../../src/pufferl.cu"
+#ifndef BPX_ENC_FILE
+#define BPX_ENC_FILE "../../../ocean/breakout/breakout_pixels.cu"
+#endif
+#include BPX_ENC_FILE
+
+#include <vector>
+
+#define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { \
+    fprintf(stderr, "CUDA %s at %s:%d\n", cudaGetErrorString(e_), __FILE__, __LINE__); \
+    exit(2); } } while (0)
+
+static const int HID = 32;  // config/breakout.ini hidden_size
+static const int OH1 = BPXE_C1_OH, OW1 = BPXE_C1_OW, OC1 = BPXE_C1_OC;
+static const int OH2 = BPXE_C2_OH, OW2 = BPXE_C2_OW, OC2 = BPXE_C2_OC;
+
+// Weight layouts: v2 conv2 cols (kh, kw, ic), proj input (oh, ow, oc);
+// v1 conv2 cols (ic, kh, kw), proj input (oc, oh, ow).
+static inline int c2col(int kh, int kw, int ic) {
+#ifdef BPX_LAYOUT_V1
+    return ic * 16 + kh * 4 + kw;
+#else
+    return (kh * 4 + kw) * OC1 + ic;
+#endif
+}
+static inline int flatidx(int oh, int ow, int oc) {
+#ifdef BPX_LAYOUT_V1
+    return oc * (OH2 * OW2) + oh * OW2 + ow;
+#else
+    return (oh * OW2 + ow) * OC2 + oc;
+#endif
+}
+
+struct Enc {
+    Encoder e;
+    BpxEncoderWeights* w;
+    BpxEncoderActivations* a;
+    Allocator pa = {}, aa = {}, ga = {};
+};
+
+static void enc_create(Enc* E, int B, uint64_t seed) {
+    E->e = {};
+    E->e.in_dim = BPX_W * BPX_H;
+    E->e.out_dim = HID;
+    create_breakout_pixels_encoder(&E->e);
+    E->w = (BpxEncoderWeights*)E->e.create_weights(&E->e);
+    E->e.reg_params(E->w, &E->pa);
+    alloc_create(&E->pa);
+    E->e.init_weights(E->w, &seed, 0);
+    E->a = (BpxEncoderActivations*)calloc(1, E->e.activation_size);
+    E->e.reg_train(E->w, E->a, &E->aa, &E->ga, B);
+    alloc_create(&E->aa);
+    alloc_create(&E->ga);
+    CK(cudaDeviceSynchronize());
+}
+
+static void enc_destroy(Enc* E) {
+    cudaFree(E->pa.mem); cudaFree(E->aa.mem); cudaFree(E->ga.mem);
+    free(E->pa.regs); free(E->aa.regs); free(E->ga.regs);
+    free(E->w); free(E->a);
+}
+
+static std::vector<double> d2h(const precision_t* p, long n) {
+    std::vector<precision_t> t(n);
+    CK(cudaMemcpy(t.data(), p, n * sizeof(precision_t), cudaMemcpyDeviceToHost));
+    std::vector<double> r(n);
+    for (long i = 0; i < n; i++) r[i] = (double)to_float(t[i]);
+    return r;
+}
+
+static void h2d(precision_t* p, const std::vector<float>& v) {
+    std::vector<precision_t> t(v.size());
+    for (size_t i = 0; i < v.size(); i++) t[i] = from_float(v[i]);
+    CK(cudaMemcpy(p, t.data(), t.size() * sizeof(precision_t), cudaMemcpyHostToDevice));
+}
+
+static uint64_t rng = 0x9E3779B97F4A7C15ull;
+static inline uint32_t rnd() {
+    rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+    return (uint32_t)(rng >> 11);
+}
+static inline float urand() { return (rnd() & 0xFFFFFF) / 16777216.0f; }
+
+static double relerr(const std::vector<double>& got, const std::vector<double>& ref) {
+    double num = 0, den = 0;
+    for (size_t i = 0; i < ref.size(); i++) {
+        num = fmax(num, fabs(got[i] - ref[i]));
+        den = fmax(den, fabs(ref[i]));
+    }
+    return den > 0 ? num / den : num;
+}
+
+static int check() {
+    const int B = 6;
+    Enc E;
+    enc_create(&E, B, 1234);
+    const int F = BPX_W * BPX_H;
+
+    // Input: random gray levels, with sparse bright pixels so every region
+    // (including the paddle rows and right edge) carries signal.
+    std::vector<float> x(B * F);
+    for (auto& v : x) v = (float)(rnd() % 256);
+    precision_t* x_d;
+    CK(cudaMalloc(&x_d, x.size() * sizeof(precision_t)));
+    h2d(x_d, x);
+    std::vector<double> xin = d2h(x_d, x.size());  // as the GPU sees it
+
+    std::vector<double> W1 = d2h(E.w->conv1_w.data, OC1 * 64);
+    std::vector<double> W2 = d2h(E.w->conv2_w.data, OC2 * 256);
+    std::vector<double> P = d2h(E.w->proj_w.data, (long)HID * BPXE_FLAT);
+
+    Prec in = {.data = x_d, .shape = {B, F}};
+    Prec out = E.e.forward(E.w, E.a, in, 0);
+    CK(cudaDeviceSynchronize());
+    std::vector<double> y = d2h(out.data, (long)B * HID);
+
+    std::vector<float> g(B * HID);
+    for (auto& v : g) v = urand() * 2.0f - 1.0f;
+    precision_t* g_d;
+    CK(cudaMalloc(&g_d, g.size() * sizeof(precision_t)));
+    h2d(g_d, g);
+    std::vector<double> gin = d2h(g_d, g.size());
+    Prec gp = {.data = g_d, .shape = {B, HID}};
+    E.e.backward(E.w, E.a, gp, 0);
+    CK(cudaDeviceSynchronize());
+    std::vector<double> dW1 = d2h(E.a->conv1_wgrad.data, OC1 * 64);
+    std::vector<double> dW2 = d2h(E.a->conv2_wgrad.data, OC2 * 256);
+    std::vector<double> dP = d2h(E.a->proj_wgrad.data, (long)HID * BPXE_FLAT);
+
+    // CPU reference, double precision, on the same (rounded) inputs/weights.
+    std::vector<double> a1(B * OH1 * OW1 * OC1), a2(B * BPXE_FLAT), yr(B * HID);
+    auto X = [&](int b, int r, int c) {
+        return (r < BPX_H && c < BPX_W) ? xin[(long)b * F + r * BPX_W + c] / 255.0 : 0.0;
+    };
+    auto A1 = [&](int b, int r, int c, int k) -> double& {
+        return a1[((b * OH1 + r) * OW1 + c) * OC1 + k];
+    };
+    for (int b = 0; b < B; b++)
+        for (int oh = 0; oh < OH1; oh++)
+            for (int ow = 0; ow < OW1; ow++)
+                for (int oc = 0; oc < OC1; oc++) {
+                    double s = 0;
+                    for (int kh = 0; kh < 8; kh++)
+                        for (int kw = 0; kw < 8; kw++)
+                            s += W1[oc * 64 + kh * 8 + kw] * X(b, oh * 4 + kh, ow * 4 + kw);
+                    A1(b, oh, ow, oc) = fmax(0.0, s);
+                }
+    for (int b = 0; b < B; b++)
+        for (int oh = 0; oh < OH2; oh++)
+            for (int ow = 0; ow < OW2; ow++)
+                for (int oc = 0; oc < OC2; oc++) {
+                    double s = 0;
+                    for (int kh = 0; kh < 4; kh++)
+                        for (int kw = 0; kw < 4; kw++)
+                            for (int ic = 0; ic < OC1; ic++)
+                                s += W2[oc * 256 + c2col(kh, kw, ic)]
+                                    * A1(b, oh * 2 + kh, ow * 2 + kw, ic);
+                    a2[(long)b * BPXE_FLAT + flatidx(oh, ow, oc)] = fmax(0.0, s);
+                }
+    for (int b = 0; b < B; b++)
+        for (int h = 0; h < HID; h++) {
+            double s = 0;
+            for (int f = 0; f < BPXE_FLAT; f++) s += P[(long)h * BPXE_FLAT + f] * a2[(long)b * BPXE_FLAT + f];
+            yr[b * HID + h] = fmax(0.0, s);
+        }
+    // backward
+    std::vector<double> go(B * HID), dPr((long)HID * BPXE_FLAT, 0), ga2(B * BPXE_FLAT, 0);
+    std::vector<double> dW2r(OC2 * 256, 0), ga1(a1.size(), 0), dW1r(OC1 * 64, 0);
+    for (int i = 0; i < B * HID; i++) go[i] = yr[i] > 0 ? gin[i] : 0.0;
+    for (int b = 0; b < B; b++)
+        for (int h = 0; h < HID; h++)
+            for (int f = 0; f < BPXE_FLAT; f++) {
+                dPr[(long)h * BPXE_FLAT + f] += go[b * HID + h] * a2[(long)b * BPXE_FLAT + f];
+                ga2[(long)b * BPXE_FLAT + f] += go[b * HID + h] * P[(long)h * BPXE_FLAT + f];
+            }
+    for (int i = 0; i < B * BPXE_FLAT; i++) if (a2[i] <= 0) ga2[i] = 0;
+    for (int b = 0; b < B; b++)
+        for (int oh = 0; oh < OH2; oh++)
+            for (int ow = 0; ow < OW2; ow++)
+                for (int oc = 0; oc < OC2; oc++) {
+                    double gv = ga2[(long)b * BPXE_FLAT + flatidx(oh, ow, oc)];
+                    if (gv == 0) continue;
+                    for (int kh = 0; kh < 4; kh++)
+                        for (int kw = 0; kw < 4; kw++)
+                            for (int ic = 0; ic < OC1; ic++) {
+                                int col = c2col(kh, kw, ic);
+                                dW2r[oc * 256 + col] += gv * A1(b, oh * 2 + kh, ow * 2 + kw, ic);
+                                ga1[((b * OH1 + oh * 2 + kh) * OW1 + ow * 2 + kw) * OC1 + ic]
+                                    += gv * W2[oc * 256 + col];
+                            }
+                }
+    for (size_t i = 0; i < a1.size(); i++) if (a1[i] <= 0) ga1[i] = 0;
+    for (int b = 0; b < B; b++)
+        for (int oh = 0; oh < OH1; oh++)
+            for (int ow = 0; ow < OW1; ow++)
+                for (int oc = 0; oc < OC1; oc++) {
+                    double gv = ga1[((b * OH1 + oh) * OW1 + ow) * OC1 + oc];
+                    if (gv == 0) continue;
+                    for (int kh = 0; kh < 8; kh++)
+                        for (int kw = 0; kw < 8; kw++)
+                            dW1r[oc * 64 + kh * 8 + kw] += gv * X(b, oh * 4 + kh, ow * 4 + kw);
+                }
+
+#ifdef PRECISION_FLOAT
+    const double tol = 1e-4;
+#else
+    const double tol = 3e-2;  // bf16 activations/weights, fp32 accumulate
+#endif
+    double e_y = relerr(y, yr), e1 = relerr(dW1, dW1r), e2 = relerr(dW2, dW2r), ep = relerr(dP, dPr);
+    int fails = 0;
+    printf("check[%s,%s] B=%d max|err|/max|ref|: out %.2e  dW1 %.2e  dW2 %.2e  dProj %.2e  (tol %.0e)\n",
+#ifdef BPX_LAYOUT_V1
+        "v1",
+#else
+        "v2",
+#endif
+        USE_BF16 ? "bf16" : "fp32", B, e_y, e1, e2, ep, tol);
+    for (double e : {e_y, e1, e2, ep}) fails += !(e < tol);
+    // Sanity: reference outputs are not all zero (dead ReLUs would hide bugs).
+    int nz = 0;
+    for (double v : yr) nz += v > 0;
+    printf("check: %d/%d reference outputs > 0\n", nz, B * HID);
+    fails += nz < B * HID / 8;
+
+    // Coverage: a single-pixel change anywhere in the frame must reach mm1.
+    // Probe the four corners, the paddle rows (52-53) and the right edge.
+    int probes[][2] = {{0, 0}, {0, BPX_W - 1}, {BPX_H - 1, 0}, {BPX_H - 1, BPX_W - 1},
+                       {52, 48}, {53, 10}, {30, BPX_W - 1}, {54, 93}};
+    long n1 = (long)B * BPXE_C1_SPATIAL * BPXE_C1_OC;
+    int unseen = 0;
+    for (auto& pr : probes) {
+        std::vector<float> x0(F, 19.0f), xp(F, 19.0f);
+        xp[pr[0] * BPX_W + pr[1]] = 255.0f;
+        double diff = 0;
+        std::vector<double> m[2];
+        for (int t = 0; t < 2; t++) {
+            std::vector<float> xx((long)B * F, 19.0f);
+            for (int i = 0; i < F; i++) xx[i] = (t ? xp : x0)[i];
+            h2d(x_d, xx);
+            E.e.forward(E.w, E.a, in, 0);
+            CK(cudaDeviceSynchronize());
+            m[t] = d2h(E.a->mm1.data, n1);
+        }
+        for (long i = 0; i < n1; i++) diff += fabs(m[1][i] - m[0][i]);
+        if (!(diff > 0)) { unseen++; printf("coverage: pixel (%d,%d) does not reach conv1\n", pr[0], pr[1]); }
+    }
+    printf("coverage: %d/%zu probe pixels unseen\n", unseen,
+        sizeof(probes) / sizeof(probes[0]));
+    fails += unseen;
+
+    cudaFree(x_d); cudaFree(g_d);
+    enc_destroy(&E);
+    printf("RESULT: %s\n", fails ? "FAIL" : "PASS");
+    return fails ? 1 : 0;
+}
+
+static int bench(int B_roll, int B_train, int iters) {
+    Enc E;
+    enc_create(&E, B_train, 1);
+    const int F = BPX_W * BPX_H;
+    std::vector<float> x((long)B_train * F);
+    for (auto& v : x) v = (float)(rnd() % 256);
+    precision_t *x_d, *g_d;
+    CK(cudaMalloc(&x_d, x.size() * sizeof(precision_t)));
+    CK(cudaMalloc(&g_d, (long)B_train * HID * sizeof(precision_t)));
+    h2d(x_d, x);
+    std::vector<float> g((long)B_train * HID);
+    for (auto& v : g) v = urand() - 0.5f;
+    cudaEvent_t t0, t1;
+    cudaEventCreate(&t0); cudaEventCreate(&t1);
+    auto timeit = [&](int B, bool bwd) {
+        Prec in = {.data = x_d, .shape = {B, F}};
+        Prec gp = {.data = g_d, .shape = {B, HID}};
+        for (int i = 0; i < 5; i++) {
+            E.e.forward(E.w, E.a, in, 0);
+            if (bwd) E.e.backward(E.w, E.a, gp, 0);
+        }
+        CK(cudaDeviceSynchronize());
+        cudaEventRecord(t0);
+        for (int i = 0; i < iters; i++) {
+            E.e.forward(E.w, E.a, in, 0);
+            if (bwd) E.e.backward(E.w, E.a, gp, 0);
+        }
+        cudaEventRecord(t1);
+        CK(cudaEventSynchronize(t1));
+        float ms; cudaEventElapsedTime(&ms, t0, t1);
+        return ms / iters;
+    };
+    h2d(g_d, g);
+    float f_roll = timeit(B_roll, false);
+    float f_train = timeit(B_train, false);
+    float fb_train = timeit(B_train, true);
+    printf("bench[%s,%s] rollout fwd B=%d: %.3f ms (%.1f ns/sample) | train fwd B=%d: %.3f ms | "
+        "train fwd+bwd B=%d: %.3f ms (%.1f ns/sample)\n",
+#ifdef BPX_LAYOUT_V1
+        "v1",
+#else
+        "v2",
+#endif
+        USE_BF16 ? "bf16" : "fp32", B_roll, f_roll, f_roll * 1e6 / B_roll,
+        B_train, f_train, B_train, fb_train, fb_train * 1e6 / B_train);
+    cudaFree(x_d); cudaFree(g_d);
+    enc_destroy(&E);
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    cublas_init_handle();
+    if (argc >= 2 && !strcmp(argv[1], "check")) return check();
+    if (argc >= 4 && !strcmp(argv[1], "bench"))
+        return bench(atoi(argv[2]), atoi(argv[3]), argc >= 5 ? atoi(argv[4]) : 20);
+    fprintf(stderr, "usage: %s check | bench B_ROLL B_TRAIN [iters]\n", argv[0]);
+    return 2;
+}

@@ -65,23 +65,10 @@ fi
 echo "arch=sm_$CC_CAP precision=${PREC:-bf16} gpu_mem_mib=$GPU_MEM train_extra='${TRAIN_EXTRA}'" >> "$OUT/hardware.txt"
 
 # 1. build
-build() {  # name extra_flags
+source "$SRC/research/render_less/scripts/nvcc_build.sh"
+build() {  # name extra_flags  -> ./puffer_<name>
     local name=$1; shift
-    "$CUDA_HOME/bin/nvcc" -ccbin "$CXX" -O2 --threads 4 -arch=sm_$CC_CAP -std=c++17 \
-        -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
-        -I"$CUDA_HOME/include" -I"$CUDA_HOME/include/cccl" -I"$NCCL_DIR/include" \
-        -DENV_NAME=breakout '-DPUFFER_ENV_NAME="breakout"' \
-        '-DENV_HEADER="ocean/breakout/breakout.h"' -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT \
-        $PREC "$@" \
-        -Xcompiler=-DPLATFORM_DESKTOP -Xcompiler=-fopenmp -Xcompiler=-Wno-narrowing \
-        -Xcompiler=-Wno-unreachable-code \
-        --diag-suppress=2361 --diag-suppress=111 --diag-suppress=128 \
-        src/pufferl.cu raylib-5.5_linux_amd64/lib/libraylib.a \
-        -L"$CUDA_HOME/lib64" -L"$CUDA_HOME/lib64/stubs" -L"$NCCL_DIR/lib" -L/usr/lib64 \
-        -lcudart -l:libnccl.so.2 -lnvidia-ml -lcublas -lcusolver -lcurand \
-        -lgomp -l:libGL.so.1 -lm -ldl -Xlinker=-lpthread \
-        -Xlinker=-rpath-link -Xlinker=/usr/lib64 -o "puffer_$name" \
-        > "$OUT/build_$name.log" 2>&1
+    nvcc_build "puffer_$name" src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT $PREC "$@"
 }
 log "build start"
 t0=$(date +%s)
@@ -98,6 +85,38 @@ CC="${CC_PARITY:-gcc}" PIN=$(cat PIN.txt) bash research/render_less/tests/run_pa
     > "$OUT/parity_stdout.log" 2>&1 || log "parity suite returned $?"
 grep -E 'RESULT|bench\[|identical|DIFFERS' "$OUT/parity/parity.log" | tee -a "$OUT/run.log" || true
 
+# 2b. pixel encoder: correctness vs CPU reference, coverage, v1-vs-v2 benchmark
+ENC_TEST=research/render_less/tests/encoder_check.cu
+if [ -f "$ENC_TEST" ]; then
+    log "encoder check/bench"
+    read B_ROLL B_TRAIN < <(echo "$TRAIN_EXTRA" | awk '{
+        r=4096; t=65536
+        for (i=1;i<=NF;i++) { split($i,kv,"="); if (kv[1]=="--vec.total_agents") r=kv[2];
+            if (kv[1]=="--train.minibatch_size") t=kv[2] }
+        print r, t }')
+    ENC_PX="-DBREAKOUT_PIXELS"
+    nvcc_build enc_v2 "$ENC_TEST" $ENC_PX $PREC & e1=$!
+    nvcc_build enc_v1 "$ENC_TEST" $ENC_PX $PREC '-DBPX_ENC_FILE="breakout_pixels_v1.cu"' -DBPX_LAYOUT_V1 & e2=$!
+    e3=""
+    if [ -z "$PREC" ]; then nvcc_build enc_v2_fp32 "$ENC_TEST" $ENC_PX -DPRECISION_FLOAT & e3=$!; fi
+    for p in $e1 $e2 $e3; do wait $p || log "encoder build FAILED (pid $p)"; done
+    {
+        for b in enc_v2_fp32 enc_v2 enc_v1; do
+            [ -x "./$b" ] || { echo "$b: not built"; continue; }
+            echo "== $b check"; rc=0; "./$b" check || rc=$?; echo "rc=$rc"
+        done
+        for b in enc_v1 enc_v2; do
+            [ -x "./$b" ] || continue
+            echo "== $b bench"; rc=0; "./$b" bench "$B_ROLL" "$B_TRAIN" 20 || rc=$?; echo "rc=$rc"
+        done
+    } > "$OUT/encoder_check.log" 2>&1
+    grep -E 'RESULT|bench\[|check\[|not built|FAILED|CUDA' "$OUT/encoder_check.log" | tee -a "$OUT/run.log" || true
+    if grep -q 'RESULT: FAIL' "$OUT/encoder_check.log" || ! grep -q 'RESULT: PASS' "$OUT/encoder_check.log"; then
+        log "encoder check did not pass; skipping training"
+        exit 1
+    fi
+fi
+
 # 3/4. training runs. agent step = one policy decision = frameskip (3) sim frames.
 train() {  # bin run_id steps async seed [extra...]
     local bin=$1 id=$2 steps=$3 async=$4 seed=$5; shift 5
@@ -113,15 +132,16 @@ train() {  # bin run_id steps async seed [extra...]
     echo "$id rc=$rc wall_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN{printf "%.1f", b-a}')" | tee -a "$OUT/run.log"
 }
 set +e
+# STOCK_RUNS=0 skips the state-obs reference; THREAD_SWEEP="" skips the sweep.
 for s in $SEEDS; do
-    train puffer_stock "stock-async-s$s" "$STOCK_STEPS" 1 "$s"
+    [ "${STOCK_RUNS:-1}" = 1 ] && train puffer_stock "stock-async-s$s" "$STOCK_STEPS" 1 "$s"
     train puffer_pixels "pixels-async-s$s" "$PX_STEPS" 1 "$s"
 done
 first=$(echo $SEEDS | awk '{print $1}')
-train puffer_stock "stock-sync-s$first" 20000000 0 "$first"
+[ "${STOCK_RUNS:-1}" = 1 ] && train puffer_stock "stock-sync-s$first" 20000000 0 "$first"
 train puffer_pixels "pixels-sync-s$first" 20000000 0 "$first"
 # CPU sensitivity: env workers vs. wall time (serial mode, short).
-for th in ${THREAD_SWEEP:-4 8 15}; do
+for th in ${THREAD_SWEEP-4 8 15}; do
     train puffer_pixels "pixels-sync-th$th-s$first" 10000000 0 "$first" --vec.num_threads="$th"
 done
 
