@@ -3,7 +3,7 @@
 //
 // Built by scripts/baseline_job.sh (same nvcc flags as the trainer, minus
 // -DPUFFERLIB_BUILD_MAIN and -DPUFFER_BREAKOUT so this file picks the encoder):
-// Usage: encoder_check check            (exit 1 on failure)
+// Usage: encoder_check check            (B = 16 and 17; exit 1 on failure)
 //        encoder_check bench B_ROLL B_TRAIN [iters]
 #include "../../../src/pufferl.cu"
 #include "../../../ocean/breakout/breakout_pixels.cu"
@@ -91,8 +91,7 @@ static double cosine(const std::vector<double>& a, const std::vector<double>& b)
     return (aa > 0 && bb > 0) ? ab / sqrt(aa * bb) : (aa == bb ? 1.0 : 0.0);
 }
 
-static int check() {
-    const int B = 16;
+static int check(int B) {
     Enc E;
     enc_create(&E, B, 1234);
     const int F = BPX_W * BPX_H;
@@ -307,8 +306,7 @@ static int check() {
 
     cudaFree(x_d); cudaFree(g_d);
     enc_destroy(&E);
-    printf("RESULT: %s\n", fails ? "FAIL" : "PASS");
-    return fails ? 1 : 0;
+    return fails;
 }
 
 static int bench(int B_roll, int B_train, int iters) {
@@ -359,7 +357,12 @@ static int bench(int B_roll, int B_train, int iters) {
 
 int main(int argc, char** argv) {
     cublas_init_handle();
-    if (argc >= 2 && !strcmp(argv[1], "check")) return check();
+    if (argc >= 2 && !strcmp(argv[1], "check")) {
+        // B = 17 leaves a partial warp group in the fused forward.
+        int fails = check(16) + check(17);
+        printf("RESULT: %s\n", fails ? "FAIL" : "PASS");
+        return fails ? 1 : 0;
+    }
     if (argc >= 4 && !strcmp(argv[1], "bench"))
         return bench(atoi(argv[2]), atoi(argv[3]), argc >= 5 ? atoi(argv[4]) : 20);
     fprintf(stderr, "usage: %s check | bench B_ROLL B_TRAIN [iters]\n", argv[0]);

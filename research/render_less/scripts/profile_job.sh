@@ -50,6 +50,20 @@ for name in $ARMS; do
         || log "nsys $name rc=$?"
     "$NSYS" stats --force-export=true --report cuda_gpu_kern_sum,cuda_api_sum,nvtx_sum,cuda_gpu_mem_time_sum \
         --format csv -o "$OUT/nsys/$name" "$OUT/nsys/$name.nsys-rep" > /dev/null 2>&1 || true
+    # Per-launch trace (grid/block dims, order) to attribute same-named GEMMs.
+    "$NSYS" stats --force-export=true --report cuda_gpu_trace --format csv \
+        -o "$OUT/nsys/$name" "$OUT/nsys/$name.nsys-rep" > /dev/null 2>&1 \
+        && gzip -f "$OUT/nsys/${name}_cuda_gpu_trace.csv" || true
+done
+# Encoder component benchmark per pixel arm: rollout fwd at the arm's agent
+# count, train fwd and fwd+bwd at its minibatch (encoder_check, built by the gates).
+for name in $ARMS; do
+    [ -x "./encoder_check_$name" ] || continue
+    args=" $(arm_args "$name") "
+    agents=$(echo "$args" | sed -n 's/.*--vec.total_agents=\([0-9]*\).*/\1/p')
+    mb=$(echo "$args" | sed -n 's/.*--train.minibatch_size=\([0-9]*\).*/\1/p')
+    "./encoder_check_$name" bench "${agents:-4096}" "${mb:-65536}" 50 2>&1 | sed "s/^/$name: /" \
+        | tee -a "$OUT/run.log" || true
 done
 rm -rf "$OUT/ckpt" "$OUT"/nsys/*.sqlite
 log "done"

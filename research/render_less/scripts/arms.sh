@@ -5,6 +5,8 @@
 # Arms (GPU env, --cu): stockcu = state obs; pixelscu = pixels at BPX_SCALE 6
 # (55x96); pixelscuN = pixels at BPX_SCALE N (e.g. pixelscu12 = 28x48);
 # patchcuN = BPX_SCALE N with the 8x8 patch encoder (-DBPXE_PATCH=8).
+# pixelsi2cN = pixelscuN with the previous im2col + cuBLAS conv forward
+# (-DBPXE_IM2COL), the baseline for the fused tensor-core forward.
 # Pong, CPU env (pong.h): pong = state obs; pongpxN = pixels at PPX_SCALE N
 # (pongpx10 = 54x64, pongpx16 = 34x40), same CNN encoder. Pong, GPU env
 # (pong.cu, ours): pongcu = state obs; pongpxcuN = pixels rendered on the GPU.
@@ -16,6 +18,7 @@ arm_flags() {
         stockcu) echo "" ;;
         pixelscu) echo "-DBREAKOUT_PIXELS" ;;
         pixelscu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu}" ;;
+        pixelsi2c[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelsi2c} -DBPXE_IM2COL" ;;
         patchcu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#patchcu} -DBPXE_PATCH=8" ;;
         pong|pongcu) echo "" ;;
         pongpxcu[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu}" ;;

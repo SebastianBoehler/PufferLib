@@ -195,6 +195,152 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_col2im2(
         out[i] = o;
     }
 }
+
+// Fused conv1 -> ReLU -> conv2 -> ReLU forward on tensor cores (mma.sync
+// m16n8k16 bf16, fp32 accumulate; inline PTX as in ocean/minimal/minimal.cu),
+// with no im2col buffers in global memory. One warp per sample: the scaled,
+// zero-padded frame and the conv1 activations stay in shared memory; conv1
+// is an implicit GEMM (rows = output positions, k = (kh, kw)), conv2 likewise
+// (k-step s = (kh, kw) = (s / 4, s % 4) over 16 input channels). Values are
+// rounded to bf16 where the im2col path stores them (scaled input, conv
+// outputs), so only the fp32 summation order differs from cuBLAS. Writes mm1
+// (pre-ReLU, for the backward pass) when non-NULL and flat = relu(conv2).
+#define BPXE_ACT_S 20     // act1 row stride (bf16): conflict-free conv2 A loads
+#define BPXE_W2_S 132     // W2 row stride (bf16 pairs): conflict-free B loads
+#define BPXE_MT1 ((BPXE_C1_SPATIAL + 15) / 16)
+#define BPXE_MT2 ((BPXE_C2_SPATIAL + 15) / 16)
+#define BPXE_WARP_BYTES (2 * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_ACT_S))
+#define BPXE_WARPS_FIT ((49152 - 4 * BPXE_C2_OC * BPXE_W2_S) / BPXE_WARP_BYTES)
+#define BPXE_WARPS (BPXE_WARPS_FIT >= 4 ? 4 : BPXE_WARPS_FIT)
+static_assert(BPXE_WARPS >= 1, "frame too large for the fused conv smem tile");
+static_assert(BPXE_C1_OC == 16 && BPXE_C1_COL_W == 64 && BPXE_C2_COL_W == 256
+    && BPXE_C2_OC == 32 && BPXE_IN_W % 2 == 0, "bpxe_conv_fwd tile shapes");
+
+__device__ __forceinline__ unsigned bpxe_pack(float a, float b) {
+    __nv_bfloat162 p = __floats2bfloat162_rn(a, b);
+    return *(unsigned*)&p;
+}
+
+__device__ __forceinline__ unsigned bpxe_ld2(const __nv_bfloat16* p) {
+    return *(const unsigned*)p;
+}
+
+__device__ __forceinline__ void bpxe_mma(float c[4], unsigned a0, unsigned a1, unsigned a2,
+        unsigned a3, unsigned b0, unsigned b1) {
+    asm volatile(
+        "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
+        "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};\n"
+        : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
+        : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(b0), "r"(b1));
+}
+
+__device__ __forceinline__ float bpxe_round(float v) {
+    return __bfloat162float(__float2bfloat16(v));
+}
+
+__global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
+        const precision_t* __restrict__ in, const precision_t* __restrict__ w1,
+        const precision_t* __restrict__ w2, precision_t* __restrict__ mm1,
+        precision_t* __restrict__ flat, int B) {
+    __shared__ unsigned w2s[BPXE_C2_OC * BPXE_W2_S];
+    __shared__ __align__(16) __nv_bfloat16 frames[BPXE_WARPS][BPXE_IN_H * BPXE_IN_W];
+    __shared__ __align__(16) __nv_bfloat16 acts[BPXE_WARPS][BPXE_C1_SPATIAL * BPXE_ACT_S];
+    for (int i = threadIdx.x; i < BPXE_C2_OC * 128; i += blockDim.x) {
+        int n = i / 128, k = 2 * (i % 128);
+        w2s[n * BPXE_W2_S + k / 2] = bpxe_pack(to_float(w2[n * 256 + k]),
+            to_float(w2[n * 256 + k + 1]));
+    }
+    __syncthreads();
+    int warp = threadIdx.x / 32, lane = threadIdx.x % 32;
+    int g = lane >> 2, t = lane & 3;
+    __nv_bfloat16* fr = frames[warp];
+    __nv_bfloat16* act = acts[warp];
+    // conv1 B fragments (W1 is [16][64]) for all 4 k-steps and both n-tiles.
+    unsigned w1f[4][2][2];
+    for (int s = 0; s < 4; s++) {
+        for (int n = 0; n < 2; n++) {
+            const precision_t* r = w1 + (8 * n + g) * 64 + 16 * s + 2 * t;
+            w1f[s][n][0] = bpxe_pack(to_float(r[0]), to_float(r[1]));
+            w1f[s][n][1] = bpxe_pack(to_float(r[8]), to_float(r[9]));
+        }
+    }
+    for (long b = (long)blockIdx.x * BPXE_WARPS + warp; b < B;
+            b += (long)gridDim.x * BPXE_WARPS) {
+        const precision_t* src = in + b * BPXE_FRAME;
+        for (int i = lane; i < BPXE_IN_H * BPXE_IN_W; i += 32) {
+            int r = i / BPXE_IN_W, c = i - r * BPXE_IN_W;
+            float v = r < BPX_H && c < BPX_W ? to_float(src[r * BPX_W + c]) * (1.0f / 255.0f) : 0.0f;
+            fr[i] = __float2bfloat16(v);
+        }
+        __syncwarp();
+        for (int mt = 0; mt < BPXE_MT1; mt++) {
+            int p0 = mt * 16 + g, p1 = p0 + 8;
+            int q0 = p0 < BPXE_C1_SPATIAL ? p0 : BPXE_C1_SPATIAL - 1;
+            int q1 = p1 < BPXE_C1_SPATIAL ? p1 : BPXE_C1_SPATIAL - 1;
+            const __nv_bfloat16* f0 = fr + (q0 / BPXE_C1_OW) * BPXE_C1_S * BPXE_IN_W
+                + (q0 % BPXE_C1_OW) * BPXE_C1_S + 2 * t;
+            const __nv_bfloat16* f1 = fr + (q1 / BPXE_C1_OW) * BPXE_C1_S * BPXE_IN_W
+                + (q1 % BPXE_C1_OW) * BPXE_C1_S + 2 * t;
+            float c[2][4] = {};
+            for (int s = 0; s < 4; s++) {
+                int o = 2 * s * BPXE_IN_W;  // rows kh = 2s (k < 8) and 2s + 1 (k >= 8)
+                unsigned a0 = bpxe_ld2(f0 + o), a1 = bpxe_ld2(f1 + o);
+                unsigned a2 = bpxe_ld2(f0 + o + BPXE_IN_W), a3 = bpxe_ld2(f1 + o + BPXE_IN_W);
+                bpxe_mma(c[0], a0, a1, a2, a3, w1f[s][0][0], w1f[s][0][1]);
+                bpxe_mma(c[1], a0, a1, a2, a3, w1f[s][1][0], w1f[s][1][1]);
+            }
+            for (int n = 0; n < 2; n++) {
+                int ch = 8 * n + 2 * t;
+                for (int h = 0; h < 2; h++) {
+                    int p = h ? p1 : p0;
+                    if (p >= BPXE_C1_SPATIAL) {
+                        continue;
+                    }
+                    float v0 = bpxe_round(c[n][2 * h]), v1 = bpxe_round(c[n][2 * h + 1]);
+                    if (mm1) {
+                        mm1[(b * BPXE_C1_SPATIAL + p) * 16 + ch] = from_float(v0);
+                        mm1[(b * BPXE_C1_SPATIAL + p) * 16 + ch + 1] = from_float(v1);
+                    }
+                    *(unsigned*)(act + p * BPXE_ACT_S + ch) = bpxe_pack(fmaxf(v0, 0.0f),
+                        fmaxf(v1, 0.0f));
+                }
+            }
+        }
+        __syncwarp();
+        for (int mt = 0; mt < BPXE_MT2; mt++) {
+            int p0 = mt * 16 + g, p1 = p0 + 8;
+            int q0 = p0 < BPXE_C2_SPATIAL ? p0 : BPXE_C2_SPATIAL - 1;
+            int q1 = p1 < BPXE_C2_SPATIAL ? p1 : BPXE_C2_SPATIAL - 1;
+            const __nv_bfloat16* x0 = act + ((q0 / BPXE_C2_OW) * BPXE_C2_S * BPXE_C1_OW
+                + (q0 % BPXE_C2_OW) * BPXE_C2_S) * BPXE_ACT_S + 2 * t;
+            const __nv_bfloat16* x1 = act + ((q1 / BPXE_C2_OW) * BPXE_C2_S * BPXE_C1_OW
+                + (q1 % BPXE_C2_OW) * BPXE_C2_S) * BPXE_ACT_S + 2 * t;
+            float c[4][4] = {};
+            for (int s = 0; s < 16; s++) {
+                int o = ((s / 4) * BPXE_C1_OW + s % 4) * BPXE_ACT_S;
+                unsigned a0 = bpxe_ld2(x0 + o), a1 = bpxe_ld2(x1 + o);
+                unsigned a2 = bpxe_ld2(x0 + o + 8), a3 = bpxe_ld2(x1 + o + 8);
+                for (int n = 0; n < 4; n++) {
+                    const unsigned* wr = w2s + (8 * n + g) * BPXE_W2_S + 8 * s + t;
+                    bpxe_mma(c[n], a0, a1, a2, a3, wr[0], wr[4]);
+                }
+            }
+            for (int n = 0; n < 4; n++) {
+                int ch = 8 * n + 2 * t;
+                for (int h = 0; h < 2; h++) {
+                    int p = h ? p1 : p0;
+                    if (p >= BPXE_C2_SPATIAL) {
+                        continue;
+                    }
+                    precision_t* o = flat + b * BPXE_FLAT + p * BPXE_C2_OC + ch;
+                    o[0] = from_float(fmaxf(bpxe_round(c[n][2 * h]), 0.0f));
+                    o[1] = from_float(fmaxf(bpxe_round(c[n][2 * h + 1]), 0.0f));
+                }
+            }
+        }
+        __syncwarp();
+    }
+}
 #endif
 
 __global__ void bpxe_relu(precision_t* __restrict__ x, long n) {
@@ -219,12 +365,13 @@ static inline int bpxe_grid(long n) {
 
 struct BpxEncoderWeights {
     Prec conv1_w, conv2_w, proj_w;
-    int obs_size, hidden;
+    int obs_size, hidden, conv_blocks;
 };
 
 // mm1: conv1 pre-activation rows (B*S1, 16). mm2: conv2 post-ReLU rows
 // (B*S2, 32) == flat (B, FLAT). g1/g2: their gradients in the same layout.
 struct BpxEncoderActivations {
+    Prec in;  // forward input, kept for the backward im2col (as encoder_forward's saved_input)
     Prec col1, mm1, g1;
     Prec col2, mm2, g2;
     Prec out;
@@ -237,6 +384,13 @@ static Prec bpx_encoder_forward(void* w, void* activations, Prec input,
     BpxEncoderActivations* a = (BpxEncoderActivations*)activations;
     int B = input.shape[0];
 
+#if !defined(BPXE_PATCH) && !defined(BPXE_IM2COL)
+    a->in = input;
+    int blocks = (B + BPXE_WARPS - 1) / BPXE_WARPS;
+    bpxe_conv_fwd<<<blocks < ew->conv_blocks ? blocks : ew->conv_blocks, BPXE_WARPS * 32, 0,
+        stream>>>(input.data, ew->conv1_w.data, ew->conv2_w.data, a->mm1.data, a->mm2.data, B);
+    Prec flat = {.data = a->mm2.data, .shape = {B, BPXE_FLAT}};
+#else
     bpxe_im2col1<<<B, BLOCK_SIZE, 0, stream>>>(input.data, a->col1.data);
     Prec c1_col = {.data = a->col1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
     Prec c1_mm = {.data = a->mm1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_OC}};
@@ -254,6 +408,7 @@ static Prec bpx_encoder_forward(void* w, void* activations, Prec input,
     long n2 = (long)B * BPXE_FLAT;
     bpxe_relu<<<bpxe_grid(n2), BLOCK_SIZE, 0, stream>>>(a->mm2.data, n2);
     Prec flat = {.data = a->mm2.data, .shape = {B, BPXE_FLAT}};
+#endif
 #endif
 
     Prec out = {.data = a->out.data, .shape = {B, ew->hidden}};
@@ -290,6 +445,11 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
     bpxe_relu_backward<<<bpxe_grid(n2), BLOCK_SIZE, 0, stream>>>(
         a->g2.data, a->mm2.data, n2);
 
+#ifndef BPXE_IM2COL
+    // The fused forward kept no im2col buffers: build them for the weight grads.
+    bpxe_im2col1<<<B, BLOCK_SIZE, 0, stream>>>(a->in.data, a->col1.data);
+    bpxe_im2col2<<<B, BLOCK_SIZE, 0, stream>>>(a->mm1.data, a->col2.data);
+#endif
     // g2 is already in GEMM row layout (B*S2, OC2).
     Prec g2 = {.data = a->g2.data, .shape = {B * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     Prec col2 = {.data = a->col2.data, .shape = {B * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
@@ -363,15 +523,20 @@ static void bpx_encoder_reg_rollout(void* w, void* activations, Allocator* alloc
         int B) {
     BpxEncoderWeights* ew = (BpxEncoderWeights*)w;
     BpxEncoderActivations* a = (BpxEncoderActivations*)activations;
+    a->out = {.shape = {B, ew->hidden}};
+#if defined(BPXE_PATCH) || defined(BPXE_IM2COL)
     a->col1 = {.shape = {B * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
     a->mm1 = {.shape = {B * BPXE_C1_SPATIAL, BPXE_C1_OC}};
-    a->out = {.shape = {B, ew->hidden}};
     alloc_register(alloc, &a->col1);
     alloc_register(alloc, &a->mm1);
+#endif
 #ifndef BPXE_PATCH
+#ifdef BPXE_IM2COL
     a->col2 = {.shape = {B * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
-    a->mm2 = {.shape = {B * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     alloc_register(alloc, &a->col2);
+#endif
+    // Fused forward in rollout: mm1 stays unregistered (NULL), only flat is stored.
+    a->mm2 = {.shape = {B * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     alloc_register(alloc, &a->mm2);
 #endif
     alloc_register(alloc, &a->out);
@@ -383,6 +548,10 @@ static void* bpx_encoder_create_weights(void* self) {
     ew->obs_size = e->in_dim;
     ew->hidden = e->out_dim;
     assert(ew->obs_size == BPX_W * BPX_H);
+    int dev, sms;
+    cudaGetDevice(&dev);
+    cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
+    ew->conv_blocks = 8 * sms;  // fused forward: grid cap, warps loop over samples
     return ew;
 }
 
