@@ -36,3 +36,12 @@ separate table.
 rendering result, not a learning result. Generality needs a second task.
 
 Job: `scripts/ttt_job.sh`. Analysis: `scripts/ttt.py RESULTS_DIR`.
+
+## Amendment 1 (2026-12-13, after job 3228258, before the runs it adds)
+
+Two horizons were too coarse: each arm's best horizon decides its result
+(scale 12 failed at 55M and won at 200M). Added grid: 40M, 70M, 100M for
+stock, scale 8 and scale 12, same seeds, target and eval. An arm's result is
+its best horizon by median time to target over all horizons tried, and the
+table names the horizon. Choosing the best of several horizons favours every
+arm the same way; the per-horizon numbers stay in the results.
