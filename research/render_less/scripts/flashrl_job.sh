@@ -27,6 +27,17 @@ case "${FLASHRL_MODE:-run}" in
 setup)
     setup
     ;;
+trainpy)
+    # Cross-check of flashrl_ram.py: FlashRL's own train.py with its RAM config.
+    export FLASHRL_ARCH=${FLASHRL_ARCH:-sm_$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0} | head -1 | tr -d .)}
+    cd "$FRL"
+    for seed in 1 2 3; do
+        log "train.py --env AtariPong -c ram --seed $seed"
+        "$VENV/bin/python" train.py --env AtariPong -c ram --seed $seed --play_time none \
+            --plots none --log "$OUT/trainpy_ram_s$seed" > "$OUT/trainpy_ram_s$seed.txt" 2>&1 || log "rc=$?"
+        tail -c 600 "$OUT/trainpy_ram_s$seed.txt" | tr '\r' '\n' | tail -3 | tee -a "$OUT/run.log"
+    done
+    ;;
 run)
     # The CPU queue can be slow: a run job sets up the venv itself when it is missing.
     [ -x "$VENV/bin/pip" ] && [ -d "$FRL" ] || setup
