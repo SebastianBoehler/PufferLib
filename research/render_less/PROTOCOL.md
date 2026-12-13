@@ -53,3 +53,14 @@ embedding of non-overlapping 8×8 patches, 16 channels, ReLU, linear, ReLU)
 on the same pixels at BPX_SCALE N. Same target, eval, seeds and horizon grid
 rules. It must pass the same encoder check against a double-precision
 reference before training.
+
+## Amendment 3 (2026-12-13, before the sweeps)
+
+Hyperparameters may be tuned, the same way for every arm compared: PufferLib's
+Protein sweep (`scripts/sweep_job.sh`), cost = training uptime, same sweep space
+(`config/default.ini` + `config/breakout.ini` `[sweep.*]`, frameskip pinned at
+3), 150 trials per arm, train seed 1 (not an evaluation seed), cost cap 10 s
+(stock) / 60 s (pixels, ~5x each arm's untuned best). The picked config is the
+fastest trial with final training score ≥ 820 (`scripts/sweep_best.py`). It is
+then evaluated exactly as above on seeds 73-77 over the horizon grid plus the
+picked trial's own horizon. Tuned and untuned results are both reported.

@@ -1,0 +1,62 @@
+#!/bin/bash
+# Protein hyperparameter sweep per arm, cost = training uptime (PufferLib's
+# built-in `sweep` mode), then sweep_best.py picks the fastest config that
+# reached the score. Tuning only: claims come from ttt_job.sh on seeds 73-77
+# with the picked config (configs/<arm>-tuned.args).
+# Submit: JOB_SCRIPT=sweep_job.sh ARMS="stockcu pixelscu12" submit_galvani.sh sweep
+#
+# Same sweep space for every arm: config/default.ini + config/breakout.ini
+# [sweep.*] sections, except env.frameskip, which is pinned at 3 here (it
+# changes the game, and stock's tuned value is 3). Each arm gets the same
+# number of trials; the cost cap scales with the arm's untuned time to target.
+# Trials train with seed 1, outside the evaluation seeds 73-77.
+set -euo pipefail
+STAGE=$(cd "$1" && pwd)
+SRC="$STAGE/source"
+OUT="$STAGE/results"
+mkdir -p "$OUT/logs" "$OUT/ckpt"
+cd "$SRC"
+
+CUDA_HOME=${CUDA_HOME:-/usr/local/cuda-12.8}
+CXX=${CXX:-g++}
+NCCL_DIR=${NCCL_DIR:?set NCCL_DIR}
+ARMS=${ARMS:-"stockcu pixelscu12"}
+SWEEP_RUNS=${SWEEP_RUNS:-150}
+export LD_LIBRARY_PATH="$NCCL_DIR/lib:$CUDA_HOME/lib64:${TOOLCHAIN_LIB:-}:${LD_LIBRARY_PATH:-}"
+unset OMP_NUM_THREADS
+log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
+max_cost() {  # seconds: ~5x the arm's untuned best median time to 800
+    case "${1%%-*}" in
+        stockcu) echo 10 ;;
+        *) echo 60 ;;
+    esac
+}
+{
+    echo "date_utc: $(date -u +%FT%TZ)  host: $(hostname)  slurm_job: ${SLURM_JOB_ID:-none}"
+    echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0})"
+    cat "$SRC/COMMIT.txt"
+    echo "arms=$ARMS sweep_runs=$SWEEP_RUNS"
+} > "$OUT/hardware.txt" 2>&1
+cat "$OUT/hardware.txt"
+CC_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0} | head -1 | tr -d .)
+
+source "$SRC/research/render_less/scripts/arms.sh"
+build_and_gate $ARMS
+
+# Pin frameskip: drop its sweep section from this staged copy only.
+awk '/^\[sweep\.env\.frameskip\]/{skip=1; next} /^\[/{skip=0} !skip' config/breakout.ini \
+    > breakout.ini.tmp && mv breakout.ini.tmp config/breakout.ini
+grep -q 'sweep.env.frameskip' config/breakout.ini && { log "frameskip still swept"; exit 1; }
+log "sweep space: $(grep -ho '^\[sweep\.[a-z_]*\.[a-z_]*\]' config/default.ini config/breakout.ini | sort -u | tr '\n' ' ')"
+
+set +e
+for name in $ARMS; do
+    log "sweep $name (runs=$SWEEP_RUNS max_cost=$(max_cost "$name"))"
+    timeout 5400 "./puffer_$name" sweep --base.async=0 --base.eval_episodes=0 --base.seed=1 \
+        --base.log_dir="$OUT/logs/$name" --base.checkpoint_dir="$OUT/ckpt" \
+        --sweep.max_runs="$SWEEP_RUNS" --sweep.max_suggestion_cost="$(max_cost "$name")" \
+        --sweep.gpus=1 > "$OUT/sweep_$name.log" 2>&1
+    log "sweep $name rc=$? runs=$(grep -c '^sweep run=' "$OUT/sweep_$name.log")"
+    rm -rf "$OUT/ckpt"
+done
+log "done"

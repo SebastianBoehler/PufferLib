@@ -7,9 +7,7 @@
 # EVAL_EPISODES episodes from a different seed. ttt.py turns the scores plus the
 # dashboard uptime into time/steps to the target.
 #
-# Arms (GPU env, --cu): stockcu = state obs; pixelscu = pixels at BPX_SCALE 6
-# (55x96); pixelscuN = pixels at BPX_SCALE N (e.g. pixelscu12 = 28x48);
-# patchcuN = BPX_SCALE N with the 8x8 patch encoder (-DBPXE_PATCH=8).
+# Arms: see arms.sh.
 set -euo pipefail
 STAGE=$(cd "$1" && pwd)
 SRC="$STAGE/source"
@@ -29,15 +27,6 @@ EVAL_STRIDE=${EVAL_STRIDE:-4}        # coarse pass over every 4th checkpoint, th
 TARGET=${TARGET:-800}
 RUN_TIMEOUT=${RUN_TIMEOUT:-900}
 ARMS=${ARMS:-"stockcu pixelscu"}
-arm_flags() {
-    case "$1" in
-        stockcu) echo "" ;;
-        pixelscu) echo "-DBREAKOUT_PIXELS" ;;
-        pixelscu[0-9]*) echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${1#pixelscu}" ;;
-        patchcu[0-9]*) echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${1#patchcu} -DBPXE_PATCH=8" ;;
-        *) echo "unknown arm $1" >&2; exit 1 ;;
-    esac
-}
 export LD_LIBRARY_PATH="$NCCL_DIR/lib:$CUDA_HOME/lib64:${TOOLCHAIN_LIB:-}:${LD_LIBRARY_PATH:-}"
 unset OMP_NUM_THREADS
 
@@ -54,42 +43,8 @@ cat "$OUT/hardware.txt"
 CC_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0} | head -1 | tr -d .)
 [ "$CC_CAP" -ge 80 ] || { log "needs bf16 (sm_80+)"; exit 1; }
 
-source "$SRC/research/render_less/scripts/nvcc_build.sh"
-log "build start"
-pids=()
-for name in $ARMS; do
-    flags=$(arm_flags "$name")
-    NVCC_ENV_HEADER=ocean/breakout/breakout.cu nvcc_build "puffer_$name" src/pufferl.cu \
-        -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT $flags & pids+=($!)
-done
-for p in "${pids[@]}"; do wait "$p" || { log "build FAILED (see $OUT/build_puffer_*.log)"; exit 1; }; done
-log "build ok"
-
-# Gates, per pixel arm (its own -D flags): the GPU renderer matches the CPU
-# rasterizer byte for byte, and the encoder matches its CPU reference.
-for name in $ARMS; do
-    flags=$(arm_flags "$name")
-    case "$flags" in *BREAKOUT_PIXELS*) ;; *) continue ;; esac
-    "${CC_PARITY:-gcc}" -O2 -std=gnu11 -Wno-unused-function -DPLATFORM_DESKTOP $flags \
-        -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
-        -c research/render_less/tests/cpu_ref_render.c -o "cpu_ref_$name.o" \
-        > "$OUT/build_cpu_ref_$name.log" 2>&1 || { log "cpu_ref_render build FAILED ($name)"; exit 1; }
-    nvcc_build "gpu_render_check_$name" research/render_less/tests/gpu_render_check.cu $flags \
-        "cpu_ref_$name.o" || { log "gpu_render_check build FAILED ($name)"; exit 1; }
-    nvcc_build "encoder_check_$name" research/render_less/tests/encoder_check.cu $flags \
-        || { log "encoder_check build FAILED ($name)"; exit 1; }
-    rc=0; "./gpu_render_check_$name" 512 3000 > "$OUT/gpu_render_check_$name.log" 2>&1 || rc=$?
-    grep -E 'gpu==cpu|bench:|RESULT' "$OUT/gpu_render_check_$name.log" | sed "s/^/$name: /" \
-        | tee -a "$OUT/run.log" || true
-    if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/gpu_render_check_$name.log"; then
-        log "gpu render check did not pass ($name); stopping"; exit 1
-    fi
-    rc=0; "./encoder_check_$name" check > "$OUT/encoder_check_$name.log" 2>&1 || rc=$?
-    grep -E 'check|RESULT' "$OUT/encoder_check_$name.log" | sed "s/^/$name: /" | tee -a "$OUT/run.log" || true
-    if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/encoder_check_$name.log"; then
-        log "encoder check did not pass ($name); stopping"; exit 1
-    fi
-done
+source "$SRC/research/render_less/scripts/arms.sh"
+build_and_gate $ARMS
 
 set +e
 failed=0
@@ -104,7 +59,7 @@ for s in $SEEDS; do
                 --base.async=0 --train.total_timesteps="$h" \
                 --base.checkpoint_interval="$CKPT_EPOCHS" --base.eval_episodes=0 \
                 --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" --sweep.downsample=64 \
-                > "$OUT/logs/$id.stdout" 2>&1
+                $(arm_args "$name") > "$OUT/logs/$id.stdout" 2>&1
             rc=$?
             echo "$id rc=$rc wall_s=$(awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}')" \
                 | tee -a "$OUT/run.log"
@@ -118,7 +73,8 @@ done
 # checkpoints before the first coarse pass, in order, until one reaches TARGET.
 evalc() {  # bin ckpt seed csv
     local line
-    line=$(timeout 600 "./$1" eval "$2" --headless --base.eval_episodes="$EVAL_EPISODES" \
+    line=$(timeout 600 "./$1" eval "$2" --headless $(arm_args "${1#puffer_}") \
+        --base.eval_episodes="$EVAL_EPISODES" \
         --base.eval_agents="$EVAL_AGENTS" --train.minibatch_size=$((EVAL_AGENTS * 32)) \
         --base.seed="$3" 2>&1 | grep CUDA_EVAL | tail -1)
     local step=$(basename "$2" .bin)
