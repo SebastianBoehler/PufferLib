@@ -1,0 +1,530 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:  45%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate        0ms   0%    Losses      -0.005    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.009    │
+│ Steps            131.1K      Env           0ms   0%    value        0.003    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      1.088    │
+│ Epoch                 1    Train          17ms 100%    old_kl       0.000    │
+│ Uptime             28ms      Model        16ms  94%    kl           0.000    │
+│ To go         21s 501ms      Misc          1ms   5%    clipfrac     0.000    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      243ms  39%    Losses       0.049    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps              2.9M      Env           0ms   0%    value        0.016    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      1.028    │
+│ Epoch                22    Train         366ms  60%    old_kl       0.001    │
+│ Uptime            647ms      Model       346ms  56%    kl           0.001    │
+│ To go         21s 789ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.002   score                         1.670    │
+│ episode_return                1.670   episode_length              666.332    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      244ms  40%    Losses       0.045    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.003    │
+│ Steps              5.6M      Env           0ms   0%    value        0.015    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.900    │
+│ Epoch                43    Train         362ms  59%    old_kl       0.017    │
+│ Uptime         1s 262ms      Model       343ms  56%    kl           0.017    │
+│ To go         21s 062ms      Misc         20ms   3%    clipfrac     0.006    │
+│                                                                              │
+│ perf                          0.008   score                         6.672    │
+│ episode_return                6.672   episode_length             1200.573    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      244ms  40%    Losses       0.068    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.001    │
+│ Steps              8.4M      Env           0ms   0%    value        0.021    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.637    │
+│ Epoch                64    Train         359ms  59%    old_kl       0.040    │
+│ Uptime         1s 870ms      Model       339ms  56%    kl           0.040    │
+│ To go         20s 222ms      Misc         20ms   3%    clipfrac     0.018    │
+│                                                                              │
+│ perf                          0.069   score                        60.029    │
+│ episode_return               60.029   episode_length             2777.894    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0           🐡     GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  40%    Losses       0.128    │
+│ Params            31.9K      Model         0ms   0%    policy       0.001    │
+│ Steps             11.1M      Env           0ms   0%    value        0.037    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.593    │
+│ Epoch                85    Train         355ms  59%    old_kl       0.042    │
+│ Uptime         2s 471ms      Model       335ms  56%    kl           0.041    │
+│ To go         19s 377ms      Misc         20ms   3%    clipfrac     0.018    │
+│                                                                              │
+│ perf                          0.272   score                       234.926    │
+│ episode_return              234.926   episode_length             5112.135    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0          🐡      GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  40%    Losses       0.135    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             13.9M      Env           0ms   0%    value        0.040    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.547    │
+│ Epoch               106    Train         355ms  59%    old_kl       0.049    │
+│ Uptime         3s 073ms      Model       336ms  56%    kl           0.048    │
+│ To go         18s 784ms      Misc         20ms   3%    clipfrac     0.020    │
+│                                                                              │
+│ perf                          0.396   score                       342.120    │
+│ episode_return              342.120   episode_length             6371.121    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0         🐡       GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      243ms  40%    Losses       0.096    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             16.6M      Env           0ms   0%    value        0.028    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.579    │
+│ Epoch               127    Train         357ms  59%    old_kl       0.031    │
+│ Uptime         3s 677ms      Model       338ms  56%    kl           0.031    │
+│ To go         18s 291ms      Misc         20ms   3%    clipfrac     0.013    │
+│                                                                              │
+│ perf                          0.455   score                       393.276    │
+│ episode_return              393.276   episode_length             7482.100    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0        🐡        GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  40%    Losses       0.130    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             19.4M      Env           0ms   0%    value        0.038    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.593    │
+│ Epoch               148    Train         356ms  59%    old_kl       0.035    │
+│ Uptime         4s 279ms      Model       336ms  56%    kl           0.035    │
+│ To go         17s 576ms      Misc         20ms   3%    clipfrac     0.015    │
+│                                                                              │
+│ perf                          0.449   score                       387.591    │
+│ episode_return              387.591   episode_length             7572.893    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0       🐡         GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      239ms  39%    Losses       0.145    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             22.2M      Env           0ms   0%    value        0.042    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.579    │
+│ Epoch               169    Train         359ms  60%    old_kl       0.035    │
+│ Uptime         4s 881ms      Model       339ms  56%    kl           0.035    │
+│ To go         17s 019ms      Misc         20ms   3%    clipfrac     0.015    │
+│                                                                              │
+│ perf                          0.464   score                       400.555    │
+│ episode_return              400.555   episode_length             7663.737    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0      🐡          GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  40%    Losses       0.095    │
+│ Params            31.9K      Model         0ms   0%    policy       0.001    │
+│ Steps             24.9M      Env           0ms   0%    value        0.028    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.630    │
+│ Epoch               190    Train         358ms  59%    old_kl       0.030    │
+│ Uptime         5s 485ms      Model       339ms  56%    kl           0.030    │
+│ To go         16s 442ms      Misc         20ms   3%    clipfrac     0.012    │
+│                                                                              │
+│ perf                          0.480   score                       414.950    │
+│ episode_return              414.950   episode_length             8109.170    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0     🐡           GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  40%    Losses       0.085    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             27.7M      Env           0ms   0%    value        0.025    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.639    │
+│ Epoch               211    Train         356ms  59%    old_kl       0.025    │
+│ Uptime         6s 087ms      Model       337ms  56%    kl           0.025    │
+│ To go         15s 799ms      Misc         20ms   3%    clipfrac     0.010    │
+│                                                                              │
+│ perf                          0.509   score                       439.452    │
+│ episode_return              439.452   episode_length             8802.319    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0    🐡            GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  39%    Losses       0.102    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             30.4M      Env           0ms   0%    value        0.030    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.674    │
+│ Epoch               232    Train         363ms  60%    old_kl       0.023    │
+│ Uptime         6s 695ms      Model       343ms  56%    kl           0.022    │
+│ To go         15s 350ms      Misc         20ms   3%    clipfrac     0.009    │
+│                                                                              │
+│ perf                          0.575   score                       496.681    │
+│ episode_return              496.681   episode_length             9721.006    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0   🐡             GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      238ms  40%    Losses       0.111    │
+│ Params            31.9K      Model         0ms   0%    policy       0.001    │
+│ Steps             33.2M      Env           0ms   0%    value        0.033    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.661    │
+│ Epoch               253    Train         357ms  59%    old_kl       0.025    │
+│ Uptime         7s 296ms      Model       338ms  56%    kl           0.025    │
+│ To go         14s 552ms      Misc         20ms   3%    clipfrac     0.010    │
+│                                                                              │
+│ perf                          0.612   score                       528.401    │
+│ episode_return              528.401   episode_length            10259.463    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0  🐡              GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.092    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             35.9M      Env           0ms   0%    value        0.027    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.666    │
+│ Epoch               274    Train         363ms  60%    old_kl       0.030    │
+│ Uptime         7s 904ms      Model       343ms  56%    kl           0.030    │
+│ To go         14s 131ms      Misc         20ms   3%    clipfrac     0.011    │
+│                                                                              │
+│ perf                          0.589   score                       509.060    │
+│ episode_return              509.060   episode_length            10260.308    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0 🐡               GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  40%    Losses       0.095    │
+│ Params            31.9K      Model         0ms   0%    policy       0.001    │
+│ Steps             38.7M      Env           0ms   0%    value        0.028    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.661    │
+│ Epoch               295    Train         358ms  59%    old_kl       0.025    │
+│ Uptime         8s 508ms      Model       339ms  56%    kl           0.025    │
+│ To go         13s 430ms      Misc         20ms   3%    clipfrac     0.010    │
+│                                                                              │
+│ perf                          0.619   score                       534.895    │
+│ episode_return              534.895   episode_length            10784.065    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0🐡                GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  40%    Losses       0.097    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             41.4M      Env           0ms   0%    value        0.029    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.656    │
+│ Epoch               316    Train         357ms  59%    old_kl       0.020    │
+│ Uptime         9s 110ms      Model       337ms  56%    kl           0.020    │
+│ To go         12s 785ms      Misc         20ms   3%    clipfrac     0.008    │
+│                                                                              │
+│ perf                          0.740   score                       639.267    │
+│ episode_return              639.267   episode_length            12006.875    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      239ms  40%    Losses       0.096    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             44.2M      Env           0ms   0%    value        0.029    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.673    │
+│ Epoch               337    Train         356ms  59%    old_kl       0.016    │
+│ Uptime         9s 710ms      Model       337ms  56%    kl           0.016    │
+│ To go         12s 148ms      Misc         20ms   3%    clipfrac     0.006    │
+│                                                                              │
+│ perf                          0.861   score                       743.861    │
+│ episode_return              743.861   episode_length            13637.962    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  40%    Losses       0.088    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             46.9M      Env           0ms   0%    value        0.026    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.691    │
+│ Epoch               358    Train         357ms  59%    old_kl       0.017    │
+│ Uptime        10s 312ms      Model       337ms  56%    kl           0.017    │
+│ To go         11s 580ms      Misc         20ms   3%    clipfrac     0.006    │
+│                                                                              │
+│ perf                          0.892   score                       770.328    │
+│ episode_return              770.328   episode_length            14247.018    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  40%    Losses       0.091    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             49.7M      Env           0ms   0%    value        0.027    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.691    │
+│ Epoch               379    Train         359ms  59%    old_kl       0.013    │
+│ Uptime        10s 915ms      Model       339ms  56%    kl           0.013    │
+│ To go         11s 003ms      Misc         20ms   3%    clipfrac     0.005    │
+│                                                                              │
+│ perf                          0.897   score                       775.177    │
+│ episode_return              775.177   episode_length            14418.742    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      239ms  39%    Losses       0.088    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             52.4M      Env           0ms   0%    value        0.026    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.693    │
+│ Epoch               400    Train         361ms  60%    old_kl       0.013    │
+│ Uptime        11s 523ms      Model       341ms  56%    kl           0.013    │
+│ To go         10s 481ms      Misc         20ms   3%    clipfrac     0.005    │
+│                                                                              │
+│ perf                          0.915   score                       790.222    │
+│ episode_return              790.222   episode_length            14222.321    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0           🐡     GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.085    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             55.2M      Env           0ms   0%    value        0.026    │
+│ SPS                4.6M      Copy          0ms   0%    entropy      0.703    │
+│ Epoch               421    Train         360ms  60%    old_kl       0.011    │
+│ Uptime        12s 128ms      Model       341ms  56%    kl           0.011    │
+│ To go          9s 820ms      Misc         20ms   3%    clipfrac     0.004    │
+│                                                                              │
+│ perf                          0.912   score                       787.732    │
+│ episode_return              787.732   episode_length            14511.688    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0          🐡      GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  40%    Losses       0.078    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             57.9M      Env           0ms   0%    value        0.024    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.715    │
+│ Epoch               442    Train         360ms  59%    old_kl       0.007    │
+│ Uptime        12s 733ms      Model       340ms  56%    kl           0.007    │
+│ To go          9s 225ms      Misc         20ms   3%    clipfrac     0.003    │
+│                                                                              │
+│ perf                          0.917   score                       791.901    │
+│ episode_return              791.901   episode_length            14306.646    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0         🐡       GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      239ms  39%    Losses       0.081    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             60.7M      Env           0ms   0%    value        0.024    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.714    │
+│ Epoch               463    Train         364ms  60%    old_kl       0.007    │
+│ Uptime        13s 342ms      Model       344ms  57%    kl           0.008    │
+│ To go          8s 660ms      Misc         20ms   3%    clipfrac     0.003    │
+│                                                                              │
+│ perf                          0.938   score                       810.420    │
+│ episode_return              810.420   episode_length            14331.703    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0        🐡        GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.080    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             63.4M      Env           0ms   0%    value        0.024    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.711    │
+│ Epoch               484    Train         364ms  60%    old_kl       0.007    │
+│ Uptime        13s 951ms      Model       345ms  57%    kl           0.007    │
+│ To go          8s 064ms      Misc         20ms   3%    clipfrac     0.002    │
+│                                                                              │
+│ perf                          0.951   score                       821.380    │
+│ episode_return              821.380   episode_length            14431.304    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0       🐡         GPU:  97%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.074    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             66.2M      Env           0ms   0%    value        0.022    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.724    │
+│ Epoch               505    Train         362ms  60%    old_kl       0.006    │
+│ Uptime        14s 560ms      Model       342ms  56%    kl           0.006    │
+│ To go          7s 454ms      Misc         20ms   3%    clipfrac     0.002    │
+│                                                                              │
+│ perf                          0.963   score                       831.889    │
+│ episode_return              831.889   episode_length            14743.752    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0      🐡          GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.074    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             68.9M      Env           0ms   0%    value        0.022    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.730    │
+│ Epoch               526    Train         365ms  60%    old_kl       0.004    │
+│ Uptime        15s 170ms      Model       345ms  57%    kl           0.004    │
+│ To go          6s 854ms      Misc         20ms   3%    clipfrac     0.001    │
+│                                                                              │
+│ perf                          0.973   score                       840.303    │
+│ episode_return              840.303   episode_length            15083.409    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0     🐡           GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.077    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             71.7M      Env           0ms   0%    value        0.023    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.744    │
+│ Epoch               547    Train         364ms  60%    old_kl       0.003    │
+│ Uptime        15s 779ms      Model       345ms  57%    kl           0.003    │
+│ To go          6s 234ms      Misc         20ms   3%    clipfrac     0.001    │
+│                                                                              │
+│ perf                          0.975   score                       842.467    │
+│ episode_return              842.467   episode_length            14619.873    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0    🐡            GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.073    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             74.4M      Env           0ms   0%    value        0.022    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.740    │
+│ Epoch               568    Train         365ms  60%    old_kl       0.003    │
+│ Uptime        16s 388ms      Model       345ms  57%    kl           0.003    │
+│ To go          5s 632ms      Misc         20ms   3%    clipfrac     0.001    │
+│                                                                              │
+│ perf                          0.979   score                       845.608    │
+│ episode_return              845.608   episode_length            14623.109    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0   🐡             GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  39%    Losses       0.072    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             77.2M      Env           0ms   0%    value        0.022    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.741    │
+│ Epoch               589    Train         368ms  60%    old_kl       0.002    │
+│ Uptime        17s 001ms      Model       348ms  57%    kl           0.002    │
+│ To go          5s 049ms      Misc         20ms   3%    clipfrac     0.001    │
+│                                                                              │
+│ perf                          0.981   score                       847.657    │
+│ episode_return              847.657   episode_length            14468.952    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0  🐡              GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      227ms  39%    Losses       0.069    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             79.8M      Env           0ms   0%    value        0.021    │
+│ SPS                4.2M      Copy          0ms   0%    entropy      0.748    │
+│ Epoch               609    Train         349ms  60%    old_kl       0.002    │
+│ Uptime        17s 628ms      Model       330ms  57%    kl           0.002    │
+│ To go          4s 796ms      Misc         19ms   3%    clipfrac     0.001    │
+│                                                                              │
+│ perf                          0.983   score                       849.578    │
+│ episode_return              849.578   episode_length            14410.314    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0 🐡               GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.072    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             82.6M      Env           0ms   0%    value        0.022    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.754    │
+│ Epoch               630    Train         367ms  60%    old_kl       0.001    │
+│ Uptime        18s 240ms      Model       347ms  57%    kl           0.001    │
+│ To go          3s 846ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.989   score                       854.501    │
+│ episode_return              854.501   episode_length            14463.635    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0🐡                GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.069    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             85.3M      Env           0ms   0%    value        0.021    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.757    │
+│ Epoch               651    Train         367ms  60%    old_kl       0.001    │
+│ Uptime        18s 852ms      Model       347ms  57%    kl           0.001    │
+│ To go          3s 237ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.991   score                       856.274    │
+│ episode_return              856.274   episode_length            14359.324    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:  98%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.068    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             88.1M      Env           0ms   0%    value        0.021    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.761    │
+│ Epoch               672    Train         367ms  60%    old_kl       0.000    │
+│ Uptime        19s 465ms      Model       347ms  57%    kl           0.000    │
+│ To go          2s 625ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.991   score                       856.104    │
+│ episode_return              856.104   episode_length            14523.062    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.071    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             90.8M      Env           0ms   0%    value        0.021    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.761    │
+│ Epoch               693    Train         368ms  60%    old_kl       0.000    │
+│ Uptime        20s 078ms      Model       348ms  57%    kl           0.000    │
+│ To go          2s 014ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.992   score                       856.818    │
+│ episode_return              856.818   episode_length            14437.488    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      241ms  39%    Losses       0.069    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             93.6M      Env           0ms   0%    value        0.021    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.762    │
+│ Epoch               714    Train         367ms  60%    old_kl       0.000    │
+│ Uptime        20s 691ms      Model       348ms  57%    kl           0.000    │
+│ To go          1s 402ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.994   score                       858.392    │
+│ episode_return              858.392   episode_length            14511.716    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.067    │
+│ Params            31.9K      Model         0ms   0%    policy       0.000    │
+│ Steps             96.3M      Env           0ms   0%    value        0.020    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.764    │
+│ Epoch               735    Train         367ms  60%    old_kl       0.000    │
+│ Uptime        21s 304ms      Model       347ms  57%    kl           0.000    │
+│ To go             788ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.995   score                       860.041    │
+│ episode_return              860.041   episode_length            14211.334    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0           🐡     GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate      240ms  39%    Losses       0.069    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             99.1M      Env           0ms   0%    value        0.021    │
+│ SPS                4.5M      Copy          0ms   0%    entropy      0.765    │
+│ Epoch               756    Train         367ms  60%    old_kl       0.000    │
+│ Uptime        21s 916ms      Model       347ms  57%    kl           0.000    │
+│ To go             175ms      Misc         20ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.992   score                       857.321    │
+│ episode_return              857.321   episode_length            14241.743    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0          🐡      GPU: 100%   VRAM:   2.5/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env            breakout    Evaluate       68ms  39%    Losses       0.074    │
+│ Params            31.9K      Model         0ms   0%    policy      -0.000    │
+│ Steps             99.9M      Env           0ms   0%    value        0.022    │
+│ SPS                4.4M      Copy          0ms   0%    entropy      0.764    │
+│ Epoch               762    Train         104ms  60%    old_kl       0.000    │
+│ Uptime        22s 096ms      Model        99ms  57%    kl           0.000    │
+│ To go               0ms      Misc          6ms   3%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.995   score                       859.557    │
+│ episode_return              859.557   episode_length            14121.046    │
+╰──────────────────────────────────────────────────────────────────────────────╯

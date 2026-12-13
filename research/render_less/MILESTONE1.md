@@ -1,10 +1,42 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
-Status (2026-12-13): **first matched result = A100 job 3228258**, under
+Status (2026-12-13): **best matched result: next section** (jobs 3228258,
+3228331, 3228337). First matched comparison was A100 job 3228258, under
 [PROTOCOL.md](PROTOCOL.md): time to eval score ≥ 800 on held-out episodes,
 matched LR horizons, 5 paired seeds, GPU env for every arm. Older sections
 below use training-dashboard crossings and unmatched horizons; they are
 kept for the profile data, labelled as such.
+
+## Best result per arm (jobs 3228258, 3228331, 3228337; PROTOCOL.md)
+
+All on A100-PCIE-40GB (three nodes; stock's 55M and 200M medians agree to
+0.1 s between jobs 3228258 and 3228337). Median training time to eval
+score ≥ 800 on 256 held-out episodes, 5 seeds, at each arm's best horizon of
+40/55/70/100/200M. Per-horizon tables: `results/*ttt*/ttt.md`.
+
+| arm (GPU env) | frame | encoder MACs/sample | steps/s | best horizon | reached | **median time** | median steps |
+|---|---|---:|---:|---:|---:|---:|---:|
+| stock state obs | – | – | 29M | 70M | 5/5 | **1.8 s** | 52.4M |
+| CNN, scale 6 | 55×96 | 0.95M | 1.1M | 55M | 5/5 | 28.7 s | 31.5M |
+| CNN, scale 8 | 42×72 | 0.48M | 2.1M | 55M | 5/5 | 19.0 s | 36.7M |
+| **CNN, scale 12** | 28×48 | 0.17M | 4.5M | 70M | 4/5 | **11.7 s** | 51.1M |
+| CNN, scale 12 | 28×48 | 0.17M | 4.5M | 100M | 5/5 | 14.8 s | 65.5M |
+| patch 8×8, scale 6 | 55×96 | 0.13M | 3.3M | 200M | 3/5 | 37.0 s | 120.6M |
+| patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 100M | 3/5 | 15.4 s | 76.0M |
+| patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 200M | 5/5 | 22.8 s | 115.3M |
+
+- **Best pixel policy: 11.7 s, 6.5× stock** (CNN on a 28×48 frame), down from
+  28.7 s for the default 55×96 frame. Rendering fewer pixels is what helped,
+  but only once the horizon matched the lower sample efficiency at 28×48.
+- **The cheap patch encoder doesn't win here.** FlashRL-style patch geometry
+  with a *learned* linear embedding runs 2.5× faster per step than the CNN at
+  the same resolution, but needs 2–3× the steps (76–121M vs 37–51M), so its
+  wall time is no better. The CNN's overlapping local features are worth
+  their cost on this task at stock hyperparameters.
+- Steps to target: pixel CNNs need as few steps as stock (31–51M vs 52M). The
+  remaining gap is throughput: 4.5M vs 29M steps/s at scale 12.
+- Hyperparameters are stock's, tuned for state observations. Neither the
+  pixel arms' learning rate, replay ratio, batch nor horizon has been tuned.
 
 ## A100 job 3228258: time to target on held-out evals (PROTOCOL.md)
 

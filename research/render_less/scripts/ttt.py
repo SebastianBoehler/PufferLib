@@ -49,6 +49,10 @@ def main():
         t_hit = None
         if hit:
             t_hit = next((r["uptime_s"] for r in dash if r["steps"] >= hit[0]), None)
+            # The final checkpoint can be saved after the last dashboard row:
+            # charge the run's last logged uptime (training had ended by then).
+            if t_hit is None and dash:
+                t_hit = dash[-1]["uptime_s"]
         best = max((sc for _, sc in evals), default=float("nan"))
         final = evals[-1][1] if evals else float("nan")
         sps = statistics.median(r["sps"] for r in dash[len(dash) // 4:]) if dash else float("nan")

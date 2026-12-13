@@ -1,0 +1,152 @@
+[2026-12-13T08:06:08Z] build start
+[2026-12-13T08:06:17Z] build ok
+pixelscu8: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu8: bench: render kernel 0.334 ms per call at 4096 envs (81.6 ns/env); step+render 0.345 ms (84.3 ns/env)
+pixelscu8: RESULT: PASS
+pixelscu8: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 4.60e-04  (tol 2e-02)
+pixelscu8: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu8: check: 279/512 reference outputs > 0
+pixelscu8: RESULT: PASS
+pixelscu12: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu12: bench: render kernel 0.201 ms per call at 4096 envs (49.1 ns/env); step+render 0.212 ms (51.8 ns/env)
+pixelscu12: RESULT: PASS
+pixelscu12: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu12: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu12: check: 282/512 reference outputs > 0
+pixelscu12: RESULT: PASS
+[2026-12-13T08:07:04Z] train stockcu-h40M-s73
+stockcu-h40M-s73 rc=0 wall_s=2.3
+[2026-12-13T08:07:06Z] train pixelscu8-h40M-s73
+pixelscu8-h40M-s73 rc=0 wall_s=19.6
+[2026-12-13T08:07:26Z] train pixelscu12-h40M-s73
+pixelscu12-h40M-s73 rc=0 wall_s=9.5
+[2026-12-13T08:07:35Z] train stockcu-h70M-s73
+stockcu-h70M-s73 rc=0 wall_s=3.2
+[2026-12-13T08:07:39Z] train pixelscu8-h70M-s73
+pixelscu8-h70M-s73 rc=0 wall_s=34.4
+[2026-12-13T08:08:13Z] train pixelscu12-h70M-s73
+pixelscu12-h70M-s73 rc=0 wall_s=16.0
+[2026-12-13T08:08:29Z] train stockcu-h100M-s73
+stockcu-h100M-s73 rc=0 wall_s=4.4
+[2026-12-13T08:08:34Z] train pixelscu8-h100M-s73
+pixelscu8-h100M-s73 rc=0 wall_s=49.7
+[2026-12-13T08:09:23Z] train pixelscu12-h100M-s73
+pixelscu12-h100M-s73 rc=0 wall_s=23.0
+[2026-12-13T08:09:46Z] train stockcu-h40M-s74
+stockcu-h40M-s74 rc=0 wall_s=2.1
+[2026-12-13T08:09:48Z] train pixelscu8-h40M-s74
+pixelscu8-h40M-s74 rc=0 wall_s=20.5
+[2026-12-13T08:10:09Z] train pixelscu12-h40M-s74
+pixelscu12-h40M-s74 rc=0 wall_s=9.6
+[2026-12-13T08:10:18Z] train stockcu-h70M-s74
+stockcu-h70M-s74 rc=0 wall_s=3.4
+[2026-12-13T08:10:22Z] train pixelscu8-h70M-s74
+pixelscu8-h70M-s74 rc=0 wall_s=35.7
+[2026-12-13T08:10:57Z] train pixelscu12-h70M-s74
+pixelscu12-h70M-s74 rc=0 wall_s=16.6
+[2026-12-13T08:11:14Z] train stockcu-h100M-s74
+stockcu-h100M-s74 rc=0 wall_s=4.2
+[2026-12-13T08:11:18Z] train pixelscu8-h100M-s74
+pixelscu8-h100M-s74 rc=0 wall_s=50.4
+[2026-12-13T08:12:09Z] train pixelscu12-h100M-s74
+pixelscu12-h100M-s74 rc=0 wall_s=23.4
+[2026-12-13T08:12:32Z] train stockcu-h40M-s75
+stockcu-h40M-s75 rc=0 wall_s=2.1
+[2026-12-13T08:12:34Z] train pixelscu8-h40M-s75
+pixelscu8-h40M-s75 rc=0 wall_s=20.6
+[2026-12-13T08:12:55Z] train pixelscu12-h40M-s75
+pixelscu12-h40M-s75 rc=0 wall_s=10.4
+[2026-12-13T08:13:05Z] train stockcu-h70M-s75
+stockcu-h70M-s75 rc=0 wall_s=3.1
+[2026-12-13T08:13:08Z] train pixelscu8-h70M-s75
+pixelscu8-h70M-s75 rc=0 wall_s=35.0
+[2026-12-13T08:13:43Z] train pixelscu12-h70M-s75
+pixelscu12-h70M-s75 rc=0 wall_s=16.6
+[2026-12-13T08:14:00Z] train stockcu-h100M-s75
+stockcu-h100M-s75 rc=0 wall_s=4.9
+[2026-12-13T08:14:05Z] train pixelscu8-h100M-s75
+pixelscu8-h100M-s75 rc=0 wall_s=51.3
+[2026-12-13T08:14:56Z] train pixelscu12-h100M-s75
+pixelscu12-h100M-s75 rc=0 wall_s=23.8
+[2026-12-13T08:15:20Z] train stockcu-h40M-s76
+stockcu-h40M-s76 rc=0 wall_s=2.6
+[2026-12-13T08:15:23Z] train pixelscu8-h40M-s76
+pixelscu8-h40M-s76 rc=0 wall_s=21.4
+[2026-12-13T08:15:44Z] train pixelscu12-h40M-s76
+pixelscu12-h40M-s76 rc=0 wall_s=9.5
+[2026-12-13T08:15:54Z] train stockcu-h70M-s76
+stockcu-h70M-s76 rc=0 wall_s=3.2
+[2026-12-13T08:15:57Z] train pixelscu8-h70M-s76
+pixelscu8-h70M-s76 rc=0 wall_s=35.9
+[2026-12-13T08:16:33Z] train pixelscu12-h70M-s76
+pixelscu12-h70M-s76 rc=0 wall_s=16.2
+[2026-12-13T08:16:49Z] train stockcu-h100M-s76
+stockcu-h100M-s76 rc=0 wall_s=4.4
+[2026-12-13T08:16:53Z] train pixelscu8-h100M-s76
+pixelscu8-h100M-s76 rc=0 wall_s=49.6
+[2026-12-13T08:17:43Z] train pixelscu12-h100M-s76
+pixelscu12-h100M-s76 rc=0 wall_s=22.8
+[2026-12-13T08:18:06Z] train stockcu-h40M-s77
+stockcu-h40M-s77 rc=0 wall_s=2.1
+[2026-12-13T08:18:08Z] train pixelscu8-h40M-s77
+pixelscu8-h40M-s77 rc=0 wall_s=21.2
+[2026-12-13T08:18:29Z] train pixelscu12-h40M-s77
+pixelscu12-h40M-s77 rc=0 wall_s=9.5
+[2026-12-13T08:18:39Z] train stockcu-h70M-s77
+stockcu-h70M-s77 rc=0 wall_s=3.5
+[2026-12-13T08:18:42Z] train pixelscu8-h70M-s77
+pixelscu8-h70M-s77 rc=0 wall_s=35.9
+[2026-12-13T08:19:18Z] train pixelscu12-h70M-s77
+pixelscu12-h70M-s77 rc=0 wall_s=16.5
+[2026-12-13T08:19:34Z] train stockcu-h100M-s77
+stockcu-h100M-s77 rc=0 wall_s=4.2
+[2026-12-13T08:19:39Z] train pixelscu8-h100M-s77
+pixelscu8-h100M-s77 rc=0 wall_s=52.7
+[2026-12-13T08:20:31Z] train pixelscu12-h100M-s77
+pixelscu12-h100M-s77 rc=0 wall_s=23.3
+[2026-12-13T08:20:55Z] eval stockcu-h40M-s73 (16 checkpoints)
+[2026-12-13T08:20:59Z] eval pixelscu8-h40M-s73 (16 checkpoints)
+[2026-12-13T08:21:05Z] eval pixelscu12-h40M-s73 (16 checkpoints)
+[2026-12-13T08:21:10Z] eval stockcu-h70M-s73 (27 checkpoints)
+[2026-12-13T08:21:21Z] eval pixelscu8-h70M-s73 (27 checkpoints)
+[2026-12-13T08:21:37Z] eval pixelscu12-h70M-s73 (27 checkpoints)
+[2026-12-13T08:21:48Z] eval stockcu-h100M-s73 (39 checkpoints)
+[2026-12-13T08:22:01Z] eval pixelscu8-h100M-s73 (39 checkpoints)
+[2026-12-13T08:22:22Z] eval pixelscu12-h100M-s73 (39 checkpoints)
+[2026-12-13T08:22:38Z] eval stockcu-h40M-s74 (16 checkpoints)
+[2026-12-13T08:22:42Z] eval pixelscu8-h40M-s74 (16 checkpoints)
+[2026-12-13T08:22:53Z] eval pixelscu12-h40M-s74 (16 checkpoints)
+[2026-12-13T08:22:58Z] eval stockcu-h70M-s74 (27 checkpoints)
+[2026-12-13T08:23:11Z] eval pixelscu8-h70M-s74 (27 checkpoints)
+[2026-12-13T08:23:26Z] eval pixelscu12-h70M-s74 (27 checkpoints)
+[2026-12-13T08:23:36Z] eval stockcu-h100M-s74 (39 checkpoints)
+[2026-12-13T08:23:48Z] eval pixelscu8-h100M-s74 (39 checkpoints)
+[2026-12-13T08:24:07Z] eval pixelscu12-h100M-s74 (39 checkpoints)
+[2026-12-13T08:24:24Z] eval stockcu-h40M-s75 (16 checkpoints)
+[2026-12-13T08:24:33Z] eval pixelscu8-h40M-s75 (16 checkpoints)
+[2026-12-13T08:24:38Z] eval pixelscu12-h40M-s75 (16 checkpoints)
+[2026-12-13T08:24:43Z] eval stockcu-h70M-s75 (27 checkpoints)
+[2026-12-13T08:24:54Z] eval pixelscu8-h70M-s75 (27 checkpoints)
+[2026-12-13T08:25:10Z] eval pixelscu12-h70M-s75 (27 checkpoints)
+[2026-12-13T08:25:19Z] eval stockcu-h100M-s75 (39 checkpoints)
+[2026-12-13T08:25:35Z] eval pixelscu8-h100M-s75 (39 checkpoints)
+[2026-12-13T08:25:56Z] eval pixelscu12-h100M-s75 (39 checkpoints)
+[2026-12-13T08:26:12Z] eval stockcu-h40M-s76 (16 checkpoints)
+[2026-12-13T08:26:16Z] eval pixelscu8-h40M-s76 (16 checkpoints)
+[2026-12-13T08:26:24Z] eval pixelscu12-h40M-s76 (16 checkpoints)
+[2026-12-13T08:26:29Z] eval stockcu-h70M-s76 (27 checkpoints)
+[2026-12-13T08:26:39Z] eval pixelscu8-h70M-s76 (27 checkpoints)
+[2026-12-13T08:26:54Z] eval pixelscu12-h70M-s76 (27 checkpoints)
+[2026-12-13T08:27:06Z] eval stockcu-h100M-s76 (39 checkpoints)
+[2026-12-13T08:27:20Z] eval pixelscu8-h100M-s76 (39 checkpoints)
+[2026-12-13T08:27:42Z] eval pixelscu12-h100M-s76 (39 checkpoints)
+[2026-12-13T08:27:57Z] eval stockcu-h40M-s77 (16 checkpoints)
+[2026-12-13T08:28:04Z] eval pixelscu8-h40M-s77 (16 checkpoints)
+[2026-12-13T08:28:09Z] eval pixelscu12-h40M-s77 (16 checkpoints)
+[2026-12-13T08:28:14Z] eval stockcu-h70M-s77 (27 checkpoints)
+[2026-12-13T08:28:24Z] eval pixelscu8-h70M-s77 (27 checkpoints)
+[2026-12-13T08:28:41Z] eval pixelscu12-h70M-s77 (27 checkpoints)
+[2026-12-13T08:28:51Z] eval stockcu-h100M-s77 (39 checkpoints)
+[2026-12-13T08:29:04Z] eval pixelscu8-h100M-s77 (39 checkpoints)
+[2026-12-13T08:29:23Z] eval pixelscu12-h100M-s77 (39 checkpoints)
+[2026-12-13T08:29:39Z] done (failed=0)
