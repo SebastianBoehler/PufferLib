@@ -1,0 +1,213 @@
+[2026-12-13T09:09:29Z] build start
+[2026-12-13T09:09:39Z] build ok
+pongpx10: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpx10: ## 2. sim parity and frame checks
+pongpx10: sim parity: 0/1280000 step records differ (first at -1)
+pongpx10: interiors: 0/82394 paddle/ball interior pixels wrong
+pongpx10: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0020, max |d|=1, px |d|>1: 0.0000%
+pongpx10: reference tolerance (max<=3, mean<0.05): ok
+pongpx10: RESULT: PASS
+pongpx10: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpx10: bench[stock]: obs_bytes=32  puf_step=173.9 ns/agent-step (frameskip 8)  obs_write_only=8.6 ns
+pongpx10: bench[pixels]: obs_bytes=3456  puf_step=3557.6 ns/agent-step (frameskip 8)  obs_write_only=3394.7 ns
+pongpx10: RESULT: PASS
+pongpx10: check[v2,bf16] B=16 max|err|/max|ref|: out 4.17e-03  dW1 0.00e+00  dW2 5.04e-04  dProj 3.38e-03  (tol 2e-02)
+pongpx10: check: cosine(GPU, ref): out 0.9999993  dW1 1.0000000  dW2 1.0000000  dProj 0.9999999  (min 0.999)
+pongpx10: check: 256/512 reference outputs > 0
+pongpx10: RESULT: PASS
+pongpx16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpx16: ## 2. sim parity and frame checks
+pongpx16: sim parity: 0/1280000 step records differ (first at -1)
+pongpx16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpx16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpx16: reference tolerance (max<=3, mean<0.05): ok
+pongpx16: RESULT: PASS
+pongpx16: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpx16: bench[stock]: obs_bytes=32  puf_step=172.3 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+pongpx16: bench[pixels]: obs_bytes=1360  puf_step=2297.0 ns/agent-step (frameskip 8)  obs_write_only=2140.1 ns
+pongpx16: RESULT: PASS
+pongpx16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpx16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpx16: check: 258/512 reference outputs > 0
+pongpx16: RESULT: PASS
+[2026-12-13T09:11:13Z] train pong-h5M-s73
+pong-h5M-s73 rc=0 wall_s=2.1
+[2026-12-13T09:11:15Z] train pongpx10-h5M-s73
+pongpx10-h5M-s73 rc=0 wall_s=7.3
+[2026-12-13T09:11:23Z] train pongpx16-h5M-s73
+pongpx16-h5M-s73 rc=0 wall_s=4.9
+[2026-12-13T09:11:27Z] train pong-h10M-s73
+pong-h10M-s73 rc=0 wall_s=3.5
+[2026-12-13T09:11:31Z] train pongpx10-h10M-s73
+pongpx10-h10M-s73 rc=0 wall_s=14.3
+[2026-12-13T09:11:45Z] train pongpx16-h10M-s73
+pongpx16-h10M-s73 rc=0 wall_s=9.9
+[2026-12-13T09:11:55Z] train pong-h20M-s73
+pong-h20M-s73 rc=0 wall_s=5.7
+[2026-12-13T09:12:01Z] train pongpx10-h20M-s73
+pongpx10-h20M-s73 rc=0 wall_s=27.5
+[2026-12-13T09:12:28Z] train pongpx16-h20M-s73
+pongpx16-h20M-s73 rc=0 wall_s=17.4
+[2026-12-13T09:12:46Z] train pong-h40M-s73
+pong-h40M-s73 rc=0 wall_s=10.0
+[2026-12-13T09:12:56Z] train pongpx10-h40M-s73
+pongpx10-h40M-s73 rc=0 wall_s=54.8
+[2026-12-13T09:13:51Z] train pongpx16-h40M-s73
+pongpx16-h40M-s73 rc=0 wall_s=30.1
+[2026-12-13T09:14:21Z] train pong-h5M-s74
+pong-h5M-s74 rc=0 wall_s=2.5
+[2026-12-13T09:14:23Z] train pongpx10-h5M-s74
+pongpx10-h5M-s74 rc=0 wall_s=7.6
+[2026-12-13T09:14:31Z] train pongpx16-h5M-s74
+pongpx16-h5M-s74 rc=0 wall_s=5.4
+[2026-12-13T09:14:36Z] train pong-h10M-s74
+pong-h10M-s74 rc=0 wall_s=3.2
+[2026-12-13T09:14:40Z] train pongpx10-h10M-s74
+pongpx10-h10M-s74 rc=0 wall_s=14.6
+[2026-12-13T09:14:54Z] train pongpx16-h10M-s74
+pongpx16-h10M-s74 rc=0 wall_s=10.6
+[2026-12-13T09:15:05Z] train pong-h20M-s74
+pong-h20M-s74 rc=0 wall_s=5.4
+[2026-12-13T09:15:10Z] train pongpx10-h20M-s74
+pongpx10-h20M-s74 rc=0 wall_s=27.1
+[2026-12-13T09:15:37Z] train pongpx16-h20M-s74
+pongpx16-h20M-s74 rc=0 wall_s=17.9
+[2026-12-13T09:15:55Z] train pong-h40M-s74
+pong-h40M-s74 rc=0 wall_s=9.7
+[2026-12-13T09:16:05Z] train pongpx10-h40M-s74
+pongpx10-h40M-s74 rc=0 wall_s=52.5
+[2026-12-13T09:16:57Z] train pongpx16-h40M-s74
+pongpx16-h40M-s74 rc=0 wall_s=33.5
+[2026-12-13T09:17:31Z] train pong-h5M-s75
+pong-h5M-s75 rc=0 wall_s=2.4
+[2026-12-13T09:17:33Z] train pongpx10-h5M-s75
+pongpx10-h5M-s75 rc=0 wall_s=7.7
+[2026-12-13T09:17:41Z] train pongpx16-h5M-s75
+pongpx16-h5M-s75 rc=0 wall_s=5.4
+[2026-12-13T09:17:46Z] train pong-h10M-s75
+pong-h10M-s75 rc=0 wall_s=3.2
+[2026-12-13T09:17:50Z] train pongpx10-h10M-s75
+pongpx10-h10M-s75 rc=0 wall_s=14.3
+[2026-12-13T09:18:04Z] train pongpx16-h10M-s75
+pongpx16-h10M-s75 rc=0 wall_s=8.5
+[2026-12-13T09:18:12Z] train pong-h20M-s75
+pong-h20M-s75 rc=0 wall_s=5.6
+[2026-12-13T09:18:18Z] train pongpx10-h20M-s75
+pongpx10-h20M-s75 rc=0 wall_s=28.6
+[2026-12-13T09:18:47Z] train pongpx16-h20M-s75
+pongpx16-h20M-s75 rc=0 wall_s=18.0
+[2026-12-13T09:19:05Z] train pong-h40M-s75
+pong-h40M-s75 rc=0 wall_s=9.5
+[2026-12-13T09:19:14Z] train pongpx10-h40M-s75
+pongpx10-h40M-s75 rc=0 wall_s=53.4
+[2026-12-13T09:20:08Z] train pongpx16-h40M-s75
+pongpx16-h40M-s75 rc=0 wall_s=33.6
+[2026-12-13T09:20:41Z] train pong-h5M-s76
+pong-h5M-s76 rc=0 wall_s=2.1
+[2026-12-13T09:20:43Z] train pongpx10-h5M-s76
+pongpx10-h5M-s76 rc=0 wall_s=7.5
+[2026-12-13T09:20:51Z] train pongpx16-h5M-s76
+pongpx16-h5M-s76 rc=0 wall_s=5.2
+[2026-12-13T09:20:56Z] train pong-h10M-s76
+pong-h10M-s76 rc=0 wall_s=3.2
+[2026-12-13T09:20:59Z] train pongpx10-h10M-s76
+pongpx10-h10M-s76 rc=0 wall_s=14.9
+[2026-12-13T09:21:14Z] train pongpx16-h10M-s76
+pongpx16-h10M-s76 rc=0 wall_s=9.9
+[2026-12-13T09:21:24Z] train pong-h20M-s76
+pong-h20M-s76 rc=0 wall_s=6.1
+[2026-12-13T09:21:30Z] train pongpx10-h20M-s76
+pongpx10-h20M-s76 rc=0 wall_s=28.2
+[2026-12-13T09:21:58Z] train pongpx16-h20M-s76
+pongpx16-h20M-s76 rc=0 wall_s=17.2
+[2026-12-13T09:22:16Z] train pong-h40M-s76
+pong-h40M-s76 rc=0 wall_s=10.4
+[2026-12-13T09:22:26Z] train pongpx10-h40M-s76
+pongpx10-h40M-s76 rc=0 wall_s=52.9
+[2026-12-13T09:23:19Z] train pongpx16-h40M-s76
+pongpx16-h40M-s76 rc=0 wall_s=30.3
+[2026-12-13T09:23:49Z] train pong-h5M-s77
+pong-h5M-s77 rc=0 wall_s=2.0
+[2026-12-13T09:23:51Z] train pongpx10-h5M-s77
+pongpx10-h5M-s77 rc=0 wall_s=8.2
+[2026-12-13T09:23:59Z] train pongpx16-h5M-s77
+pongpx16-h5M-s77 rc=0 wall_s=6.9
+[2026-12-13T09:24:06Z] train pong-h10M-s77
+pong-h10M-s77 rc=0 wall_s=3.1
+[2026-12-13T09:24:09Z] train pongpx10-h10M-s77
+pongpx10-h10M-s77 rc=0 wall_s=14.1
+[2026-12-13T09:24:24Z] train pongpx16-h10M-s77
+pongpx16-h10M-s77 rc=0 wall_s=8.7
+[2026-12-13T09:24:32Z] train pong-h20M-s77
+pong-h20M-s77 rc=0 wall_s=5.6
+[2026-12-13T09:24:38Z] train pongpx10-h20M-s77
+pongpx10-h20M-s77 rc=0 wall_s=27.5
+[2026-12-13T09:25:05Z] train pongpx16-h20M-s77
+pongpx16-h20M-s77 rc=0 wall_s=17.6
+[2026-12-13T09:25:23Z] train pong-h40M-s77
+pong-h40M-s77 rc=0 wall_s=10.0
+[2026-12-13T09:25:33Z] train pongpx10-h40M-s77
+pongpx10-h40M-s77 rc=0 wall_s=52.2
+[2026-12-13T09:26:25Z] train pongpx16-h40M-s77
+pongpx16-h40M-s77 rc=0 wall_s=28.9
+[2026-12-13T09:26:54Z] eval pong-h5M-s73 (10 checkpoints)
+[2026-12-13T09:26:59Z] eval pongpx10-h5M-s73 (10 checkpoints)
+[2026-12-13T09:27:25Z] eval pongpx16-h5M-s73 (10 checkpoints)
+[2026-12-13T09:27:43Z] eval pong-h10M-s73 (19 checkpoints)
+[2026-12-13T09:27:51Z] eval pongpx10-h10M-s73 (19 checkpoints)
+[2026-12-13T09:28:24Z] eval pongpx16-h10M-s73 (19 checkpoints)
+[2026-12-13T09:28:48Z] eval pong-h20M-s73 (39 checkpoints)
+[2026-12-13T09:29:07Z] eval pongpx10-h20M-s73 (39 checkpoints)
+[2026-12-13T09:29:48Z] eval pongpx16-h20M-s73 (39 checkpoints)
+[2026-12-13T09:32:10Z] eval pong-h40M-s73 (77 checkpoints)
+[2026-12-13T09:32:52Z] eval pongpx10-h40M-s73 (77 checkpoints)
+[2026-12-13T09:33:42Z] eval pongpx16-h40M-s73 (77 checkpoints)
+[2026-12-13T09:35:02Z] eval pong-h5M-s74 (10 checkpoints)
+[2026-12-13T09:35:12Z] eval pongpx10-h5M-s74 (10 checkpoints)
+[2026-12-13T09:35:37Z] eval pongpx16-h5M-s74 (10 checkpoints)
+[2026-12-13T09:35:49Z] eval pong-h10M-s74 (19 checkpoints)
+[2026-12-13T09:36:03Z] eval pongpx10-h10M-s74 (19 checkpoints)
+[2026-12-13T09:36:20Z] eval pongpx16-h10M-s74 (19 checkpoints)
+[2026-12-13T09:36:37Z] eval pong-h20M-s74 (39 checkpoints)
+[2026-12-13T09:36:56Z] eval pongpx10-h20M-s74 (39 checkpoints)
+[2026-12-13T09:38:14Z] eval pongpx16-h20M-s74 (39 checkpoints)
+[2026-12-13T09:38:40Z] eval pong-h40M-s74 (77 checkpoints)
+[2026-12-13T09:39:05Z] eval pongpx10-h40M-s74 (77 checkpoints)
+[2026-12-13T09:40:29Z] eval pongpx16-h40M-s74 (77 checkpoints)
+[2026-12-13T09:42:18Z] eval pong-h5M-s75 (10 checkpoints)
+[2026-12-13T09:42:26Z] eval pongpx10-h5M-s75 (10 checkpoints)
+[2026-12-13T09:42:44Z] eval pongpx16-h5M-s75 (10 checkpoints)
+[2026-12-13T09:42:53Z] eval pong-h10M-s75 (19 checkpoints)
+[2026-12-13T09:43:02Z] eval pongpx10-h10M-s75 (19 checkpoints)
+[2026-12-13T09:43:18Z] eval pongpx16-h10M-s75 (19 checkpoints)
+[2026-12-13T09:43:32Z] eval pong-h20M-s75 (39 checkpoints)
+[2026-12-13T09:43:47Z] eval pongpx10-h20M-s75 (39 checkpoints)
+[2026-12-13T09:44:10Z] eval pongpx16-h20M-s75 (39 checkpoints)
+[2026-12-13T09:44:37Z] eval pong-h40M-s75 (77 checkpoints)
+[2026-12-13T09:45:02Z] eval pongpx10-h40M-s75 (77 checkpoints)
+[2026-12-13T09:48:32Z] eval pongpx16-h40M-s75 (77 checkpoints)
+[2026-12-13T09:49:11Z] eval pong-h5M-s76 (10 checkpoints)
+[2026-12-13T09:49:19Z] eval pongpx10-h5M-s76 (10 checkpoints)
+[2026-12-13T09:49:34Z] eval pongpx16-h5M-s76 (10 checkpoints)
+[2026-12-13T09:49:48Z] eval pong-h10M-s76 (19 checkpoints)
+[2026-12-13T09:49:59Z] eval pongpx10-h10M-s76 (19 checkpoints)
+[2026-12-13T09:50:53Z] eval pongpx16-h10M-s76 (19 checkpoints)
+[2026-12-13T09:52:03Z] eval pong-h20M-s76 (39 checkpoints)
+[2026-12-13T09:52:17Z] eval pongpx10-h20M-s76 (39 checkpoints)
+[2026-12-13T09:52:53Z] eval pongpx16-h20M-s76 (39 checkpoints)
+[2026-12-13T09:54:24Z] eval pong-h40M-s76 (77 checkpoints)
+[2026-12-13T09:54:53Z] eval pongpx10-h40M-s76 (77 checkpoints)
+[2026-12-13T09:56:22Z] eval pongpx16-h40M-s76 (77 checkpoints)
+[2026-12-13T09:58:41Z] eval pong-h5M-s77 (10 checkpoints)
+[2026-12-13T09:58:46Z] eval pongpx10-h5M-s77 (10 checkpoints)
+[2026-12-13T09:58:59Z] eval pongpx16-h5M-s77 (10 checkpoints)
+[2026-12-13T09:59:16Z] eval pong-h10M-s77 (19 checkpoints)
+[2026-12-13T09:59:24Z] eval pongpx10-h10M-s77 (19 checkpoints)
+[2026-12-13T09:59:45Z] eval pongpx16-h10M-s77 (19 checkpoints)
+[2026-12-13T10:00:26Z] eval pong-h20M-s77 (39 checkpoints)
+[2026-12-13T10:00:43Z] eval pongpx10-h20M-s77 (39 checkpoints)
+[2026-12-13T10:03:04Z] eval pongpx16-h20M-s77 (39 checkpoints)
+[2026-12-13T10:06:25Z] eval pong-h40M-s77 (77 checkpoints)
+[2026-12-13T10:06:51Z] eval pongpx10-h40M-s77 (77 checkpoints)
+[2026-12-13T10:08:37Z] eval pongpx16-h40M-s77 (77 checkpoints)
+[2026-12-13T10:09:43Z] done (failed=0)
