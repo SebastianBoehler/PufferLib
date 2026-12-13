@@ -76,11 +76,16 @@ t0=$(date +%s)
 build stock & p1=$!
 build pixels -DBREAKOUT_PIXELS & p2=$!
 build pixels_full -DBREAKOUT_PIXELS -DBPX_FULL_RENDER & p3=$!
-wait $p1 || { log "stock build FAILED"; tail -30 "$OUT/build_stock.log"; exit 1; }
-wait $p2 || { log "pixel build FAILED"; tail -30 "$OUT/build_pixels.log"; exit 1; }
-wait $p3 || { log "pixel full-render build FAILED"; tail -30 "$OUT/build_pixels_full.log"; exit 1; }
+# GPU env (build.sh --cu): simulation and observations stay on the device.
+NVCC_ENV_HEADER=ocean/breakout/breakout.cu build stock_cu & p4=$!
+NVCC_ENV_HEADER=ocean/breakout/breakout.cu build pixels_cu -DBREAKOUT_PIXELS & p5=$!
+wait $p1 || { log "stock build FAILED"; tail -30 "$OUT/build_puffer_stock.log"; exit 1; }
+wait $p2 || { log "pixel build FAILED"; tail -30 "$OUT/build_puffer_pixels.log"; exit 1; }
+wait $p3 || { log "pixel full-render build FAILED"; tail -30 "$OUT/build_puffer_pixels_full.log"; exit 1; }
+wait $p4 || { log "stock GPU-env build FAILED"; tail -30 "$OUT/build_puffer_stock_cu.log"; exit 1; }
+wait $p5 || { log "pixel GPU-env build FAILED"; tail -30 "$OUT/build_puffer_pixels_cu.log"; exit 1; }
 log "build ok in $(( $(date +%s) - t0 ))s"
-sha256sum puffer_stock puffer_pixels puffer_pixels_full > "$OUT/build-sha256.txt"
+sha256sum puffer_stock puffer_pixels puffer_pixels_full puffer_stock_cu puffer_pixels_cu > "$OUT/build-sha256.txt"
 
 # 2. CPU parity on this node
 log "parity suite"
@@ -124,6 +129,24 @@ if [ -f "$ENC_TEST" ]; then
     fi
 fi
 
+# 2c. GPU pixel renderer (breakout.cu) vs CPU rasterizer: byte-identical frames
+GPU_RENDER_TEST=research/render_less/tests/gpu_render_check.cu
+if [ -f "$GPU_RENDER_TEST" ]; then
+    log "gpu render check"
+    "${CC_PARITY:-gcc}" -O2 -std=gnu11 -Wno-unused-function -DPLATFORM_DESKTOP -DBREAKOUT_PIXELS \
+        -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
+        -c research/render_less/tests/cpu_ref_render.c -o cpu_ref_render.o \
+        > "$OUT/build_cpu_ref_render.log" 2>&1 || log "cpu_ref_render build FAILED"
+    nvcc_build gpu_render_check "$GPU_RENDER_TEST" -DBREAKOUT_PIXELS cpu_ref_render.o \
+        || log "gpu_render_check build FAILED"
+    rc=0; ./gpu_render_check 512 3000 > "$OUT/gpu_render_check.log" 2>&1 || rc=$?
+    grep -E 'gpu==cpu|bench:|RESULT|CUDA' "$OUT/gpu_render_check.log" | tee -a "$OUT/run.log" || true
+    if [ "$rc" != 0 ] || ! grep -q 'RESULT: PASS' "$OUT/gpu_render_check.log"; then
+        log "gpu render check did not pass; skipping training"
+        exit 1
+    fi
+fi
+
 # 3/4. training runs. agent step = one policy decision = frameskip (3) sim frames.
 train() {  # bin run_id steps async seed [extra...]
     local bin=$1 id=$2 steps=$3 async=$4 seed=$5; shift 5
@@ -139,11 +162,19 @@ train() {  # bin run_id steps async seed [extra...]
     echo "$id rc=$rc wall_s=$(awk -v a="$t0" -v b="$t1" 'BEGIN{printf "%.1f", b-a}')" | tee -a "$OUT/run.log"
 }
 set +e
-# STOCK_RUNS=0 skips the state-obs reference; THREAD_SWEEP="" skips the sweep.
+# STOCK_RUNS=0 skips the state-obs reference; THREAD_SWEEP="" skips the sweep;
+# CPU_PX_RUNS=0 skips the CPU-env pixel runs; CU_RUNS=0 skips the GPU-env runs.
 for s in $SEEDS; do
     [ "${STOCK_RUNS:-1}" = 1 ] && train puffer_stock "stock-async-s$s" "$STOCK_STEPS" 1 "$s"
-    train puffer_pixels "pixels-async-s$s" "$PX_STEPS" 1 "$s"
+    [ "${CPU_PX_RUNS:-1}" = 1 ] && train puffer_pixels "pixels-async-s$s" "$PX_STEPS" 1 "$s"
 done
+# GPU env (no CPU rollout workers, so no async pipelining; full-horizon graphs).
+if [ "${CU_RUNS:-1}" = 1 ]; then
+    for s in $SEEDS; do
+        train puffer_stock_cu "stockcu-s$s" "$STOCK_STEPS" 0 "$s"
+        train puffer_pixels_cu "pixelscu-s$s" "$PX_STEPS" 0 "$s"
+    done
+fi
 first=$(echo $SEEDS | awk '{print $1}')
 [ "${STOCK_RUNS:-1}" = 1 ] && train puffer_stock "stock-sync-s$first" 20000000 0 "$first"
 train puffer_pixels "pixels-sync-s$first" 20000000 0 "$first"
@@ -160,17 +191,19 @@ NSYS=$(command -v nsys || ls -d /usr/local/cuda*/bin/nsys /opt/nvidia/nsight-sys
     /opt/nvidia/nsight-systems/*/bin/nsys 2>/dev/null | head -1 || true)
 if [ -n "$NSYS" ]; then
     "$NSYS" --version > "$OUT/nsys/version.txt"
-    for mode in 0 1; do
-        log "nsys pixels async=$mode"
+    for spec in "puffer_pixels 0 pixels-async0" "puffer_pixels 1 pixels-async1" "puffer_pixels_cu 0 pixelscu"; do
+        read -r bin mode name <<< "$spec"
+        [ -x "./$bin" ] || continue
+        log "nsys $name"
         timeout 600 "$NSYS" profile --force-overwrite=true --trace=cuda,nvtx,osrt \
             --sample=cpu --cpuctxsw=none --capture-range=cudaProfilerApi --cuda-graph-trace=node \
-            --capture-range-end=stop --kill=none -o "$OUT/nsys/pixels-async$mode" \
-            ./puffer_pixels train --base.profile=1 --base.seed=$first --base.async=$mode \
-            --base.run_id="nsys-pixels-async$mode" --train.total_timesteps=8000000 \
+            --capture-range-end=stop --kill=none -o "$OUT/nsys/$name" \
+            "./$bin" train --base.profile=1 --base.seed=$first --base.async=$mode \
+            --base.run_id="nsys-$name" --train.total_timesteps=8000000 \
             --base.log_dir="$OUT/nsys" --base.checkpoint_dir="$OUT/ckpt" \
-            --base.eval_episodes=0 $TRAIN_EXTRA > "$OUT/nsys/pixels-async$mode.log" 2>&1
+            --base.eval_episodes=0 $TRAIN_EXTRA > "$OUT/nsys/$name.log" 2>&1
         "$NSYS" stats --force-export=true --report cuda_gpu_kern_sum,cuda_api_sum,nvtx_sum,cuda_gpu_mem_time_sum \
-            --format csv -o "$OUT/nsys/pixels-async$mode" "$OUT/nsys/pixels-async$mode.nsys-rep" \
+            --format csv -o "$OUT/nsys/$name" "$OUT/nsys/$name.nsys-rep" \
             > /dev/null 2>&1 || true
     done
 else

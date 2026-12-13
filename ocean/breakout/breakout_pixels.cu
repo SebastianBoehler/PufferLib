@@ -18,7 +18,7 @@
 // - One block per sample: the sample is staged in shared memory, every index is
 //   32-bit with compile-time divisors, and global reads/writes are contiguous.
 #ifndef BPX_W
-#error "breakout_pixels.cu needs the CPU env built with -DBREAKOUT_PIXELS (not --cu)"
+#error "breakout_pixels.cu needs BPX_W/BPX_H (breakout_pixels_geom.h): build the env with -DBREAKOUT_PIXELS"
 #endif
 
 #define BPXE_IN_H 60

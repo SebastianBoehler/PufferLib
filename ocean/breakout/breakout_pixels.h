@@ -27,26 +27,9 @@
 #ifndef PUFFER_BREAKOUT_PIXELS_H
 #define PUFFER_BREAKOUT_PIXELS_H
 
-#ifndef BPX_SCALE
-#define BPX_SCALE 6
-#endif
-// Source frame size is fixed at compile time because OBS_SIZE is. The default
-// config is 576 x 330; bpx_render asserts the env matches.
-#ifndef BPX_SRC_W
-#define BPX_SRC_W 576
-#endif
-#ifndef BPX_SRC_H
-#define BPX_SRC_H 330
-#endif
-#define BPX_W ((BPX_SRC_W + BPX_SCALE - 1) / BPX_SCALE)
-#define BPX_H ((BPX_SRC_H + BPX_SCALE - 1) / BPX_SCALE)
-#define OBS_SIZE (BPX_W * BPX_H)
-
-#define BPX_BG 19
-#define BPX_PADDLE 179
-#define BPX_BALL 255
-// RED, ORANGE, YELLOW, GREEN, SKYBLUE, BLUE (raylib) -> luma.
-static const unsigned char BPX_BRICK[6] = {99, 171, 222, 139, 172, 99};
+#include "breakout_pixels_geom.h"
+#define OBS_SIZE BPX_OBS_SIZE
+static const unsigned char BPX_BRICK[6] = BPX_BRICK_LEVELS;
 
 typedef struct { float x0, y0, x1, y1; } BpxRect;
 

@@ -2,7 +2,8 @@
 # trainer's flags and libraries. Needs CUDA_HOME, CXX, NCCL_DIR, CC_CAP, OUT and
 # the repo subset as cwd. Optional: CUDA_INC (extra CUDA include dir, e.g. a
 # conda env's targets/x86_64-linux/include), NVCC_COMPILE_ONLY=1 (no link),
-# NVCC_THREADS (default 4).
+# NVCC_THREADS (default 4), NVCC_ENV_HEADER (default ocean/breakout/breakout.h;
+# ocean/breakout/breakout.cu selects the GPU env, like build.sh --cu).
 nvcc_build() {  # name source flags...  -> ./name (or name.o), log in $OUT/build_<name>.log
     local name=$1 src=$2; shift 2
     local tail_args=(raylib-5.5_linux_amd64/lib/libraylib.a
@@ -17,7 +18,7 @@ nvcc_build() {  # name source flags...  -> ./name (or name.o), log in $OUT/build
         -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
         -I"$CUDA_HOME/include" -I"$CUDA_HOME/include/cccl" "${inc[@]}" -I"$NCCL_DIR/include" \
         -DENV_NAME=breakout '-DPUFFER_ENV_NAME="breakout"' \
-        '-DENV_HEADER="ocean/breakout/breakout.h"' \
+        "-DENV_HEADER=\"${NVCC_ENV_HEADER:-ocean/breakout/breakout.h}\"" \
         "$@" \
         -Xcompiler=-DPLATFORM_DESKTOP -Xcompiler=-fopenmp -Xcompiler=-Wno-narrowing \
         -Xcompiler=-Wno-unreachable-code \

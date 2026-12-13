@@ -19,7 +19,14 @@ typedef __nv_bfloat16 obs_t;
 
 #define ACT_SIZES {3}
 #define NUM_ATNS 1
+#ifdef BREAKOUT_PIXELS
+// Pixel observations rendered on the GPU (see gpu_bpx_render_kernel below);
+// same frames, byte for byte, as the CPU rasterizer in breakout_pixels.h.
+#include "breakout_pixels_geom.h"
+#define OBS_SIZE BPX_OBS_SIZE
+#else
 #define OBS_SIZE 118
+#endif
 #define HALF_PADDLE_WIDTH 31
 #define Y_OFFSET 50
 #define TICK_RATE (1.0f / 60.0f)
@@ -191,6 +198,9 @@ __device__ static inline void gpu_breakout_compute_observations(const Env* env, 
 // adjacent elements so a warp's stores hit contiguous 128B segments.
 __device__ static inline void gpu_breakout_compute_observations_coop(
         const Env* env, obs_t* obs, int lane, int nlanes) {
+#ifdef BREAKOUT_PIXELS
+    return;  // frames come from gpu_bpx_render_kernel, launched after step/reset
+#endif
     const GpuBreakoutConfig* c = &d_bcfg;
     // 10 scalar features
     if (lane < 10) {
@@ -601,6 +611,123 @@ __global__ void gpu_breakout_step_kernel(Env* __restrict__ envs,
 }
 
 
+#ifdef BREAKOUT_PIXELS
+// ---- GPU pixel renderer ----
+// One block per env. Each output pixel is computed with exactly the float
+// operations of bpx_add/bpx_render_rect in breakout_pixels.h, in the same order
+// (paddle, minus paddle∩ball, ball, then live bricks row-major, each minus its
+// part under the ball), using _rn intrinsics so nvcc cannot fuse them into FMAs.
+// That makes the frame byte-identical to the CPU rasterizer on x86-64 (checked
+// by research/render_less/tests/gpu_render_check.cu).
+typedef struct BpxgRect {
+    float x0, y0, x1, y1, k;
+    int px0, px1, py0, py1, valid;
+} BpxgRect;
+
+__device__ __forceinline__ float bpxg_min(float a, float b) { return a < b ? a : b; }
+__device__ __forceinline__ float bpxg_max(float a, float b) { return a > b ? a : b; }
+
+// Clamp to the frame and precompute the pixel range and weight (bpx_add).
+__device__ static inline void bpxg_prep(BpxgRect* r, float x0, float y0, float x1, float y1,
+        float w) {
+    const float s = (float)BPX_SCALE;
+    const float inv_s = __fdiv_rn(1.0f, s);
+    x0 = bpxg_max(x0, 0.0f);
+    y0 = bpxg_max(y0, 0.0f);
+    x1 = bpxg_min(x1, (float)BPX_SRC_W);
+    y1 = bpxg_min(y1, (float)BPX_SRC_H);
+    r->x0 = x0; r->y0 = y0; r->x1 = x1; r->y1 = y1;
+    r->valid = x1 > x0 && y1 > y0;
+    r->px0 = (int)__fmul_rn(x0, inv_s);
+    r->px1 = (int)__fmul_rn(x1, inv_s);
+    if (__fmul_rn((float)r->px1, s) < x1) r->px1++;
+    r->py0 = (int)__fmul_rn(y0, inv_s);
+    r->py1 = (int)__fmul_rn(y1, inv_s);
+    if (__fmul_rn((float)r->py1, s) < y1) r->py1++;
+    r->k = __fmul_rn(__fmul_rn(w, inv_s), inv_s);
+}
+
+__device__ __forceinline__ float bpxg_apply(const BpxgRect* r, float acc, int px, int py) {
+    if (!r->valid || px < r->px0 || px >= r->px1 || py < r->py0 || py >= r->py1) return acc;
+    const float s = (float)BPX_SCALE;
+    float cx0 = __fmul_rn((float)px, s);
+    float ox = __fsub_rn(bpxg_min(r->x1, __fadd_rn(cx0, s)), bpxg_max(r->x0, cx0));
+    float cy0 = __fmul_rn((float)py, s);
+    float wy = __fmul_rn(r->k, __fsub_rn(bpxg_min(r->y1, __fadd_rn(cy0, s)), bpxg_max(r->y0, cy0)));
+    return __fadd_rn(acc, __fmul_rn(wy, ox));
+}
+
+__device__ __forceinline__ int bpxg_floor_div(int a, int b) {
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+__global__ void __launch_bounds__(BREAKOUT_BLOCK) gpu_bpx_render_kernel(
+        const Env* __restrict__ envs, obs_t* __restrict__ observations, int start) {
+    const GpuBreakoutConfig* c = &d_bcfg;
+    const int idx = start + blockIdx.x;
+    const float bg = (float)BPX_BG;
+    __shared__ BpxgRect pad, padball, ball;
+    __shared__ float ball_box[4];
+    __shared__ unsigned int mask[BREAKOUT_GPU_BRICK_WORDS];
+    if (threadIdx.x < BREAKOUT_GPU_BRICK_WORDS) mask[threadIdx.x] = envs[idx].brick_mask[threadIdx.x];
+    if (threadIdx.x == 0) {
+        const Env* e = &envs[idx];
+        float bx0 = e->ball_x, by0 = e->ball_y;
+        float bx1 = __fadd_rn(e->ball_x, (float)c->ball_width);
+        float by1 = __fadd_rn(e->ball_y, (float)c->ball_height);
+        float qx0 = e->paddle_x, qy0 = e->paddle_y;
+        float qx1 = __fadd_rn(e->paddle_x, e->paddle_width);
+        float qy1 = __fadd_rn(e->paddle_y, c->paddle_height);
+        ball_box[0] = bx0; ball_box[1] = by0; ball_box[2] = bx1; ball_box[3] = by1;
+        bpxg_prep(&pad, qx0, qy0, qx1, qy1, (float)BPX_PADDLE - bg);
+        bpxg_prep(&padball, bpxg_max(qx0, bx0), bpxg_max(qy0, by0),
+            bpxg_min(qx1, bx1), bpxg_min(qy1, by1), -((float)BPX_PADDLE - bg));
+        bpxg_prep(&ball, bx0, by0, bx1, by1, (float)BPX_BALL - bg);
+    }
+    __syncthreads();
+    const unsigned char levels[6] = BPX_BRICK_LEVELS;
+    const int bw = c->brick_width, bh = c->brick_height;
+    obs_t* out = observations + (long)idx * OBS_SIZE;
+    for (int p = threadIdx.x; p < OBS_SIZE; p += blockDim.x) {
+        int py = p / BPX_W, px = p - py * BPX_W;
+        float a = bg;
+        a = bpxg_apply(&pad, a, px, py);
+        a = bpxg_apply(&padball, a, px, py);
+        a = bpxg_apply(&ball, a, px, py);
+        // Bricks sit on an integer grid and output pixels cover integer source
+        // blocks, so these are exactly the bricks with positive overlap.
+        int sy = py * BPX_SCALE - Y_OFFSET, sx = px * BPX_SCALE;
+        int r0 = bpxg_floor_div(sy, bh), r1 = bpxg_floor_div(sy + BPX_SCALE - 1, bh);
+        int c0 = sx / bw, c1 = (sx + BPX_SCALE - 1) / bw;
+        if (r0 < 0) r0 = 0;
+        if (r1 > c->brick_rows - 1) r1 = c->brick_rows - 1;
+        if (c1 > c->brick_cols - 1) c1 = c->brick_cols - 1;
+        for (int row = r0; row <= r1; row++) {
+            float wlev = (float)levels[row % 6] - bg;
+            for (int col = c0; col <= c1; col++) {
+                int b = row * c->brick_cols + col;
+                if (!gpu_brick_alive(mask, b)) continue;
+                float x0 = (float)(col * bw), y0 = (float)(row * bh + Y_OFFSET);
+                float x1 = __fadd_rn(x0, (float)bw), y1 = __fadd_rn(y0, (float)bh);
+                BpxgRect br, hid;
+                bpxg_prep(&br, x0, y0, x1, y1, wlev);
+                a = bpxg_apply(&br, a, px, py);
+                float hx0 = bpxg_max(x0, ball_box[0]), hy0 = bpxg_max(y0, ball_box[1]);
+                float hx1 = bpxg_min(x1, ball_box[2]), hy1 = bpxg_min(y1, ball_box[3]);
+                if (hx1 > hx0 && hy1 > hy0) {
+                    bpxg_prep(&hid, hx0, hy0, hx1, hy1, -((float)BPX_BALL - bg));
+                    a = bpxg_apply(&hid, a, px, py);
+                }
+            }
+        }
+        float v = bpxg_min(bpxg_max(a, 0.0f), 255.0f);
+        out[p] = __float2bfloat16((float)(int)__fadd_rn(v, 0.5f));
+    }
+}
+
+static void gpu_bpx_render(int start, int count, cudaStream_t stream);
+#endif
+
 static void gpu_breakout_host_fill_config(GpuBreakoutConfig* cfg, Dict* kwargs) {
     memset(cfg, 0, sizeof(*cfg));
     cfg->frameskip = dict_get(kwargs, "frameskip");
@@ -627,6 +754,14 @@ static void gpu_breakout_host_fill_config(GpuBreakoutConfig* cfg, Dict* kwargs) 
     }
     cfg->half_max_score = gpu_breakout_compute_half_max_score(cfg->brick_rows, cfg->brick_cols);
     cfg->max_score = 2 * cfg->half_max_score;
+#ifdef BREAKOUT_PIXELS
+    if (cfg->width != BPX_SRC_W || cfg->height != BPX_SRC_H || cfg->brick_width <= 0
+            || cfg->brick_height <= 0) {
+        fprintf(stderr, "BREAKOUT_PIXELS: env must be %dx%d (got %dx%d)\n",
+            BPX_SRC_W, BPX_SRC_H, cfg->width, cfg->height);
+        exit(1);
+    }
+#endif
 }
 
 // Bound EnvBuf + device Env array. Same puf_reset/step/close(Env*) sig as CPU:
@@ -702,6 +837,9 @@ void puf_reset(Env* env) {
     int threads = g_gpu.n * BREAKOUT_THREADS_PER_ENV;
     gpu_breakout_reset_kernel<<<breakout_grid(threads), BREAKOUT_BLOCK>>>(
         g_gpu.envs, g_gpu.observations, g_gpu.rewards, g_gpu.terminals, g_gpu.n);
+#ifdef BREAKOUT_PIXELS
+    gpu_bpx_render(0, g_gpu.n, 0);
+#endif
 }
 
 void puf_step(Env* env) {
@@ -709,7 +847,19 @@ void puf_step(Env* env) {
     gpu_breakout_step_kernel<<<breakout_grid(threads), BREAKOUT_BLOCK, 0, g_gpu.stream>>>(
         g_gpu.envs, g_gpu.actions, g_gpu.observations, g_gpu.rewards, g_gpu.terminals,
         0, g_gpu.n);
+#ifdef BREAKOUT_PIXELS
+    gpu_bpx_render(0, g_gpu.n, g_gpu.stream);
+#endif
 }
+
+#ifdef BREAKOUT_PIXELS
+static void gpu_bpx_render(int start, int count, cudaStream_t stream) {
+    if (count > 0) {
+        gpu_bpx_render_kernel<<<count, BREAKOUT_BLOCK, 0, stream>>>(
+            g_gpu.envs, g_gpu.observations, start);
+    }
+}
+#endif
 
 void puf_close(Env* env) {
     if (g_gpu.client) {

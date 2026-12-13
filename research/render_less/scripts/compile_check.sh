@@ -34,6 +34,10 @@ run() {  # label cap name src flags...
     run 75 pixels_sm75 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DPRECISION_FLOAT
     run 80 pixels_full_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DBPX_FULL_RENDER
     run 80 stock_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT
+    NVCC_ENV_HEADER=ocean/breakout/breakout.cu run 80 stock_cu_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT
+    NVCC_ENV_HEADER=ocean/breakout/breakout.cu run 80 pixels_cu_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS
+    NVCC_ENV_HEADER=ocean/breakout/breakout.cu run 75 pixels_cu_sm75 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DPRECISION_FLOAT
+    run 80 gpu_render_check research/render_less/tests/gpu_render_check.cu -DBREAKOUT_PIXELS
     echo "== CPU parity suite (gcc, this node)"
     if CC="${CC_PARITY:-gcc}" PIN=$(cat PIN.txt) bash research/render_less/tests/run_parity.sh "$OUT/parity" \
         > "$OUT/parity_stdout.log" 2>&1; then :; else fail=1; fi
