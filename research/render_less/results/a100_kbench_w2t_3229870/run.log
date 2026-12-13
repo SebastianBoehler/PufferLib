@@ -1,0 +1,62 @@
+[2026-12-13T19:21:43Z] kb1_pongpxcu16 [-DPONG_PIXELS -DPPX_SCALE=16 ] check rc=0: 1 PASS
+kb1_pongpxcu16: check: repeat forward+backward bit-identical
+kb1_pongpxcu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+kb1_pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16: check: repeat forward+backward bit-identical
+kb1_pongpxcu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb1_pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16 [] rep1: bench[v2,bf16] rollout fwd B=2048: 0.075 ms (36.6 ns/sample) | train fwd B=16384: 0.320 ms | train fwd+bwd B=16384: 1.101 ms (67.2 ns/sample)
+kb1_pongpxcu16 [] rep2: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (19.9 ns/sample) | train fwd B=16384: 0.191 ms | train fwd+bwd B=16384: 0.629 ms (38.4 ns/sample)
+kb1_pongpxcu16 [] rep3: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.1 ns/sample) | train fwd B=16384: 0.192 ms | train fwd+bwd B=16384: 0.628 ms (38.3 ns/sample)
+[2026-12-13T19:21:59Z] kb2_pongpxcu16 [-DPONG_PIXELS -DPPX_SCALE=16 -DBPXE_W2T_SMEM=1 ] check rc=0: 1 PASS
+kb2_pongpxcu16: check: repeat forward+backward bit-identical
+kb2_pongpxcu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+kb2_pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pongpxcu16: check: repeat forward+backward bit-identical
+kb2_pongpxcu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb2_pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pongpxcu16 [BPXE_W2T_SMEM=1] rep1: bench[v2,bf16] rollout fwd B=2048: 0.075 ms (36.6 ns/sample) | train fwd B=16384: 0.319 ms | train fwd+bwd B=16384: 1.008 ms (61.5 ns/sample)
+kb2_pongpxcu16 [BPXE_W2T_SMEM=1] rep2: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.1 ns/sample) | train fwd B=16384: 0.191 ms | train fwd+bwd B=16384: 0.580 ms (35.4 ns/sample)
+kb2_pongpxcu16 [BPXE_W2T_SMEM=1] rep3: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.0 ns/sample) | train fwd B=16384: 0.213 ms | train fwd+bwd B=16384: 0.853 ms (52.1 ns/sample)
+[2026-12-13T19:22:13Z] kb3_pixelscu16 [-DBREAKOUT_PIXELS -DBPX_SCALE=16 ] check rc=0: 1 PASS
+kb3_pixelscu16: check: repeat forward+backward bit-identical
+kb3_pixelscu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb3_pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb3_pixelscu16: check: repeat forward+backward bit-identical
+kb3_pixelscu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb3_pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb3_pixelscu16 [] rep1: bench[v2,bf16] rollout fwd B=4096: 0.072 ms (17.5 ns/sample) | train fwd B=65536: 0.599 ms | train fwd+bwd B=65536: 1.741 ms (26.6 ns/sample)
+kb3_pixelscu16 [] rep2: bench[v2,bf16] rollout fwd B=4096: 0.040 ms (9.7 ns/sample) | train fwd B=65536: 0.355 ms | train fwd+bwd B=65536: 1.325 ms (20.2 ns/sample)
+kb3_pixelscu16 [] rep3: bench[v2,bf16] rollout fwd B=4096: 0.040 ms (9.7 ns/sample) | train fwd B=65536: 0.353 ms | train fwd+bwd B=65536: 1.330 ms (20.3 ns/sample)
+[2026-12-13T19:22:29Z] kb4_pixelscu16 [-DBREAKOUT_PIXELS -DBPX_SCALE=16 -DBPXE_W2T_SMEM=1 ] check rc=0: 1 PASS
+kb4_pixelscu16: check: repeat forward+backward bit-identical
+kb4_pixelscu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb4_pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb4_pixelscu16: check: repeat forward+backward bit-identical
+kb4_pixelscu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb4_pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb4_pixelscu16 [BPXE_W2T_SMEM=1] rep1: bench[v2,bf16] rollout fwd B=4096: 0.071 ms (17.4 ns/sample) | train fwd B=65536: 0.596 ms | train fwd+bwd B=65536: 1.577 ms (24.1 ns/sample)
+kb4_pixelscu16 [BPXE_W2T_SMEM=1] rep2: bench[v2,bf16] rollout fwd B=4096: 0.041 ms (9.9 ns/sample) | train fwd B=65536: 0.358 ms | train fwd+bwd B=65536: 1.231 ms (18.8 ns/sample)
+kb4_pixelscu16 [BPXE_W2T_SMEM=1] rep3: bench[v2,bf16] rollout fwd B=4096: 0.040 ms (9.7 ns/sample) | train fwd B=65536: 0.359 ms | train fwd+bwd B=65536: 1.232 ms (18.8 ns/sample)
+[2026-12-13T19:22:43Z] kb5_apongpxcu4 [-DATARI_PONG_PIXELS -DAPX_SCALE=4 ] check rc=0: 1 PASS
+kb5_apongpxcu4: check: repeat forward+backward bit-identical
+kb5_apongpxcu4: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb5_apongpxcu4: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb5_apongpxcu4: check: repeat forward+backward bit-identical
+kb5_apongpxcu4: check[v2,bf16] B=17 max|err|/max|ref|: out 8.87e-04  dW1 0.00e+00  dW2 5.46e-05  dProj 4.60e-04  (tol 2e-02)
+kb5_apongpxcu4: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb5_apongpxcu4 [] rep1: bench[v2,bf16] rollout fwd B=4096: 0.205 ms (50.2 ns/sample) | train fwd B=32768: 1.179 ms | train fwd+bwd B=32768: 2.386 ms (72.8 ns/sample)
+kb5_apongpxcu4 [] rep2: bench[v2,bf16] rollout fwd B=4096: 0.122 ms (29.8 ns/sample) | train fwd B=32768: 0.703 ms | train fwd+bwd B=32768: 2.247 ms (68.6 ns/sample)
+kb5_apongpxcu4 [] rep3: bench[v2,bf16] rollout fwd B=4096: 0.122 ms (29.8 ns/sample) | train fwd B=32768: 0.706 ms | train fwd+bwd B=32768: 2.257 ms (68.9 ns/sample)
+[2026-12-13T19:22:50Z] kb6_apongpxcu4 build FAILED: -DATARI_PONG_PIXELS -DAPX_SCALE=4 -DBPXE_W2T_SMEM=1 
+[2026-12-13T19:23:01Z] kb7_apongpxcu4 [-DATARI_PONG_PIXELS -DAPX_SCALE=4 -DBPXE_W2T_SMEM=1 -DBPXE_BWD_SMEM=72000 ] check rc=0: 1 PASS
+kb7_apongpxcu4: check: repeat forward+backward bit-identical
+kb7_apongpxcu4: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb7_apongpxcu4: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb7_apongpxcu4: check: repeat forward+backward bit-identical
+kb7_apongpxcu4: check[v2,bf16] B=17 max|err|/max|ref|: out 8.87e-04  dW1 0.00e+00  dW2 5.46e-05  dProj 4.60e-04  (tol 2e-02)
+kb7_apongpxcu4: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb7_apongpxcu4 [BPXE_W2T_SMEM=1+BPXE_BWD_SMEM=72000] rep1: bench[v2,bf16] rollout fwd B=4096: 0.206 ms (50.2 ns/sample) | train fwd B=32768: 1.179 ms | train fwd+bwd B=32768: 2.237 ms (68.3 ns/sample)
+kb7_apongpxcu4 [BPXE_W2T_SMEM=1+BPXE_BWD_SMEM=72000] rep2: bench[v2,bf16] rollout fwd B=4096: 0.122 ms (29.8 ns/sample) | train fwd B=32768: 0.699 ms | train fwd+bwd B=32768: 1.915 ms (58.5 ns/sample)
+kb7_apongpxcu4 [BPXE_W2T_SMEM=1+BPXE_BWD_SMEM=72000] rep3: bench[v2,bf16] rollout fwd B=4096: 0.122 ms (29.7 ns/sample) | train fwd B=32768: 0.701 ms | train fwd+bwd B=32768: 1.927 ms (58.8 ns/sample)
+[2026-12-13T19:23:05Z] done
