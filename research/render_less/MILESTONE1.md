@@ -33,7 +33,7 @@ network). Logs, curves, nsys: `results/a100v3_3228071/`.
 - **The pixel baseline now learns Breakout.** Both seeds reach ≥ 862 of 864.
   Per agent step it learns *faster* than the state-obs reference early on
   (score 400 at 15–22M steps vs 41–43M), with hyperparameters tuned for state
-  obs. In wall time it is 7–9× slower to score 800 (68–103 s vs 9–12 s).
+  obs. In wall time it is 5.8× (seed 73) and 11.6× (seed 74) slower to score 800 (68 and 103 s vs 11.7 and 8.9 s).
 - **Dirty-region rendering: 2.36× less wall time, identical learning.** Same
   node, seed and code except `-DBPX_FULL_RENDER`: 20M serial steps take 32.7 s
   instead of 77.3 s, and the two runs log the same scores at the same steps
