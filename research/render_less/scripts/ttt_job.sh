@@ -8,7 +8,8 @@
 # dashboard uptime into time/steps to the target.
 #
 # Arms (GPU env, --cu): stockcu = state obs; pixelscu = pixels at BPX_SCALE 6
-# (55x96); pixelscuN = pixels at BPX_SCALE N (e.g. pixelscu12 = 28x48).
+# (55x96); pixelscuN = pixels at BPX_SCALE N (e.g. pixelscu12 = 28x48);
+# patchcuN = BPX_SCALE N with the 8x8 patch encoder (-DBPXE_PATCH=8).
 set -euo pipefail
 STAGE=$(cd "$1" && pwd)
 SRC="$STAGE/source"
@@ -33,6 +34,7 @@ arm_flags() {
         stockcu) echo "" ;;
         pixelscu) echo "-DBREAKOUT_PIXELS" ;;
         pixelscu[0-9]*) echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${1#pixelscu}" ;;
+        patchcu[0-9]*) echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${1#patchcu} -DBPXE_PATCH=8" ;;
         *) echo "unknown arm $1" >&2; exit 1 ;;
     esac
 }

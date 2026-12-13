@@ -45,3 +45,11 @@ stock, scale 8 and scale 12, same seeds, target and eval. An arm's result is
 its best horizon by median time to target over all horizons tried, and the
 table names the horizon. Choosing the best of several horizons favours every
 arm the same way; the per-horizon numbers stay in the results.
+
+## Amendment 2 (2026-12-13, before the runs it adds)
+
+New arm: `patchcuN`, the patch encoder (`-DBPXE_PATCH=8`: learned linear
+embedding of non-overlapping 8×8 patches, 16 channels, ReLU, linear, ReLU)
+on the same pixels at BPX_SCALE N. Same target, eval, seeds and horizon grid
+rules. It must pass the same encoder check against a double-precision
+reference before training.

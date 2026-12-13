@@ -16,11 +16,15 @@
 
 static const int HID = 32;  // config/breakout.ini hidden_size
 static const int OH1 = BPXE_C1_OH, OW1 = BPXE_C1_OW, OC1 = BPXE_C1_OC;
+#ifndef BPXE_PATCH
 static const int OH2 = BPXE_C2_OH, OW2 = BPXE_C2_OW, OC2 = BPXE_C2_OC;
+#endif
 
 // Weight layouts: conv2 cols (kh, kw, ic), proj input (oh, ow, oc).
+#ifndef BPXE_PATCH
 static inline int c2col(int kh, int kw, int ic) { return (kh * 4 + kw) * OC1 + ic; }
 static inline int flatidx(int oh, int ow, int oc) { return (oh * OW2 + ow) * OC2 + oc; }
+#endif
 
 struct Enc {
     Encoder e;
@@ -102,8 +106,11 @@ static int check() {
     h2d(x_d, x);
     std::vector<double> xin = d2h(x_d, x.size());  // as the GPU sees it
 
-    std::vector<double> W1 = d2h(E.w->conv1_w.data, OC1 * 64);
+    const int K1 = BPXE_C1_K, S1 = BPXE_C1_S, KK = K1 * K1;
+    std::vector<double> W1 = d2h(E.w->conv1_w.data, OC1 * KK);
+#ifndef BPXE_PATCH
     std::vector<double> W2 = d2h(E.w->conv2_w.data, OC2 * 256);
+#endif
     std::vector<double> P = d2h(E.w->proj_w.data, (long)HID * BPXE_FLAT);
 
     Prec in = {.data = x_d, .shape = {B, F}};
@@ -120,8 +127,10 @@ static int check() {
     Prec gp = {.data = g_d, .shape = {B, HID}};
     E.e.backward(E.w, E.a, gp, 0);
     CK(cudaDeviceSynchronize());
-    std::vector<double> dW1 = d2h(E.a->conv1_wgrad.data, OC1 * 64);
+    std::vector<double> dW1 = d2h(E.a->conv1_wgrad.data, OC1 * KK);
+#ifndef BPXE_PATCH
     std::vector<double> dW2 = d2h(E.a->conv2_wgrad.data, OC2 * 256);
+#endif
     std::vector<double> dP = d2h(E.a->proj_wgrad.data, (long)HID * BPXE_FLAT);
 
     // CPU reference in double precision on the same (rounded) inputs and
@@ -142,11 +151,14 @@ static int check() {
             for (int ow = 0; ow < OW1; ow++)
                 for (int oc = 0; oc < OC1; oc++) {
                     double s = 0;
-                    for (int kh = 0; kh < 8; kh++)
-                        for (int kw = 0; kw < 8; kw++)
-                            s += W1[oc * 64 + kh * 8 + kw] * X(b, oh * 4 + kh, ow * 4 + kw);
+                    for (int kh = 0; kh < K1; kh++)
+                        for (int kw = 0; kw < K1; kw++)
+                            s += W1[oc * KK + kh * K1 + kw] * X(b, oh * S1 + kh, ow * S1 + kw);
                     A1(b, oh, ow, oc) = fmax(0.0, rp(s));
                 }
+#ifdef BPXE_PATCH
+    a2 = a1;  // patch encoder: the post-ReLU embedding (oh, ow, oc) is the flat input
+#else
     for (int b = 0; b < B; b++)
         for (int oh = 0; oh < OH2; oh++)
             for (int ow = 0; ow < OW2; ow++)
@@ -159,6 +171,7 @@ static int check() {
                                     * A1(b, oh * 2 + kh, ow * 2 + kw, ic);
                     a2[(long)b * BPXE_FLAT + flatidx(oh, ow, oc)] = fmax(0.0, rp(s));
                 }
+#endif
     for (int b = 0; b < B; b++)
         for (int h = 0; h < HID; h++) {
             double s = 0;
@@ -167,8 +180,7 @@ static int check() {
         }
     // backward
     std::vector<double> go(B * HID), dPr((long)HID * BPXE_FLAT, 0), ga2(B * BPXE_FLAT, 0);
-    std::vector<double> dW2r(OC2 * 256, 0), dW1r(OC1 * 64, 0);
-    std::vector<double> gcol2((long)B * OH2 * OW2 * 256, 0), ga1(a1.size(), 0);
+    std::vector<double> dW1r(OC1 * KK, 0), ga1(a1.size(), 0);
     for (int i = 0; i < B * HID; i++) go[i] = yr[i] > 0 ? gin[i] : 0.0;
     for (int b = 0; b < B; b++)
         for (int h = 0; h < HID; h++)
@@ -178,6 +190,10 @@ static int check() {
             }
     for (auto& v : dPr) v = rp(v);
     for (int i = 0; i < B * BPXE_FLAT; i++) ga2[i] = a2[i] > 0 ? rp(ga2[i]) : 0.0;
+#ifdef BPXE_PATCH
+    ga1 = ga2;
+#else
+    std::vector<double> dW2r(OC2 * 256, 0), gcol2((long)B * OH2 * OW2 * 256, 0);
     // gcol2[b, (oh, ow), col] = sum_oc ga2 * W2[oc, col]; dW2 = sum ga2 * col2
     for (int b = 0; b < B; b++)
         for (int oh = 0; oh < OH2; oh++)
@@ -208,15 +224,16 @@ static int check() {
                                 += gc[c2col(kh, kw, ic)];
             }
     for (size_t i = 0; i < a1.size(); i++) ga1[i] = a1[i] > 0 ? rp(ga1[i]) : 0.0;
+#endif
     for (int b = 0; b < B; b++)
         for (int oh = 0; oh < OH1; oh++)
             for (int ow = 0; ow < OW1; ow++)
                 for (int oc = 0; oc < OC1; oc++) {
                     double gv = ga1[((b * OH1 + oh) * OW1 + ow) * OC1 + oc];
                     if (gv == 0) continue;
-                    for (int kh = 0; kh < 8; kh++)
-                        for (int kw = 0; kw < 8; kw++)
-                            dW1r[oc * 64 + kh * 8 + kw] += gv * X(b, oh * 4 + kh, ow * 4 + kw);
+                    for (int kh = 0; kh < K1; kh++)
+                        for (int kw = 0; kw < K1; kw++)
+                            dW1r[oc * KK + kh * K1 + kw] += gv * X(b, oh * S1 + kh, ow * S1 + kw);
                 }
     for (auto& v : dW1r) v = rp(v);
 
@@ -228,11 +245,20 @@ static int check() {
     // ReLU near zero.
     const double tol = 2e-2, cos_min = 0.999;
 #endif
-    double e_y = relerr(y, yr), e1 = relerr(dW1, dW1r), e2 = relerr(dW2, dW2r), ep = relerr(dP, dPr);
-    double c_y = cosine(y, yr), c1 = cosine(dW1, dW1r), c2 = cosine(dW2, dW2r), cp = cosine(dP, dPr);
+#ifdef BPXE_PATCH
+    double e2 = 0, c2 = 1;  // no conv2
+#else
+    double e2 = relerr(dW2, dW2r), c2 = cosine(dW2, dW2r);
+#endif
+    double e_y = relerr(y, yr), e1 = relerr(dW1, dW1r), ep = relerr(dP, dPr);
+    double c_y = cosine(y, yr), c1 = cosine(dW1, dW1r), cp = cosine(dP, dPr);
     int fails = 0;
     printf("check[%s,%s] B=%d max|err|/max|ref|: out %.2e  dW1 %.2e  dW2 %.2e  dProj %.2e  (tol %.0e)\n",
+#ifdef BPXE_PATCH
+        "patch",
+#else
         "v2",
+#endif
         USE_BF16 ? "bf16" : "fp32", B, e_y, e1, e2, ep, tol);
     printf("check: cosine(GPU, ref): out %.7f  dW1 %.7f  dW2 %.7f  dProj %.7f  (min %g)\n",
         c_y, c1, c2, cp, cos_min);

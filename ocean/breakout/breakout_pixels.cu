@@ -17,25 +17,45 @@
 //   mask (mm1 > 0) is applied inside col2im. conv1 activations are never stored.
 // - One block per sample: the sample is staged in shared memory, every index is
 //   32-bit with compile-time divisors, and global reads/writes are contiguous.
+//
+// -DBPXE_PATCH=P selects the patch encoder instead: non-overlapping PxP patches
+// -> linear embed (BPXE_EMBED channels, default 16) -> ReLU -> linear -> ReLU.
+// One learned layer on raw pixels with no overlap, so im2col is a permutation
+// (no 4x expansion) and the first layer needs no input gradient. Same kernels,
+// minus conv2.
 #ifndef BPX_W
 #error "breakout_pixels.cu needs BPX_W/BPX_H (breakout_pixels_geom.h): build the env with -DBREAKOUT_PIXELS"
 #endif
 
+#ifdef BPXE_PATCH
+#ifndef BPXE_EMBED
+#define BPXE_EMBED 16
+#endif
+#define BPXE_IN_H ((BPX_H + BPXE_PATCH - 1) / BPXE_PATCH * BPXE_PATCH)
+#define BPXE_IN_W ((BPX_W + BPXE_PATCH - 1) / BPXE_PATCH * BPXE_PATCH)
+#define BPXE_C1_OC BPXE_EMBED
+#define BPXE_C1_K BPXE_PATCH
+#define BPXE_C1_S BPXE_PATCH
+#else
 // Smallest padded size 8 + 4k >= D with k odd, so conv1 (8/4) and conv2 (4/2)
 // both end exactly on the last row/col: 55 x 96 -> 60 x 100 at BPX_SCALE 6.
 #define BPXE_PAD(D) (8 + 4 * ((((D) - 8 + 3) / 4) | 1))
 #define BPXE_IN_H BPXE_PAD(BPX_H)
 #define BPXE_IN_W BPXE_PAD(BPX_W)
-
-#define BPXE_C1_IC 1
 #define BPXE_C1_OC 16
 #define BPXE_C1_K 8
 #define BPXE_C1_S 4
+#endif
+
+#define BPXE_C1_IC 1
 #define BPXE_C1_OH ((BPXE_IN_H - BPXE_C1_K) / BPXE_C1_S + 1)
 #define BPXE_C1_OW ((BPXE_IN_W - BPXE_C1_K) / BPXE_C1_S + 1)
 #define BPXE_C1_SPATIAL (BPXE_C1_OH * BPXE_C1_OW)
 #define BPXE_C1_COL_W (BPXE_C1_IC * BPXE_C1_K * BPXE_C1_K)
 
+#ifdef BPXE_PATCH
+#define BPXE_FLAT (BPXE_C1_OC * BPXE_C1_SPATIAL)
+#else
 #define BPXE_C2_IC BPXE_C1_OC
 #define BPXE_C2_OC 32
 #define BPXE_C2_K 4
@@ -45,27 +65,30 @@
 #define BPXE_C2_SPATIAL (BPXE_C2_OH * BPXE_C2_OW)
 #define BPXE_C2_COL_W (BPXE_C2_IC * BPXE_C2_K * BPXE_C2_K)
 #define BPXE_FLAT (BPXE_C2_OC * BPXE_C2_SPATIAL)
+#define BPXE_COL2_PER (BPXE_C2_SPATIAL * BPXE_C2_COL_W)
+#endif
 
 #define BPXE_FRAME (BPX_H * BPX_W)
 #define BPXE_TILE_W (BPX_W + 1)  // odd row stride: no smem bank conflicts
 #define BPXE_COL1_PER (BPXE_C1_SPATIAL * BPXE_C1_COL_W)
 #define BPXE_ACT1_PER (BPXE_C1_SPATIAL * BPXE_C1_OC)
-#define BPXE_COL2_PER (BPXE_C2_SPATIAL * BPXE_C2_COL_W)
 
 static_assert(BPXE_C1_OH > 0 && BPXE_C1_OW > 0, "frame too small for conv1");
-static_assert(BPXE_C2_OH > 0 && BPXE_C2_OW > 0, "frame too small for conv2");
 // Full coverage: padded input >= frame, each conv's windows tile its input to
 // the last row/col, and the last conv1 window still starts inside the frame.
 static_assert(BPXE_IN_H >= BPX_H && BPXE_IN_W >= BPX_W, "padding must not crop");
 static_assert((BPXE_IN_H - BPXE_C1_K) % BPXE_C1_S == 0
     && (BPXE_IN_W - BPXE_C1_K) % BPXE_C1_S == 0, "conv1 must reach the last row/col");
-static_assert((BPXE_C1_OH - BPXE_C2_K) % BPXE_C2_S == 0
-    && (BPXE_C1_OW - BPXE_C2_K) % BPXE_C2_S == 0, "conv2 must reach the last row/col");
 static_assert(BPXE_IN_H - BPXE_C1_K < BPX_H && BPXE_IN_W - BPXE_C1_K < BPX_W,
     "a conv1 window lies entirely in padding");
 static_assert(BPXE_C1_IC == 1, "bpxe_im2col1 assumes a single input channel");
+#ifndef BPXE_PATCH
+static_assert(BPXE_C2_OH > 0 && BPXE_C2_OW > 0, "frame too small for conv2");
+static_assert((BPXE_C1_OH - BPXE_C2_K) % BPXE_C2_S == 0
+    && (BPXE_C1_OW - BPXE_C2_K) % BPXE_C2_S == 0, "conv2 must reach the last row/col");
 // col2im gathers at most ceil(K/S)^2 windows per input position.
 static_assert(BPXE_C2_K % BPXE_C2_S == 0, "bpxe_col2im2 assumes K divisible by S");
+#endif
 // Static smem per block (float staging) must stay under the 48 KB default.
 static_assert(BPXE_FRAME + BPX_H <= 12288 && BPXE_ACT1_PER <= 12288, "smem tile too big");
 
@@ -91,6 +114,7 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_im2col1(
     }
 }
 
+#ifndef BPXE_PATCH
 // col2[b, (oh, ow), (kh, kw, ic)] = relu(mm1[b, (oh*S + kh, ow*S + kw), ic]).
 __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_im2col2(
         const precision_t* __restrict__ mm1, precision_t* __restrict__ col) {
@@ -149,6 +173,7 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_col2im2(
         out[i] = from_float(sum);
     }
 }
+#endif
 
 __global__ void bpxe_relu(precision_t* __restrict__ x, long n) {
     long idx = (long)blockIdx.x * blockDim.x + threadIdx.x;
@@ -195,14 +220,20 @@ static Prec bpx_encoder_forward(void* w, void* activations, Prec input,
     Prec c1_mm = {.data = a->mm1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_OC}};
     puf_mm(&c1_col, &ew->conv1_w, &c1_mm, stream);
 
+#ifdef BPXE_PATCH
+    long n1 = (long)B * BPXE_FLAT;
+    bpxe_relu<<<bpxe_grid(n1), BLOCK_SIZE, 0, stream>>>(a->mm1.data, n1);
+    Prec flat = {.data = a->mm1.data, .shape = {B, BPXE_FLAT}};
+#else
     bpxe_im2col2<<<B, BLOCK_SIZE, 0, stream>>>(a->mm1.data, a->col2.data);
     Prec c2_col = {.data = a->col2.data, .shape = {B * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
     Prec c2_mm = {.data = a->mm2.data, .shape = {B * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     puf_mm(&c2_col, &ew->conv2_w, &c2_mm, stream);
     long n2 = (long)B * BPXE_FLAT;
     bpxe_relu<<<bpxe_grid(n2), BLOCK_SIZE, 0, stream>>>(a->mm2.data, n2);
-
     Prec flat = {.data = a->mm2.data, .shape = {B, BPXE_FLAT}};
+#endif
+
     Prec out = {.data = a->out.data, .shape = {B, ew->hidden}};
     puf_mm(&flat, &ew->proj_w, &out, stream);
     bpxe_relu<<<bpxe_grid((long)B * ew->hidden), BLOCK_SIZE, 0, stream>>>(
@@ -219,6 +250,16 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
 
     bpxe_relu_backward<<<bpxe_grid((long)B * H), BLOCK_SIZE, 0, stream>>>(
         grad.data, a->out.data, (long)B * H);
+#ifdef BPXE_PATCH
+    // mm1 holds the post-ReLU embedding == flat (B, FLAT); g1 its gradient.
+    Prec flat = {.data = a->mm1.data, .shape = {B, BPXE_FLAT}};
+    puf_mm_tn(&grad, &flat, &a->proj_wgrad, stream);
+    Prec g_flat = {.data = a->g1.data, .shape = {B, BPXE_FLAT}};
+    puf_mm_nn(&grad, &ew->proj_w, &g_flat, stream);
+    long n1 = (long)B * BPXE_FLAT;
+    bpxe_relu_backward<<<bpxe_grid(n1), BLOCK_SIZE, 0, stream>>>(
+        a->g1.data, a->mm1.data, n1);
+#else
     Prec flat = {.data = a->mm2.data, .shape = {B, BPXE_FLAT}};
     puf_mm_tn(&grad, &flat, &a->proj_wgrad, stream);
     Prec g_flat = {.data = a->g2.data, .shape = {B, BPXE_FLAT}};
@@ -234,6 +275,7 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
     // col2 is consumed; reuse it for grad wrt col2.
     puf_mm_nn(&g2, &ew->conv2_w, &col2, stream);
     bpxe_col2im2<<<B, BLOCK_SIZE, 0, stream>>>(a->col2.data, a->mm1.data, a->g1.data);
+#endif
 
     Prec g1 = {.data = a->g1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_OC}};
     Prec col1 = {.data = a->col1.data, .shape = {B * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
@@ -243,10 +285,12 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
 static void bpx_encoder_init_weights(void* w, uint64_t* seed, cudaStream_t stream) {
     BpxEncoderWeights* ew = (BpxEncoderWeights*)w;
     Prec c1 = {.data = ew->conv1_w.data, .shape = {BPXE_C1_OC, BPXE_C1_COL_W}};
-    Prec c2 = {.data = ew->conv2_w.data, .shape = {BPXE_C2_OC, BPXE_C2_COL_W}};
     Prec pj = {.data = ew->proj_w.data, .shape = {ew->hidden, BPXE_FLAT}};
     puf_kaiming_init(&c1, sqrtf(2.0f), (*seed)++, stream);
+#ifndef BPXE_PATCH
+    Prec c2 = {.data = ew->conv2_w.data, .shape = {BPXE_C2_OC, BPXE_C2_COL_W}};
     puf_kaiming_init(&c2, sqrtf(2.0f), (*seed)++, stream);
+#endif
     puf_kaiming_init(&pj, sqrtf(2.0f), (*seed)++, stream);
 }
 
@@ -254,10 +298,12 @@ static void bpx_encoder_init_weights(void* w, uint64_t* seed, cudaStream_t strea
 static void bpx_encoder_reg_params(void* w, Allocator* alloc) {
     BpxEncoderWeights* ew = (BpxEncoderWeights*)w;
     ew->conv1_w = {.shape = {BPXE_C1_OC, BPXE_C1_COL_W}};
-    ew->conv2_w = {.shape = {BPXE_C2_OC, BPXE_C2_COL_W}};
     ew->proj_w = {.shape = {ew->hidden, BPXE_FLAT}};
     alloc_register(alloc, &ew->conv1_w);
+#ifndef BPXE_PATCH
+    ew->conv2_w = {.shape = {BPXE_C2_OC, BPXE_C2_COL_W}};
     alloc_register(alloc, &ew->conv2_w);
+#endif
     alloc_register(alloc, &ew->proj_w);
 }
 
@@ -268,20 +314,26 @@ static void bpx_encoder_reg_train(void* w, void* activations, Allocator* acts,
     a->col1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
     a->mm1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_OC}};
     a->g1 = {.shape = {B_TT * BPXE_C1_SPATIAL, BPXE_C1_OC}};
+    a->out = {.shape = {B_TT, ew->hidden}};
+    a->conv1_wgrad = {.shape = {BPXE_C1_OC, BPXE_C1_COL_W}};
+    a->proj_wgrad = {.shape = {ew->hidden, BPXE_FLAT}};
+    alloc_register(acts, &a->col1);
+    alloc_register(acts, &a->mm1);
+    alloc_register(acts, &a->g1);
+#ifndef BPXE_PATCH
     a->col2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
     a->mm2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_OC}};
     a->g2 = {.shape = {B_TT * BPXE_C2_SPATIAL, BPXE_C2_OC}};
-    a->out = {.shape = {B_TT, ew->hidden}};
-    a->conv1_wgrad = {.shape = {BPXE_C1_OC, BPXE_C1_COL_W}};
     a->conv2_wgrad = {.shape = {BPXE_C2_OC, BPXE_C2_COL_W}};
-    a->proj_wgrad = {.shape = {ew->hidden, BPXE_FLAT}};
-    alloc_register(acts, &a->col1); alloc_register(acts, &a->mm1);
-    alloc_register(acts, &a->g1);
-    alloc_register(acts, &a->col2); alloc_register(acts, &a->mm2);
+    alloc_register(acts, &a->col2);
+    alloc_register(acts, &a->mm2);
     alloc_register(acts, &a->g2);
+#endif
     alloc_register(acts, &a->out);
     alloc_register(grads, &a->conv1_wgrad);
+#ifndef BPXE_PATCH
     alloc_register(grads, &a->conv2_wgrad);
+#endif
     alloc_register(grads, &a->proj_wgrad);
 }
 
@@ -291,11 +343,15 @@ static void bpx_encoder_reg_rollout(void* w, void* activations, Allocator* alloc
     BpxEncoderActivations* a = (BpxEncoderActivations*)activations;
     a->col1 = {.shape = {B * BPXE_C1_SPATIAL, BPXE_C1_COL_W}};
     a->mm1 = {.shape = {B * BPXE_C1_SPATIAL, BPXE_C1_OC}};
+    a->out = {.shape = {B, ew->hidden}};
+    alloc_register(alloc, &a->col1);
+    alloc_register(alloc, &a->mm1);
+#ifndef BPXE_PATCH
     a->col2 = {.shape = {B * BPXE_C2_SPATIAL, BPXE_C2_COL_W}};
     a->mm2 = {.shape = {B * BPXE_C2_SPATIAL, BPXE_C2_OC}};
-    a->out = {.shape = {B, ew->hidden}};
-    alloc_register(alloc, &a->col1); alloc_register(alloc, &a->mm1);
-    alloc_register(alloc, &a->col2); alloc_register(alloc, &a->mm2);
+    alloc_register(alloc, &a->col2);
+    alloc_register(alloc, &a->mm2);
+#endif
     alloc_register(alloc, &a->out);
 }
 
