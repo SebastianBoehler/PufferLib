@@ -180,3 +180,25 @@ Horizons 5M and 10M, seeds 73-77, target eval ≥ 16, checkpoints every 2
 epochs (131k steps at 1024 agents, 524k at 4096). A config counts for an arm
 only as that arm's result; stock and pixels are compared at each one's best
 config, and every config's row is reported.
+
+## Amendment 9 (2026-12-14, Pong sweeps, before the sweeps)
+
+Job 3229414 left pixel Pong limited by reliability, not speed: its best
+config reached eval ≥ 16 in 0.82 s but on 3/5 seeds. Both Pong arms are now
+tuned the same way, as Breakout was in amendment 3:
+
+- **Sweep.** Protein (`scripts/sweep_job.sh`) on the GPU env with the fused
+  encoder, `pongcu` and `pongpxcu16`, 150 trials each, train seed 1, async 0,
+  cost = training uptime. Same sweep space for both: `config/default.ini` +
+  `config/pong.ini` `[sweep.*]`, frameskip pinned at 8. Cost cap 10 s for
+  pixels (~5× its untuned 2.11 s) and 3 s for stock (~10× its untuned
+  0.32 s, raised so the sweep's 5M-step minimum fits at ~5M steps/s).
+- **Candidates.** The three fastest trials with final training score ≥ 18
+  per arm (`sweep_best.py --min-score 18 --candidates 3`).
+- **Screen.** Every candidate trains on seeds 2-4 (outside 73-77) at horizons
+  5M and 10M, with the eval and target of amendment 8. The pick is the
+  candidate × horizon that reaches on the most seeds, ties broken by median
+  time. Selecting on seed 1 alone would favor configs that got lucky once.
+- **Result.** The pick runs on seeds 73-77 at horizons 5M and 10M, as in
+  amendment 8. Untuned (job 3229414) and tuned rows are both reported. If an
+  arm has no passing trial, that is reported and it keeps its untuned row.

@@ -5,9 +5,9 @@
 # with the picked config (configs/<arm>-tuned.args).
 # Submit: JOB_SCRIPT=sweep_job.sh ARMS="stockcu pixelscu12" submit_galvani.sh sweep
 #
-# Same sweep space for every arm: config/default.ini + config/breakout.ini
-# [sweep.*] sections, except env.frameskip, which is pinned at 3 here (it
-# changes the game, and stock's tuned value is 3). Each arm gets the same
+# Same sweep space for every arm of a task: config/default.ini + the env's ini
+# [sweep.*] sections, except env.frameskip, which is pinned at the ini value
+# (it changes the game: 3 on Breakout, 8 on Pong). Each arm gets the same
 # number of trials; the cost cap scales with the arm's untuned time to target.
 # Trials train with seed 1, outside the evaluation seeds 73-77.
 set -euo pipefail
@@ -25,9 +25,11 @@ SWEEP_RUNS=${SWEEP_RUNS:-150}
 export LD_LIBRARY_PATH="$NCCL_DIR/lib:$CUDA_HOME/lib64:${TOOLCHAIN_LIB:-}:${LD_LIBRARY_PATH:-}"
 unset OMP_NUM_THREADS
 log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
-max_cost() {  # seconds: ~5x the arm's untuned best median time to 800
+max_cost() {  # seconds: ~5x the arm's untuned best median time to target
     case "${1%%-*}" in
         stockcu) echo 10 ;;
+        pongcu) echo 3 ;;
+        pongpx*) echo 10 ;;
         *) echo 60 ;;
     esac
 }
@@ -44,15 +46,18 @@ source "$SRC/research/render_less/scripts/arms.sh"
 build_and_gate $ARMS
 
 # Pin frameskip: drop its sweep section from this staged copy only.
-awk '/^\[sweep\.env\.frameskip\]/{skip=1; next} /^\[/{skip=0} !skip' config/breakout.ini \
-    > breakout.ini.tmp && mv breakout.ini.tmp config/breakout.ini
-grep -q 'sweep.env.frameskip' config/breakout.ini && { log "frameskip still swept"; exit 1; }
-log "sweep space: $(grep -ho '^\[sweep\.[a-z_]*\.[a-z_]*\]' config/default.ini config/breakout.ini | sort -u | tr '\n' ' ')"
+for ini in config/breakout.ini config/pong.ini; do
+    awk '/^\[sweep\.env\.frameskip\]/{skip=1; next} /^\[/{skip=0} !skip' "$ini" > ini.tmp && mv ini.tmp "$ini"
+    grep -q 'sweep.env.frameskip' "$ini" && { log "frameskip still swept ($ini)"; exit 1; }
+done
+for env in $(for n in $ARMS; do arm_env "$n"; done | sort -u); do
+    log "sweep space ($env): $(grep -ho '^\[sweep\.[a-z_]*\.[a-z_]*\]' config/default.ini config/$env.ini | sort -u | tr '\n' ' ')"
+done
 
 set +e
 for name in $ARMS; do
     log "sweep $name (runs=$SWEEP_RUNS max_cost=$(max_cost "$name"))"
-    timeout 5400 "./puffer_$name" sweep --base.async=0 --base.eval_episodes=0 --base.seed=1 \
+    timeout 5400 "./puffer_$name" sweep $(arm_base_args "$name") --base.eval_episodes=0 --base.seed=1 \
         --base.log_dir="$OUT/logs/$name" --base.checkpoint_dir="$OUT/ckpt" \
         --sweep.max_runs="$SWEEP_RUNS" --sweep.max_suggestion_cost="$(max_cost "$name")" \
         --sweep.gpus=1 > "$OUT/sweep_$name.log" 2>&1
