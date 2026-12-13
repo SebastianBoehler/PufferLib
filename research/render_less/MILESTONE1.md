@@ -1,7 +1,7 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
 Status (2026-12-13): **best matched result: next section** (jobs 3228258,
-3228331, 3228337). First matched comparison was A100 job 3228258, under
+3228331, 3228337); Pong as the second task after it. First matched comparison was A100 job 3228258, under
 [PROTOCOL.md](PROTOCOL.md): time to eval score ≥ 800 on held-out episodes,
 matched LR horizons, 5 paired seeds, GPU env for every arm. Older sections
 below use training-dashboard crossings and unmatched horizons; they are
@@ -12,20 +12,24 @@ kept for the profile data, labelled as such.
 All on A100-PCIE-40GB (three nodes; stock's 55M and 200M medians agree to
 0.1 s between jobs 3228258 and 3228337). Median training time to eval
 score ≥ 800 on 256 held-out episodes, 5 seeds, at each arm's best horizon of
-40/55/70/100/200M. Per-horizon tables: `results/*ttt*/ttt.md`.
+40/55/70/100/200M. The median counts a seed that never reaches the target as
+infinitely slow (so it exists only if ≥ 3/5 reach it); an earlier version of
+this table took the median over hits only, which made 4/5 and 3/5 rows look
+faster (scale 12: 11.7 s, patch 8: 15.4 s). Per-horizon tables, both
+medians: `results/*ttt*/ttt.md`.
 
-| arm (GPU env) | frame | encoder MACs/sample | steps/s | best horizon | reached | **median time** | median steps |
+| arm (GPU env) | frame | encoder MACs/sample | steps/s | best horizon | reached | **median time** | median steps of hits |
 |---|---|---:|---:|---:|---:|---:|---:|
 | stock state obs | – | – | 29M | 70M | 5/5 | **1.8 s** | 52.4M |
 | CNN, scale 6 | 55×96 | 0.95M | 1.1M | 55M | 5/5 | 28.7 s | 31.5M |
 | CNN, scale 8 | 42×72 | 0.48M | 2.1M | 55M | 5/5 | 19.0 s | 36.7M |
-| **CNN, scale 12** | 28×48 | 0.17M | 4.5M | 70M | 4/5 | **11.7 s** | 51.1M |
+| **CNN, scale 12** | 28×48 | 0.17M | 4.5M | 70M | 4/5 | **12.8 s** | 51.1M |
 | CNN, scale 12 | 28×48 | 0.17M | 4.5M | 100M | 5/5 | 14.8 s | 65.5M |
-| patch 8×8, scale 6 | 55×96 | 0.13M | 3.3M | 200M | 3/5 | 37.0 s | 120.6M |
-| patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 100M | 3/5 | 15.4 s | 76.0M |
+| patch 8×8, scale 6 | 55×96 | 0.13M | 3.3M | 200M | 3/5 | 37.7 s | 120.6M |
+| patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 100M | 3/5 | 16.7 s | 76.0M |
 | patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 200M | 5/5 | 22.8 s | 115.3M |
 
-- **Best pixel policy: 11.7 s, 6.5× stock** (CNN on a 28×48 frame), down from
+- **Best pixel policy: 12.8 s, 7× stock** (CNN on a 28×48 frame), down from
   28.7 s for the default 55×96 frame. Rendering fewer pixels is what helped,
   but only once the horizon matched the lower sample efficiency at 28×48.
 - **The cheap patch encoder doesn't win here.** FlashRL-style patch geometry
@@ -35,8 +39,37 @@ score ≥ 800 on 256 held-out episodes, 5 seeds, at each arm's best horizon of
   their cost on this task at stock hyperparameters.
 - Steps to target: pixel CNNs need as few steps as stock (31–51M vs 52M). The
   remaining gap is throughput: 4.5M vs 29M steps/s at scale 12.
-- Hyperparameters are stock's, tuned for state observations. Neither the
-  pixel arms' learning rate, replay ratio, batch nor horizon has been tuned.
+- Hyperparameters here are stock's. Protein sweep (job 3228394, amendment 3):
+  fastest trial with training score ≥ 820 is 1.5 s for stock and 8.2 s for
+  scale 12 (one seed, training score). The held-out 5-seed test of both picks
+  is job 3228506.
+
+## Second task: Pong (jobs 3228407, 3228424; PROTOCOL.md amendment 4)
+
+Target eval score ≥ 16 (point difference, max 21) on 256 held-out episodes,
+5 seeds, CPU env (upstream Pong has no GPU env), A100 node, horizons
+5/10/20/40M. Job 3228424 uses the renderer without libm min/max in the pixel
+loop (gcc build 5.2-5.8× faster, `results/pong_render_gcc_3228418/`); job
+3228407 the first renderer. Learning is bit-identical between the two (same
+steps to target per seed); only speed differs.
+
+| arm (CPU env) | frame | steps/s | best horizon | reached | **median time** | median steps of hits |
+|---|---|---:|---:|---:|---:|---:|
+| stock state obs | – | 4.3M | 5M | 5/5 | **0.7 s** | 2.1M |
+| CNN, scale 16 | 34×40 | 1.8M | 5M | 3/5 | **2.7 s** | 3.1M |
+| CNN, scale 10 | 54×64 | 0.8M | 10M | 4/5 | 6.0 s | 3.7M |
+
+- **Agrees with Breakout** by amendment 4's rule: pixels reach the target,
+  stock is fastest, the smaller frame beats the larger. Gap 3.9× (Breakout 7×).
+- Pixels again need about as many steps as stock (2.1-3.7M vs 2.1M); the gap
+  is throughput.
+- Some pixel seeds stall near score 0 at every horizon (e.g. 34×40 seeds 76
+  and 77), and one (34×40, 40M, seed 75) reached 19.8 then ended at -21.
+- Time resolution is the dashboard interval (~0.65 s), coarse for stock Pong.
+- FlashRL reports a 16-point win from pixels after ~1 s on an RTX 5090. Our
+  stock Pong gets there in 0.7 s on an A100, our pixels in 2.7 s. Not yet
+  run head to head on one GPU, and FlashRL's timing protocol (setup, train vs
+  held-out score) is not stated.
 
 ## A100 job 3228258: time to target on held-out evals (PROTOCOL.md)
 

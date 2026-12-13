@@ -69,8 +69,12 @@ def main():
         print(f"| {r['run']} | {r['n_evals']} | {st} | {tt} | {r['best']:.1f} | {r['final']:.1f} | "
               f"{r['sps'] / 1e6:.2f}M | {r['wall'] if r['wall'] is not None else '-'} |")
 
-    print("\n| arm | horizon | reached | median time (s) | range (s) | median steps |")
-    print("|---|---:|---:|---:|---:|---:|")
+    # "median, misses = inf": median over all seeds with runs that never reach
+    # the target counted as infinitely slow; undefined ("-") unless at least
+    # half the seeds reached it. "median of hits" is over reached runs only.
+    print("\n| arm | horizon | reached | median time, misses = inf (s) | median of hits (s) "
+          "| range of hits (s) | median steps of hits |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
     groups = {}
     for r in rows:
         groups.setdefault((r["arm"], r["horizon"]), []).append(r)
@@ -79,10 +83,12 @@ def main():
         if ok:
             ts = sorted(r["t_hit"] for r in ok)
             ss = statistics.median(r["steps_hit"] for r in ok)
-            print(f"| {arm} | {h}M | {len(ok)}/{len(rs)} | {statistics.median(ts):.1f} | "
+            m = statistics.median(ts + [math.inf] * (len(rs) - len(ok)))
+            mi = f"{m:.1f}" if m != math.inf else "-"
+            print(f"| {arm} | {h}M | {len(ok)}/{len(rs)} | {mi} | {statistics.median(ts):.1f} | "
                   f"{ts[0]:.1f}-{ts[-1]:.1f} | {ss / 1e6:.1f}M |")
         else:
-            print(f"| {arm} | {h}M | 0/{len(rs)} | - | - | - |")
+            print(f"| {arm} | {h}M | 0/{len(rs)} | - | - | - | - |")
 
 
 if __name__ == "__main__":

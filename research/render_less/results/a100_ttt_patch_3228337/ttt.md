@@ -63,17 +63,17 @@ target: eval score >= 800 on held-out episodes
 | stockcu-h55M-s76 | 9 | 41.9M | 1.8 | 842.5 | 841.0 | 29.05M | 2.7 |
 | stockcu-h55M-s77 | 7 | 44.6M | 1.8 | 819.2 | 808.7 | 28.90M | 2.6 |
 
-| arm | horizon | reached | median time (s) | range (s) | median steps |
-|---|---:|---:|---:|---:|---:|
-| patchcu6 | 40M | 0/5 | - | - | - |
-| patchcu6 | 55M | 0/5 | - | - | - |
-| patchcu6 | 100M | 1/5 | 27.6 | 27.6-27.6 | 89.1M |
-| patchcu6 | 200M | 3/5 | 37.0 | 32.6-37.7 | 120.6M |
-| patchcu8 | 40M | 0/5 | - | - | - |
-| patchcu8 | 55M | 1/5 | 10.8 | 10.8-10.8 | 54.9M |
-| patchcu8 | 100M | 3/5 | 15.4 | 13.6-16.7 | 76.0M |
-| patchcu8 | 200M | 5/5 | 22.8 | 17.4-26.5 | 115.3M |
-| stockcu | 40M | 2/5 | 1.4 | 1.2-1.5 | 32.8M |
-| stockcu | 55M | 4/5 | 1.8 | 1.8-1.8 | 43.3M |
-| stockcu | 100M | 5/5 | 2.4 | 2.4-3.0 | 65.5M |
-| stockcu | 200M | 5/5 | 4.8 | 4.8-5.4 | 138.9M |
+| arm | horizon | reached | median time, misses = inf (s) | median of hits (s) | range of hits (s) | median steps of hits |
+|---|---:|---:|---:|---:|---:|---:|
+| patchcu6 | 40M | 0/5 | - | - | - | - |
+| patchcu6 | 55M | 0/5 | - | - | - | - |
+| patchcu6 | 100M | 1/5 | - | 27.6 | 27.6-27.6 | 89.1M |
+| patchcu6 | 200M | 3/5 | 37.7 | 37.0 | 32.6-37.7 | 120.6M |
+| patchcu8 | 40M | 0/5 | - | - | - | - |
+| patchcu8 | 55M | 1/5 | - | 10.8 | 10.8-10.8 | 54.9M |
+| patchcu8 | 100M | 3/5 | 16.7 | 15.4 | 13.6-16.7 | 76.0M |
+| patchcu8 | 200M | 5/5 | 22.8 | 22.8 | 17.4-26.5 | 115.3M |
+| stockcu | 40M | 2/5 | - | 1.4 | 1.2-1.5 | 32.8M |
+| stockcu | 55M | 4/5 | 1.8 | 1.8 | 1.8-1.8 | 43.3M |
+| stockcu | 100M | 5/5 | 2.4 | 2.4 | 2.4-3.0 | 65.5M |
+| stockcu | 200M | 5/5 | 4.8 | 4.8 | 4.8-5.4 | 138.9M |

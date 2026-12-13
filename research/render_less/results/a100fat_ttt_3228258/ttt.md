@@ -43,13 +43,13 @@ target: eval score >= 800 on held-out episodes
 | stockcu-h55M-s76 | 9 | 41.9M | 1.8 | 842.5 | 841.0 | 29.00M | 2.7 |
 | stockcu-h55M-s77 | 7 | 44.6M | 1.8 | 819.2 | 808.7 | 28.90M | 3.0 |
 
-| arm | horizon | reached | median time (s) | range (s) | median steps |
-|---|---:|---:|---:|---:|---:|
-| pixelscu | 55M | 5/5 | 28.7 | 26.3-40.1 | 31.5M |
-| pixelscu | 200M | 5/5 | 78.2 | 47.6-83.4 | 86.5M |
-| pixelscu12 | 55M | 0/5 | - | - | - |
-| pixelscu12 | 200M | 5/5 | 19.2 | 17.1-24.9 | 83.9M |
-| pixelscu8 | 55M | 5/5 | 19.0 | 17.2-19.7 | 36.7M |
-| pixelscu8 | 200M | 5/5 | 37.2 | 27.2-43.0 | 76.0M |
-| stockcu | 55M | 4/5 | 1.8 | 1.8-2.2 | 43.3M |
-| stockcu | 200M | 5/5 | 4.8 | 4.8-5.4 | 138.9M |
+| arm | horizon | reached | median time, misses = inf (s) | median of hits (s) | range of hits (s) | median steps of hits |
+|---|---:|---:|---:|---:|---:|---:|
+| pixelscu | 55M | 5/5 | 28.7 | 28.7 | 26.3-40.1 | 31.5M |
+| pixelscu | 200M | 5/5 | 78.2 | 78.2 | 47.6-83.4 | 86.5M |
+| pixelscu12 | 55M | 0/5 | - | - | - | - |
+| pixelscu12 | 200M | 5/5 | 19.2 | 19.2 | 17.1-24.9 | 83.9M |
+| pixelscu8 | 55M | 5/5 | 19.0 | 19.0 | 17.2-19.7 | 36.7M |
+| pixelscu8 | 200M | 5/5 | 37.2 | 37.2 | 27.2-43.0 | 76.0M |
+| stockcu | 55M | 4/5 | 1.8 | 1.8 | 1.8-2.2 | 43.3M |
+| stockcu | 200M | 5/5 | 4.8 | 4.8 | 4.8-5.4 | 138.9M |
