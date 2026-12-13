@@ -1,0 +1,20 @@
+[2026-12-13T18:23:39Z] build start
+[2026-12-13T18:23:48Z] build ok
+pixelscu16: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu16: bench: render kernel 0.045 ms per call at 4096 envs (10.9 ns/env); step+render 0.054 ms (13.2 ns/env)
+pixelscu16: RESULT: PASS
+pixelscu16: check: repeat forward+backward bit-identical
+pixelscu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16: check: 235/512 reference outputs > 0
+pixelscu16: check: repeat forward+backward bit-identical
+pixelscu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16: check: 274/544 reference outputs > 0
+pixelscu16: RESULT: PASS
+[2026-12-13T18:24:10Z] sweep space (breakout): [sweep.policy.hidden_size] [sweep.policy.num_layers] [sweep.train.clip_coef] [sweep.train.ent_coef] [sweep.train.gae_lambda] [sweep.train.gamma] [sweep.train.horizon] [sweep.train.learning_rate] [sweep.train.max_grad_norm] [sweep.train.minibatch_size] [sweep.train.momentum] [sweep.train.replay_ratio] [sweep.train.total_timesteps] [sweep.train.vf_clip_coef] [sweep.train.vf_coef] [sweep.vec.total_agents] 
+[2026-12-13T18:24:10Z] sweep stockcu (runs=150 max_cost=10)
+[2026-12-13T18:41:07Z] sweep stockcu rc=0 runs=150
+[2026-12-13T18:41:08Z] sweep pixelscu16 (runs=150 max_cost=17)
+[2026-12-13T19:12:25Z] sweep pixelscu16 rc=0 runs=150
+[2026-12-13T19:12:25Z] done
