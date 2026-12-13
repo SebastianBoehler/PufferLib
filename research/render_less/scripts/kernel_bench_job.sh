@@ -37,6 +37,17 @@ for v in $KB_VARIANTS; do
     rc=0; "./$name" check > "$OUT/$name.log" 2>&1 || rc=$?
     log "$name [$flags] check rc=$rc: $(grep -c 'RESULT: PASS' "$OUT/$name.log") PASS"
     grep -E 'max\|err|cosine|bit-identical' "$OUT/$name.log" | sed "s/^/$name: /" | tee -a "$OUT/run.log" || true
+    if [ -n "${KB_NCU:-}" ]; then  # Nsight Compute on the named kernels (e.g. bpxe_conv_bwd|bpxe_conv_fwd)
+        NCU=$(command -v ncu || ls "$CUDA_HOME"/bin/ncu /usr/local/cuda*/bin/ncu 2>/dev/null | head -1 || true)
+        if [ -n "$NCU" ]; then
+            "$NCU" --kernel-name "regex:${KB_NCU}" --launch-skip 10 --launch-count 2 --set full \
+                "./$name" bench "$agents" "$mb" 20 > "$OUT/${name}_ncu.txt" 2>&1 || log "ncu $name rc=$?"
+            grep -E "Duration|Throughput|Stall|Warp Cycles|Occupancy|Registers|Shared Memory|Bank|Issue|Eligible|ERR" \
+                "$OUT/${name}_ncu.txt" | head -60 | sed "s/^/$name ncu: /" | tee -a "$OUT/run.log" || true
+        else
+            log "ncu unavailable"
+        fi
+    fi
     for rep in 1 2 3; do
         "./$name" bench "$agents" "$mb" 100 2>&1 | sed "s/^/$name [$extra] rep$rep: /" | tee -a "$OUT/run.log" || true
     done
