@@ -388,13 +388,26 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #define BPXE_BWD_BYTES(T) (2 * ((T) * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_ACT_S) \
     + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) \
     + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S))
-#define BPXE_BT (BPXE_BWD_BYTES(4) <= 49152 ? 4 : BPXE_BWD_BYTES(3) <= 49152 ? 3 \
-    : BPXE_BWD_BYTES(2) <= 49152 ? 2 : 1)
+// Tile smem budget (dynamic smem; above 48 KB the kernel opts in at init).
+// Default 48 KB = the earlier static tile. Larger budgets fit more samples per
+// tile: fewer block syncs per sample and less padding in the R16-rounded GEMMs.
+#ifndef BPXE_BWD_SMEM
+#define BPXE_BWD_SMEM 49152
+#endif
+#define BPXE_BT_FIT(T) (BPXE_BWD_BYTES(T) + 64 <= BPXE_BWD_SMEM)
+#define BPXE_BT (BPXE_BT_FIT(8) ? 8 : BPXE_BT_FIT(6) ? 6 : BPXE_BT_FIT(4) ? 4 \
+    : BPXE_BT_FIT(3) ? 3 : BPXE_BT_FIT(2) ? 2 : 1)
 #define BPXE_R1 (BPXE_BT * BPXE_C1_SPATIAL)
 #define BPXE_R2 (BPXE_BT * BPXE_C2_SPATIAL)
 #define BPXE_WPART (BPXE_C1_OC * BPXE_C1_COL_W + BPXE_C2_OC * BPXE_C2_COL_W)
-static_assert(BPXE_BWD_BYTES(BPXE_BT) <= 49152,
+static_assert(BPXE_BT_FIT(BPXE_BT) && BPXE_BWD_SMEM <= 166912,
     "frame too large for the fused conv backward smem tile (build with -DBPXE_IM2COL)");
+#define BPXE_A16(n) (((n) + 15) / 16 * 16)  // byte offsets of the smem carve-up
+#define BPXE_O_ACT BPXE_A16(2 * BPXE_BT * BPXE_IN_H * BPXE_IN_W)
+#define BPXE_O_G2 (BPXE_O_ACT + BPXE_A16(2 * BPXE_R1 * BPXE_ACT_S))
+#define BPXE_O_GC (BPXE_O_G2 + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_G2_S))
+#define BPXE_O_G1 (BPXE_O_GC + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_GC_S))
+#define BPXE_BWD_SMEM_USED (BPXE_O_G1 + BPXE_A16(2 * BPXE_R16(BPXE_R1) * BPXE_G1_S))
 
 __device__ __forceinline__ unsigned bpxe_pk(__nv_bfloat16 lo, __nv_bfloat16 hi) {
     return (unsigned)__bfloat16_as_ushort(lo) | ((unsigned)__bfloat16_as_ushort(hi) << 16);
@@ -404,11 +417,12 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         const precision_t* __restrict__ in, const precision_t* __restrict__ mm1,
         const precision_t* __restrict__ g2, const precision_t* __restrict__ w2,
         float* __restrict__ part, int B) {
-    __shared__ __align__(16) __nv_bfloat16 fr[BPXE_BT * BPXE_IN_H * BPXE_IN_W];
-    __shared__ __align__(16) __nv_bfloat16 act[BPXE_R1 * BPXE_ACT_S];
-    __shared__ __align__(16) __nv_bfloat16 g2s[BPXE_R16(BPXE_R2) * BPXE_G2_S];
-    __shared__ __align__(16) __nv_bfloat16 gc[BPXE_R16(BPXE_R2) * BPXE_GC_S];
-    __shared__ __align__(16) __nv_bfloat16 g1s[BPXE_R16(BPXE_R1) * BPXE_G1_S];
+    extern __shared__ __align__(16) unsigned char bpxe_smem[];
+    __nv_bfloat16* fr = (__nv_bfloat16*)bpxe_smem;
+    __nv_bfloat16* act = (__nv_bfloat16*)(bpxe_smem + BPXE_O_ACT);
+    __nv_bfloat16* g2s = (__nv_bfloat16*)(bpxe_smem + BPXE_O_G2);
+    __nv_bfloat16* gc = (__nv_bfloat16*)(bpxe_smem + BPXE_O_GC);
+    __nv_bfloat16* g1s = (__nv_bfloat16*)(bpxe_smem + BPXE_O_G1);
     const int FR = BPXE_IN_H * BPXE_IN_W;
     int warp = threadIdx.x / 32, lane = threadIdx.x % 32;
     int g = lane >> 2, t = lane & 3;
@@ -686,7 +700,7 @@ static void bpx_encoder_backward(void* w, void* activations, Prec grad,
 #ifndef BPXE_IM2COL
     long tiles = (B + BPXE_BT - 1) / BPXE_BT;
     int blocks = tiles < ew->bwd_blocks ? (int)tiles : ew->bwd_blocks;
-    bpxe_conv_bwd<<<blocks, 256, 0, stream>>>(a->in.data, a->mm1.data, a->g2.data,
+    bpxe_conv_bwd<<<blocks, 256, BPXE_BWD_SMEM_USED, stream>>>(a->in.data, a->mm1.data, a->g2.data,
         ew->conv2_w.data, a->wpart.data, B);
     bpxe_wgrad_reduce<<<bpxe_grid(BPXE_WPART), BLOCK_SIZE, 0, stream>>>(a->wpart.data, blocks,
         a->conv1_wgrad.data, a->conv2_wgrad.data);
@@ -807,7 +821,9 @@ static void* bpx_encoder_create_weights(void* self) {
 #if !defined(BPXE_PATCH) && !defined(BPXE_IM2COL)
     cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, bpxe_conv_fwd, BPXE_WARPS * 32, 0);
     ew->conv_blocks = per_sm * sms;
-    cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, bpxe_conv_bwd, 256, 0);
+    cudaFuncSetAttribute(bpxe_conv_bwd, cudaFuncAttributeMaxDynamicSharedMemorySize,
+        BPXE_BWD_SMEM_USED);
+    cudaOccupancyMaxActiveBlocksPerMultiprocessor(&per_sm, bpxe_conv_bwd, 256, BPXE_BWD_SMEM_USED);
     ew->bwd_blocks = per_sm * sms;
 #endif
     return ew;
