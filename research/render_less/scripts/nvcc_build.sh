@@ -3,7 +3,8 @@
 # the repo subset as cwd. Optional: CUDA_INC (extra CUDA include dir, e.g. a
 # conda env's targets/x86_64-linux/include), NVCC_COMPILE_ONLY=1 (no link),
 # NVCC_THREADS (default 4), NVCC_ENV_HEADER (default ocean/breakout/breakout.h;
-# ocean/breakout/breakout.cu selects the GPU env, like build.sh --cu).
+# ocean/breakout/breakout.cu selects the GPU env, like build.sh --cu),
+# NVCC_ENV (default breakout: env name, config/<env>.ini, include dir).
 nvcc_build() {  # name source flags...  -> ./name (or name.o), log in $OUT/build_<name>.log
     local name=$1 src=$2; shift 2
     local tail_args=(raylib-5.5_linux_amd64/lib/libraylib.a
@@ -15,10 +16,10 @@ nvcc_build() {  # name source flags...  -> ./name (or name.o), log in $OUT/build
     local inc=()
     if [ -n "${CUDA_INC:-}" ]; then inc=(-I"$CUDA_INC" -I"$CUDA_INC/cccl"); fi
     "$CUDA_HOME/bin/nvcc" -ccbin "$CXX" -O2 --threads "${NVCC_THREADS:-4}" -arch=sm_$CC_CAP -std=c++17 \
-        -I. -Isrc -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
+        -I. -Isrc -Iocean/${NVCC_ENV:-breakout} -Iocean/breakout -Ivendor -Iraylib-5.5_linux_amd64/include \
         -I"$CUDA_HOME/include" -I"$CUDA_HOME/include/cccl" "${inc[@]}" -I"$NCCL_DIR/include" \
-        -DENV_NAME=breakout '-DPUFFER_ENV_NAME="breakout"' \
-        "-DENV_HEADER=\"${NVCC_ENV_HEADER:-ocean/breakout/breakout.h}\"" \
+        -DENV_NAME=${NVCC_ENV:-breakout} "-DPUFFER_ENV_NAME=\"${NVCC_ENV:-breakout}\"" \
+        "-DENV_HEADER=\"${NVCC_ENV_HEADER:-ocean/${NVCC_ENV:-breakout}/${NVCC_ENV:-breakout}.h}\"" \
         "$@" \
         -Xcompiler=-DPLATFORM_DESKTOP -Xcompiler=-fopenmp -Xcompiler=-Wno-narrowing \
         -Xcompiler=-Wno-unreachable-code \

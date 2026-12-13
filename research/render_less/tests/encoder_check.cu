@@ -1,4 +1,4 @@
-// Breakout pixel encoder: correctness vs a double-precision CPU reference, pixel
+// Breakout/Pong pixel encoder: correctness vs a double-precision CPU reference, pixel
 // coverage, and a forward / forward+backward benchmark at trainer batch sizes.
 //
 // Built by scripts/baseline_job.sh (same nvcc flags as the trainer, minus
@@ -271,10 +271,16 @@ static int check() {
     fails += nz < B * HID / 8;
 
     // Coverage: a single-pixel change anywhere in the frame must reach mm1.
-    // Probe the four corners, the paddle rows (source y 312-319, the rows the
-    // first encoder missed) and the right and bottom edges, at any BPX_SCALE.
+    // Probe the four corners, the Breakout paddle rows (source y 312-319, the
+    // rows the first encoder missed; interior rows for Pong) and the right and
+    // bottom edges, at any frame scale.
+#ifdef BPX_SCALE
+    int row_a = 312 / BPX_SCALE, row_b = 319 / BPX_SCALE;
+#else
+    int row_a = BPX_H / 3, row_b = 2 * BPX_H / 3;
+#endif
     int probes[][2] = {{0, 0}, {0, BPX_W - 1}, {BPX_H - 1, 0}, {BPX_H - 1, BPX_W - 1},
-                       {312 / BPX_SCALE, BPX_W / 2}, {319 / BPX_SCALE, BPX_W / 10},
+                       {row_a, BPX_W / 2}, {row_b, BPX_W / 10},
                        {BPX_H / 2, BPX_W - 1}, {BPX_H - 1, BPX_W - 3}};
     long n1 = (long)B * BPXE_C1_SPATIAL * BPXE_C1_OC;
     int unseen = 0;

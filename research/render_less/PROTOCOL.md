@@ -64,3 +64,35 @@ Protein sweep (`scripts/sweep_job.sh`), cost = training uptime, same sweep space
 fastest trial with final training score ≥ 820 (`scripts/sweep_best.py`). It is
 then evaluated exactly as above on seeds 73-77 over the horizon grid plus the
 picked trial's own horizon. Tuned and untuned results are both reported.
+
+## Amendment 4 (2026-12-13, Pong as the second task, before any Pong run)
+
+Task: Ocean Pong, default `config/pong.ini` (frameskip 8, first to 21 against
+the scripted tracker). Score = final point difference (`score_r - score_l`,
+-21..21), the same `env/score` the dashboard and `puffer eval` report.
+
+**Target.** Eval score ≥ 16 on 256 held-out episodes (eval agents 256, eval
+seed = train seed + 1000), fixed now. 16 is the point difference FlashRL
+reports for its pixel Pong agent after about 1 s on an RTX 5090, the result
+this task is compared against later.
+
+**Arms.** `pong` (stock 8-float state obs), `pongpx10` (54×64 pixels,
+`-DPONG_PIXELS -DPPX_SCALE=10`) and `pongpx16` (34×40). Same CNN encoder as
+Breakout; same hidden size, layers and train config as stock Pong. The pixel
+frame has no score digits; the state obs includes the scores.
+
+**Backend.** The CPU env for all three arms (upstream Pong has no GPU env), at
+the default `async = 1` and `config/pong.ini` threads/agents.
+
+**Checkpoints and horizons.** Every 8 epochs (8 × 1024 agents × 64 steps =
+524k steps); coarse eval of every 4th, then refine, as above. Horizons 5M, 10M,
+20M, 40M for every arm; an arm's result is its best horizon. Seeds 73-77.
+
+**Gates.** Before training: stock `pong.h` preprocesses identical to the pin,
+the pixel build replays the stock sim bit for bit and its frames match a 128×128
+supersampled reference within 3 gray levels (`tests/run_pong_parity.sh`), and
+the encoder passes its check.
+
+**What counts as agreement with Breakout.** Pixels reach the target on Pong,
+and the ordering found on Breakout holds: stock fastest, the smaller frame
+faster than the larger. Anything else is reported as disagreement.

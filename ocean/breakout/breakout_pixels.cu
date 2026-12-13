@@ -24,7 +24,7 @@
 // (no 4x expansion) and the first layer needs no input gradient. Same kernels,
 // minus conv2.
 #ifndef BPX_W
-#error "breakout_pixels.cu needs BPX_W/BPX_H (breakout_pixels_geom.h): build the env with -DBREAKOUT_PIXELS"
+#error "breakout_pixels.cu needs BPX_W/BPX_H (breakout_pixels_geom.h): build the env with -DBREAKOUT_PIXELS or -DPONG_PIXELS"
 #endif
 
 #ifdef BPXE_PATCH

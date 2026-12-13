@@ -56,7 +56,7 @@ for s in $SEEDS; do
             log "train $id"
             t0=$(date +%s.%N)
             timeout "$RUN_TIMEOUT" "./puffer_$name" train --base.run_id="$id" --base.seed="$s" \
-                --base.async=0 --train.total_timesteps="$h" \
+                $(arm_base_args "$name") --train.total_timesteps="$h" \
                 --base.checkpoint_interval="$CKPT_EPOCHS" --base.eval_episodes=0 \
                 --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" --sweep.downsample=64 \
                 $(arm_args "$name") > "$OUT/logs/$id.stdout" 2>&1
@@ -84,7 +84,7 @@ evalc() {  # bin ckpt seed csv
 }
 for r in "${runs[@]}"; do
     IFS='|' read -r name id s <<< "$r"
-    mapfile -t ck < <(ls "$OUT/ckpt/breakout/$id"/*.bin 2>/dev/null | sort)
+    mapfile -t ck < <(ls "$OUT/ckpt/$(arm_env "$name")/$id"/*.bin 2>/dev/null | sort)
     csv="$OUT/evals/$id.csv"; echo "step,score" > "$csv"
     n=${#ck[@]}
     [ "$n" -gt 0 ] || { log "no checkpoints for $id"; failed=1; continue; }

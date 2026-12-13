@@ -51,7 +51,7 @@ __device__ static const float OSRS_ITEM_OBS_TABLE_DEV
 #ifdef PUFFER_CRAFTAX
 #include "../ocean/craftax/craftax.cu"
 #endif
-#if defined(PUFFER_BREAKOUT) && defined(BREAKOUT_PIXELS)
+#if (defined(PUFFER_BREAKOUT) && defined(BREAKOUT_PIXELS)) || (defined(PUFFER_PONG) && defined(PONG_PIXELS))
 #include "../ocean/breakout/breakout_pixels.cu"
 #endif
 
@@ -75,7 +75,7 @@ static void create_custom_encoder(Encoder* enc) {
 #endif
 #elif defined(PUFFER_ASTEROIDS)
     create_asteroids_encoder(enc);
-#elif defined(PUFFER_BREAKOUT) && defined(BREAKOUT_PIXELS)
+#elif (defined(PUFFER_BREAKOUT) && defined(BREAKOUT_PIXELS)) || (defined(PUFFER_PONG) && defined(PONG_PIXELS))
     create_breakout_pixels_encoder(enc);
 #elif defined(PUFFER_OSRS_COLOSSEUM)
     create_osrs_entity_encoder<&OSRS_COLOSSEUM_ENTITY_DESCRIPTOR>(enc);

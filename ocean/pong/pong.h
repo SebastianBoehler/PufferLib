@@ -2,11 +2,19 @@
 #include <stdbool.h>
 #include <math.h>
 #include "raylib.h"
+// Opt-in headless pixel obs (research/render_less): -DPONG_PIXELS swaps the
+// state vector for a uint8 grayscale frame; see pong_pixels.h.
+#ifdef PONG_PIXELS
+typedef unsigned char obs_t;
+#else
 typedef float obs_t;
+#endif
 #include "pufferenv.h"
 
 #define ACT_SIZES {3}
+#ifndef PONG_PIXELS
 #define OBS_SIZE 8
+#endif
 #define NUM_ATNS 1
 
 typedef struct Log Log;
@@ -76,6 +84,12 @@ void add_log(Pong* env) {
     env->log.n += 1;
 }
 
+#ifdef PONG_PIXELS
+#include "pong_pixels.h"
+void compute_observations(Pong* env) {
+    ppx_render(env, env->agents[0].observations);
+}
+#else
 void compute_observations(Pong* env) {
     obs_t* obs = env->agents[0].observations;
     obs[0] = (env->paddle_yl - env->min_paddle_y) / (env->max_paddle_y - env->min_paddle_y);
@@ -87,6 +101,7 @@ void compute_observations(Pong* env) {
     obs[6] = env->score_l / env->max_score;
     obs[7] = env->score_r / env->max_score;
 }
+#endif
 
 void reset_round(Pong* env) {
     env->paddle_yl = env->height / 2 - env->paddle_height / 2;
@@ -216,8 +231,14 @@ void puf_step(Pong* env) {
             env->ball_x = fminf(fmaxf(env->ball_x, 0), env->width - env->ball_width);
             env->ball_y = fminf(fmaxf(env->ball_y, 0), env->height - env->ball_height);
         }
+#ifndef PONG_PIXELS
         compute_observations(env);
+#endif
     }
+#ifdef PONG_PIXELS
+    // Only the last sub-frame is observed: render it once, not per sub-frame.
+    compute_observations(env);
+#endif
 }
 
 typedef struct Client Client;
