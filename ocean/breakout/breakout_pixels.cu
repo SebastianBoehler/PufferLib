@@ -409,6 +409,16 @@ static_assert(BPXE_BT_FIT(BPXE_BT) && BPXE_BWD_SMEM <= 166912,
 #define BPXE_O_G1 (BPXE_O_GC + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_GC_S))
 #define BPXE_BWD_SMEM_USED (BPXE_O_G1 + BPXE_A16(2 * BPXE_R16(BPXE_R1) * BPXE_G1_S))
 
+// -DBPXE_BWD_PHASES (research): block 0, thread 0 adds clock64 deltas per
+// phase (stage, dW2 + gc, col2im, dW1) to bpxe_phase; encoder_check prints it.
+#ifdef BPXE_BWD_PHASES
+__device__ unsigned long long bpxe_phase[4];
+#define BPXE_MARK(k) do { if (blockIdx.x == 0 && threadIdx.x == 0) { \
+    long long now_ = clock64(); bpxe_phase[k] += now_ - tp_; tp_ = now_; } } while (0)
+#else
+#define BPXE_MARK(k) do { } while (0)
+#endif
+
 __device__ __forceinline__ unsigned bpxe_pk(__nv_bfloat16 lo, __nv_bfloat16 hi) {
     return (unsigned)__bfloat16_as_ushort(lo) | ((unsigned)__bfloat16_as_ushort(hi) << 16);
 }
@@ -434,9 +444,15 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         g2s[i] = __float2bfloat16(0.0f);
     }
     long tiles = (B + BPXE_BT - 1) / BPXE_BT;
+#ifdef BPXE_BWD_PHASES
+    long long tp_ = clock64();
+#endif
     for (long tile = blockIdx.x; tile < tiles; tile += gridDim.x) {
         long b0 = tile * BPXE_BT;
         __syncthreads();
+#ifdef BPXE_BWD_PHASES
+        tp_ = clock64();
+#endif
         int nb = B - b0 < BPXE_BT ? (int)(B - b0) : BPXE_BT;  // valid samples in the tile
         bpxe_stage_frames(in + b0 * BPXE_FRAME, nb * BPXE_FRAME, BPXE_BT * BPXE_FRAME, fr,
             threadIdx.x, 256);
@@ -463,6 +479,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             }
         }
         __syncthreads();
+        BPXE_MARK(0);
         // dW2[oc][n] += sum_r g2[r][oc] col2[r][n]: M = oc, K = r, N = n.
         for (int ks = 0; ks < BPXE_R16(BPXE_R2) / 16; ks++) {
             int r0 = 16 * ks + 2 * t;
@@ -511,6 +528,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             *(unsigned*)(gc + (r + 8) * BPXE_GC_S + col) = bpxe_pack(c[2], c[3]);
         }
         __syncthreads();
+        BPXE_MARK(1);
         for (int i = threadIdx.x; i < BPXE_R16(BPXE_R1) * 16; i += 256) {
             int r = i / 16, ic = i % 16;
             float sum = 0.0f;
@@ -539,6 +557,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             g1s[r * BPXE_G1_S + ic] = __float2bfloat16(sum);
         }
         __syncthreads();
+        BPXE_MARK(2);
         // dW1[oc][n] += sum_r g1[r][oc] col1[r][n]: M = oc, K = r, N = n = (kh, kw).
         for (int ks = 0; ks < BPXE_R16(BPXE_R1) / 16; ks++) {
             int r0 = 16 * ks + 2 * t;
@@ -558,6 +577,8 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             bpxe_mma(d1, a0, a1, a2, a3, bpxe_pk(fr[pix[0]], fr[pix[1]]),
                 bpxe_pk(fr[pix[2]], fr[pix[3]]));
         }
+        __syncwarp();
+        BPXE_MARK(3);
     }
     float* out = part + (long)blockIdx.x * BPXE_WPART;
     for (int h = 0; h < 2; h++) {

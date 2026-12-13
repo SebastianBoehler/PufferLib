@@ -361,6 +361,14 @@ static int bench(int B_roll, int B_train, int iters) {
         "v2",
         USE_BF16 ? "bf16" : "fp32", B_roll, f_roll, f_roll * 1e6 / B_roll,
         B_train, f_train, B_train, fb_train, fb_train * 1e6 / B_train);
+#ifdef BPXE_BWD_PHASES
+    unsigned long long ph[4];
+    CK(cudaMemcpyFromSymbol(ph, bpxe_phase, sizeof(ph)));
+    double tot = (double)(ph[0] + ph[1] + ph[2] + ph[3]);
+    printf("bwd phases (block 0 clocks): stage %.1f%% | dW2+gc %.1f%% | col2im %.1f%% | dW1 %.1f%% "
+        "| total %.3g clk, BT %d\n", 100 * ph[0] / tot, 100 * ph[1] / tot, 100 * ph[2] / tot,
+        100 * ph[3] / tot, tot, BPXE_BT);
+#endif
     cudaFree(x_d); cudaFree(g_d);
     enc_destroy(&E);
     return 0;
