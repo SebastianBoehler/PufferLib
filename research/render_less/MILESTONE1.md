@@ -1,13 +1,54 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
-Status (2026-12-13): **current baseline = A100 job 3228071** (fixed encoder,
-v2 kernels, dirty-region rendering), next section. Everything below it is
-history: the smoke run (2080 Ti) and the first A100 run used an encoder that
-could not see the paddle, so their scores are invalid; their timings explain
-what was fixed. The 2080 Ti seed replication (job 3226853) is still queued with
-the current code.
+Status (2026-12-13): **latest profile = A100 job 3228121** (GPU-resident
+renderer), next section. Two code reviews against Suarez's engineering
+principles found that the earlier time-to-800 numbers are training-dashboard
+crossings and that the stock and pixel runs used different learning-rate
+horizons (55M vs 200M steps; LR anneals to 0 over the run). Those numbers are
+kept below with that label; they are not a matched comparison.
+[PROTOCOL.md](PROTOCOL.md) fixes the comparison from now on. Jobs 3228137
+(stock vs pixels) and 3228151 (frame scale 8 and 12) run under it.
 
-## Current baseline: A100 job 3228071
+## A100 job 3228121: GPU-resident pixels; the encoder is now the limit
+
+Same A100-PCIE-40GB model, a faster-CPU node (stock CPU-env async runs at
+10.1–10.4M steps/s here). Commit `dd39d958`. Gates passed: parity suite,
+encoder check, and the GPU renderer equals the CPU rasterizer on all
+1,536,512 frames compared (0 differing pixels). Logs and nsys:
+`results/a100cu_3228121/`.
+
+| run (training dashboard, 2 seeds) | steps | steps/s | dashboard score ≥ 800 | post-train eval score |
+|---|---:|---:|---:|---:|
+| stock, CPU env, async | 55M | 10.1–10.4M | 5.4–5.5 s (at 55M, end of LR schedule) | 826–846 |
+| pixels, CPU env, async | 200M | 1.18–1.19M | 49–59 s / 58–70M | 862–863 |
+| stock, GPU env | 55M | 29.6–29.9M | 1.8 s / one seed never | 799–835 |
+| **pixels, GPU env** | 200M | **1.14–1.15M** | 68–72 s / 79–82M | 861–862 |
+
+- **On this node the GPU-resident renderer gives no speedup** over the CPU env
+  with async rollouts (1.15M vs 1.19M steps/s). Async already hid the CPU
+  render and the copy behind the GPU. Both paths are now bound by GPU kernels.
+- **The pixel policy is 26× slower per step than stock on the GPU env**
+  (1.15M vs 29.7M steps/s).
+- nsys, GPU env, 8M steps: 7.19 s of kernel time in 7.4 s of training. The GPU
+  is busy the whole time, so only less GPU work helps.
+
+| kernel group (pixels, GPU env) | share of kernel time |
+|---|---:|
+| encoder data movement (im2col ×2, col2im, transpose, ReLU fwd/bwd) | 45% |
+| GEMMs (conv, projection, MinGRU, decoder) | 41% |
+| GPU renderer | 10% |
+| rest | 4% |
+
+- Rough ceiling: the encoder costs ~0.95M multiply-adds per sample forward,
+  ~3.8M per agent step with the backward pass. At A100 bf16 peak that is
+  ~40M steps/s; we run at 1.15M, about 3% of peak. The data-movement kernels
+  (im2col writes a 4× expanded copy of each input) are the main waste.
+- Two levers, cheapest first, as both reviews recommended: (1) fewer pixels
+  (`-DBPX_SCALE=8/12`, job 3228151; this changes the observation, so it is
+  judged by time to target), (2) then an implicit-GEMM conv (no im2col
+  buffers) or a library conv, if the encoder still dominates.
+
+## A100 job 3228071 (dashboard crossings, unmatched horizons)
 
 A100-PCIE-40GB (PCIe gen4 x16), bf16, AMD EPYC 7302 (16 CPUs, 8 cores × 2 HT,
 a different and slower-CPU node than job 3226852: the stock state-obs runs
@@ -23,27 +64,30 @@ network). Logs, curves, nsys: `results/a100v3_3228071/`.
 (The rightmost dashed orange curve is `pixelsfull-sync`; same scores as
 `pixels-sync`, later in wall time.)
 
-| run | steps | wall s | steps/s | score ≥ 400 | score ≥ 800 | final train score |
+| run | steps | wall s | steps/s | dashboard ≥ 400 | dashboard ≥ 800 | final train score |
 |---|---:|---:|---:|---:|---:|---:|
 | stock, async (2 seeds) | 55M | 9.4–11.9 | 5.0–6.1M | 7.0–9.9 s | 8.9–11.7 s / 52–54M | 835–848 |
 | **pixels, async (2 seeds)** | 200M | 260–271 | 739–771k | 18.2–25.5 s / 15–22M | **68–103 s / 57–70M** | **862–864** (max 864) |
 | pixels, sync, dirty render | 20M | 32.7 | 617k | 23.5 s / 14.3M | never (20M) | 488.5 |
 | pixels, sync, full render | 20M | 77.3 | 260k | 58.7 s / 14.3M | never (20M) | 488.5 |
 
-- **The pixel baseline now learns Breakout.** Both seeds reach ≥ 862 of 864.
-  Per agent step it learns *faster* than the state-obs reference early on
-  (score 400 at 15–22M steps vs 41–43M), with hyperparameters tuned for state
-  obs. In wall time it is 5.8× (seed 73) and 11.6× (seed 74) slower to score 800 (68 and 103 s vs 11.7 and 8.9 s).
-- **Dirty-region rendering: 2.36× less wall time, identical learning.** Same
-  node, seed and code except `-DBPX_FULL_RENDER`: 20M serial steps take 32.7 s
-  instead of 77.3 s, and the two runs log the same scores at the same steps
-  (the frames are byte-identical, so training is too). Time to score 400:
-  23.5 s vs 58.7 s.
+- **The pixel baseline learns Breakout.** Post-train evals: 856 and 859 of 864.
+  The dashboard crossings of 800 (68 and 103 s) were each followed by a drop
+  below 800, so they say little about *when* it learned.
+- *Not a matched comparison:* stock ran a 55M-step LR schedule and pixels a
+  200M-step one. At 40M steps stock had ~17% of its initial LR left, pixels
+  ~90%, so neither the per-step comparison (dashboard 400 at 15–22M vs 41–43M
+  steps) nor the 5.8×/11.6× wall-time ratio isolates the observation.
+- **Dirty-region rendering: 2.36× less wall time in serial mode, same
+  frames.** Same node, seed and code except `-DBPX_FULL_RENDER`: 20M serial
+  steps take 32.7 s instead of 77.3 s. Frames are byte-identical (1.28M
+  compared), and both runs end at the same final score (488.5). Intermediate
+  dashboard rows differ because their wall-clock log windows differ. This is
+  a rendering result: async rollouts were not measured.
 - **Env threads no longer matter:** 4 / 8 / 15 threads give 556k / 632k / 529k
   steps/s (10M serial, one seed each).
-- **Proposed target score for the follow-up comparisons: 800** (93% of max;
-  both seeds reach it, the noisy plateau region starts above it). To be fixed
-  before any arm runs, with more seeds.
+- **Target score 800** (93% of max) is now fixed in PROTOCOL.md, measured on
+  held-out eval episodes.
 
 ### Where the time goes now (serial run, 1.63 µs per agent step)
 

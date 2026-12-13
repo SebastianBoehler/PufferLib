@@ -1,0 +1,18 @@
+date_utc: 2026-12-13T04:22:37Z
+host: galvani-cn222  slurm_job: 3228121  partition: a100-galvani
+cpus_allocated: 16  nproc: 16  affinity: 16-23,48-55
+threads_per_core: 2
+gpu: NVIDIA A100-PCIE-40GB, 40960 MiB, 580.173.02, 8.0, 4, 16
+Thread(s) per core:  2
+Core(s) per socket:  16
+Socket(s):           2
+NUMA node(s):        8
+Model name:          AMD EPYC 7302 16-Core Processor
+CPU MHz:             3299.825
+CPU max MHz:         3000.0000
+CPU min MHz:         1500.0000
+nvcc: Cuda compilation tools, release 12.8, V12.8.93
+cxx: x86_64-conda-linux-gnu-g++ (conda-forge gcc 12.4.0-2) 12.4.0
+dd39d95833379a1b2fddd651c179715ff8e55a1a
+branch: render-less/pixel-baseline
+arch=sm_80 precision=bf16 gpu_mem_mib=40960 train_extra=''

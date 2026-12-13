@@ -1,0 +1,27 @@
+== enc_v2_fp32 check
+check[v2,fp32] B=16 max|err|/max|ref|: out 1.04e-06  dW1 2.57e-07  dW2 2.28e-07  dProj 1.74e-07  (tol 1e-04)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999999)
+check: 286/512 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+RESULT: PASS
+rc=0
+== enc_v2 check
+check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 287/512 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+RESULT: PASS
+rc=0
+== enc_v1 check
+check[v1,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 1.26e-03  dW2 0.00e+00  dProj 2.24e-05  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 237/512 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+RESULT: PASS
+rc=0
+== enc_v1 bench
+bench[v1,bf16] rollout fwd B=4096: 4.276 ms (1043.8 ns/sample) | train fwd B=65536: 47.674 ms | train fwd+bwd B=65536: 92.770 ms (1415.6 ns/sample)
+rc=0
+== enc_v2 bench
+bench[v2,bf16] rollout fwd B=4096: 0.796 ms (194.4 ns/sample) | train fwd B=65536: 13.135 ms | train fwd+bwd B=65536: 24.861 ms (379.3 ns/sample)
+rc=0

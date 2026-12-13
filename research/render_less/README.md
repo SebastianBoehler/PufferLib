@@ -5,9 +5,12 @@ end-to-end wall-clock time if the simulator renders detail only where the
 policy needs it? The metric is time to learn (score vs. wall-clock and vs.
 environment steps, same hardware, several seeds), not renderer FPS.
 
-Milestone 1 (this directory): a real dense pixel baseline on Ocean Breakout, its
-parity checks, a reproducible smoke run, and a profile of the training loop.
-There is no gaze policy and there are no custom kernels yet.
+Milestone 1 (this directory): a dense pixel baseline on Ocean Breakout, with
+parity checks, a profile of the training loop, and custom CUDA kernels for the
+encoder and a GPU-resident renderer. There is no gaze policy yet. Claims follow
+[PROTOCOL.md](PROTOCOL.md): time to a fixed score on held-out eval episodes.
+Earlier numbers in [MILESTONE1.md](MILESTONE1.md) are training-dashboard
+crossings and are labelled as such.
 
 - Fork / branch: `SebastianBoehler/PufferLib` @ `render-less/pixel-baseline`
 - Upstream pin: PufferAI/PufferLib `5.0` @ `64e45702080a4fd60873ba0fbd0de6f08a16520b`
@@ -17,21 +20,23 @@ There is no gaze policy and there are no custom kernels yet.
 
 | File | Change |
 |---|---|
-| `ocean/breakout/breakout.h` | +15 lines, all under `#ifdef BREAKOUT_PIXELS`: `obs_t` becomes `unsigned char`, `OBS_SIZE` comes from the pixel header, and `compute_observations` calls the rasterizer. Physics, rewards, actions, frameskip and resets are untouched. |
-| `ocean/breakout/breakout_pixels.h` | new: headless rasterizer (exact area coverage, display draw order) plus `bpx_render_window` for direct crop rendering later |
-| `ocean/breakout/breakout_pixels.cu` | new: pixel encoder for the native trainer (conv 8×8/4 on the frame zero-padded to 60×100 → conv 4×4/2 → linear → ReLU; static asserts guarantee every pixel is read). v2 kernels: per-sample shared-memory im2col/col2im with 32-bit compile-time indexing, NHWC activations end to end, ReLU fused into loads; cuBLAS GEMMs. The v1 kernels are kept in `research/render_less/tests/breakout_pixels_v1.cu` for benchmarking |
+| `ocean/breakout/breakout.h` | +24 lines, all under `#ifdef BREAKOUT_PIXELS`: `obs_t` becomes `unsigned char`, `OBS_SIZE` comes from the pixel header, a render cache sits at the end of `struct Env`, and `compute_observations` calls the dirty-region renderer. Physics, rewards, actions, frameskip and resets are untouched. |
+| `ocean/breakout/breakout_pixels_geom.h` | new: frame size (`BPX_SCALE`, default 6; `-DBPX_SCALE=N` for other resolutions) and gray levels, shared by both renderers |
+| `ocean/breakout/breakout_pixels.h` | new: CPU rasterizer (exact area coverage, display draw order) and dirty-region rendering: it re-renders only the windows the ball, paddle and changed bricks touched. `-DBPX_FULL_RENDER` forces full frames (the parity suite checks both give identical frames) |
+| `ocean/breakout/breakout.cu` | +150 lines under `#ifdef BREAKOUT_PIXELS`: GPU renderer for the `--cu` env, one block per env, byte-identical to the CPU rasterizer (`tests/gpu_render_check.cu` compares every frame) |
+| `ocean/breakout/breakout_pixels.cu` | new: pixel encoder for the native trainer (conv 8×8/4 on the frame zero-padded so every pixel is read → conv 4×4/2 → linear → ReLU; static asserts check coverage). Per-sample shared-memory im2col/col2im, NHWC activations, ReLU fused into loads; cuBLAS GEMMs |
 | `src/ocean.cu` | +5 lines: include and select the pixel encoder only when `PUFFER_BREAKOUT && BREAKOUT_PIXELS` |
-| `research/render_less/**` | tests (incl. `tests/encoder_check.cu`: GPU encoder vs double-precision CPU reference, pixel-coverage probes, v1/v2 benchmark), scripts, notes, results |
+| `research/render_less/**` | tests (`parity.c`, `encoder_check.cu`: GPU encoder vs a double-precision CPU reference, `gpu_render_check.cu`), scripts, notes, results |
 
 The stock build is unchanged. `tests/run_parity.sh` preprocesses `breakout.h` with
 default flags (float and native-bf16 obs paths) and compares it to the pinned
 upstream header. The output is identical apart from `__FILE__`/`__LINE__` inside
-one `assert()` message. The GPU env (`breakout.cu`, `--cu`) and all trainer code
-are untouched.
+one `assert()` message. Trainer code is untouched; the GPU env changes only
+under `BREAKOUT_PIXELS`.
 
 ## The pixel observation
 
-- 96×55 uint8, one channel, row-major `[y][x]`: the 576×330 scene box-filtered by 6×6. 5,280 bytes per agent step vs. 236 B (118 bf16) for stock state obs.
+- 96×55 uint8 (at the default `BPX_SCALE` 6), one channel, row-major `[y][x]`: the 576×330 scene box-filtered by 6×6. 5,280 bytes per agent step vs. 236 B (118 bf16) for stock state obs. The GPU env stores it as bf16 (the trainer's `obs_t` there).
 - Contents: background, paddle, ball (as a solid square; the display uses a sprite) and live bricks, at the luma of their display colors. No score text, ball count, coordinates or velocities.
 - Single frame. Motion comes from the stock MinGRU recurrence (no frame stack).
 - One environment step = one policy decision = 3 simulator frames (stock frameskip). `agent_steps` in logs counts these.
@@ -43,9 +48,9 @@ are untouched.
 research/render_less/tests/run_parity.sh            # from repo root; writes results/parity_<os>_<time>/
 ```
 
-1. Stock unchanged: preprocessed-header comparison against the pinned commit.
+1. Stock unchanged: preprocessed-header comparison against the pinned commit. Any difference fails the suite.
 2. Sim parity: a stock build records 64 envs × 20,000 steps of scripted actions (uniform random, sticky random and two ball-tracking controllers) with the full state, rewards and terminals. The pixel build replays only the actions and must match bit for bit.
-3. Frames: (a) every byte is written by the renderer, whatever the buffer held before; (b) layout: brick and paddle centre pixels have exact expected values; (c) initial frames and every terminal → reset; (d) **crop == direct window render**, bit-exact on random windows; (e) independent 96×96-supersampled reference, max error ≤ 3 gray levels.
+3. Frames: (a) every byte is written by the renderer, whatever the buffer held before; (b) layout: brick and paddle centre pixels that lie fully inside their rect have exact expected values; (c) initial frames and every terminal → reset; (d) **crop == direct window render**, bit-exact on random windows; (e) independent 96×96-supersampled reference, max error ≤ 3 gray levels.
 4. Single-thread microbench: `puf_step` and the obs write alone, stock vs. pixel.
 
 The sim is not bit-reproducible across platforms (Mac clang vs. Linux gcc trace
@@ -58,13 +63,18 @@ its platform.
 Native training needs CUDA (no Mac). On a CUDA box, from the repo root:
 
 ```bash
-# stock state-obs reference (sim sanity only, never the pixel baseline)
+# stock state-obs reference
 ./build.sh breakout puffer_stock
 ./puffer_stock train --base.seed=73 --sweep.downsample=64
-# dense full-frame pixel baseline (same hyperparameters as config/breakout.ini)
+# dense pixel baseline (config/breakout.ini hyperparameters). The default 55M
+# steps is too short for pixels to reach 800, so give it the protocol horizon.
 NVCC_EXTRA="-DBREAKOUT_PIXELS" ./build.sh breakout puffer_pixels
-./puffer_pixels train --base.seed=73 --sweep.downsample=64
+./puffer_pixels train --base.seed=73 --sweep.downsample=64 --train.total_timesteps=200000000
+# GPU-resident env and renderer: add --cu to build.sh
 ```
+
+The protocol runs (checkpoints, held-out evals, matched horizons, 5 seeds) are
+`scripts/ttt_job.sh` and `scripts/ttt.py`; see [PROTOCOL.md](PROTOCOL.md).
 
 On Galvani (staged commit, build + parity + training + nsys in one job):
 
@@ -98,8 +108,10 @@ same job, and (2) differencing `eval_env` between the pixel and stock builds,
 which have identical sim code. With `async=1` the learner overlaps the rollout, so
 the timers overlap in wall time. The `async=0` runs give an additive breakdown.
 
-## Evaluation plan (follow-up)
+## Evaluation
 
-- Target score fixed from the baseline before any method comparison. Report the fraction of runs that reach it, time and steps to target with bootstrap CIs (rliable), and list runs that never reach it.
-- Same GPU model and CPU allocation for every arm, ≥ 5 seeds per arm.
-- Environment RNG streams are per env index (trainer default), so they are identical across policy seeds. Only the ball's launch direction is random.
+Fixed in [PROTOCOL.md](PROTOCOL.md) (2026-12-13), before any run under it:
+eval score ≥ 800 on 256 held-out episodes, matched learning-rate horizons,
+5 paired seeds, runs that never reach the target reported. Environment RNG
+streams are per env index (trainer default), so they are identical across
+policy seeds. Only the ball's launch direction is random.

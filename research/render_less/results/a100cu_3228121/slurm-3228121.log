@@ -1,0 +1,66 @@
+date_utc: 2026-12-13T04:22:37Z
+host: galvani-cn222  slurm_job: 3228121  partition: a100-galvani
+cpus_allocated: 16  nproc: 16  affinity: 16-23,48-55
+threads_per_core: 2
+gpu: NVIDIA A100-PCIE-40GB, 40960 MiB, 580.173.02, 8.0, 4, 16
+Thread(s) per core:  2
+Core(s) per socket:  16
+Socket(s):           2
+NUMA node(s):        8
+Model name:          AMD EPYC 7302 16-Core Processor
+CPU MHz:             3299.825
+CPU max MHz:         3000.0000
+CPU min MHz:         1500.0000
+nvcc: Cuda compilation tools, release 12.8, V12.8.93
+cxx: x86_64-conda-linux-gnu-g++ (conda-forge gcc 12.4.0-2) 12.4.0
+dd39d95833379a1b2fddd651c179715ff8e55a1a
+branch: render-less/pixel-baseline
+[2026-12-13T04:22:37Z] build start
+[2026-12-13T04:22:46Z] build ok in 9s
+[2026-12-13T04:22:46Z] parity suite
+float obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+bf16(native-train) obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+dirty==full render: 0/1280000 frames differ (first at -1)
+RESULT: PASS
+bench[stock]: obs_bytes=472  puf_step=187.4 ns/agent-step (frameskip 3)  obs_write_only=63.4 ns  => sim~124.0 ns
+bench[pixels-full]: obs_bytes=5280  puf_step=7610.6 ns/agent-step (frameskip 3)  obs_write_only=7172.9 ns  => sim~437.7 ns
+bench[pixels-dirty]: obs_bytes=5280  puf_step=868.6 ns/agent-step (frameskip 3)  full_render_only=6748.8 ns
+[2026-12-13T04:23:50Z] encoder check/bench
+check[v2,fp32] B=16 max|err|/max|ref|: out 1.04e-06  dW1 2.57e-07  dW2 2.28e-07  dProj 1.74e-07  (tol 1e-04)
+RESULT: PASS
+check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+RESULT: PASS
+check[v1,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 1.26e-03  dW2 0.00e+00  dProj 2.24e-05  (tol 2e-02)
+RESULT: PASS
+bench[v1,bf16] rollout fwd B=4096: 4.276 ms (1043.8 ns/sample) | train fwd B=65536: 47.674 ms | train fwd+bwd B=65536: 92.770 ms (1415.6 ns/sample)
+bench[v2,bf16] rollout fwd B=4096: 0.796 ms (194.4 ns/sample) | train fwd B=65536: 13.135 ms | train fwd+bwd B=65536: 24.861 ms (379.3 ns/sample)
+[2026-12-13T04:24:12Z] gpu render check
+gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+bench: render kernel 0.628 ms per call at 4096 envs (153.4 ns/env); step+render 0.613 ms (149.7 ns/env)
+RESULT: PASS
+[2026-12-13T04:24:34Z] train stock-async-s73 (steps=55000000 async=1 seed=73)
+stock-async-s73 rc=0 wall_s=8.9
+[2026-12-13T04:24:43Z] train pixels-async-s73 (steps=200000000 async=1 seed=73)
+pixels-async-s73 rc=0 wall_s=183.0
+[2026-12-13T04:27:46Z] train stock-async-s74 (steps=55000000 async=1 seed=74)
+stock-async-s74 rc=0 wall_s=8.2
+[2026-12-13T04:27:55Z] train pixels-async-s74 (steps=200000000 async=1 seed=74)
+pixels-async-s74 rc=0 wall_s=184.4
+[2026-12-13T04:30:59Z] train stockcu-s73 (steps=55000000 async=0 seed=73)
+stockcu-s73 rc=0 wall_s=3.1
+[2026-12-13T04:31:02Z] train pixelscu-s73 (steps=200000000 async=0 seed=73)
+pixelscu-s73 rc=0 wall_s=181.8
+[2026-12-13T04:34:04Z] train stockcu-s74 (steps=55000000 async=0 seed=74)
+stockcu-s74 rc=0 wall_s=3.2
+[2026-12-13T04:34:07Z] train pixelscu-s74 (steps=200000000 async=0 seed=74)
+pixelscu-s74 rc=0 wall_s=181.2
+[2026-12-13T04:37:08Z] train stock-sync-s73 (steps=20000000 async=0 seed=73)
+stock-sync-s73 rc=0 wall_s=5.0
+[2026-12-13T04:37:13Z] train pixels-sync-s73 (steps=20000000 async=0 seed=73)
+pixels-sync-s73 rc=0 wall_s=38.5
+[2026-12-13T04:37:52Z] train pixelsfull-sync-s73 (steps=20000000 async=0 seed=73)
+pixelsfull-sync-s73 rc=0 wall_s=78.5
+[2026-12-13T04:39:11Z] nsys pixels-async0
+[2026-12-13T04:39:29Z] nsys pixels-async1
+[2026-12-13T04:39:44Z] nsys pixelscu
+[2026-12-13T04:39:59Z] done
