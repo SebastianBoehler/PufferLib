@@ -1,0 +1,27 @@
+# parity run 2026-12-13T02:48:02Z
+host: Linux galvani-cn211 4.18.0-553.169.1.el8_10.x86_64 #1 SMP Mon Sep 28 09:13:42 EDT 2026 x86_64 x86_64 x86_64 GNU/Linux
+cc: x86_64-conda-linux-gnu-gcc (conda-forge gcc 12.4.0-2) 12.4.0
+pinned upstream: 64e45702080a4fd60873ba0fbd0de6f08a16520b
+HEAD: 61b0358ba3458a51dd03ca3dfeba3e3cc4433040
+
+## 1. stock build unchanged (preprocessed breakout.h, default flags)
+float obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+bf16(native-train) obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+
+## 2-3. sim parity and frame checks
+record: envs=64 steps=20000 episodes=3551 brick_hits=25745 trace_hash=af0b3e96
+pixels: 96x55 (scale 6) = 5280 bytes/obs, uint8, 1 channel, row-major [y][x]
+replay: envs=64 steps=20000 episodes=3551 trace_hash=af0b3e96
+sim parity: 0/1280000 step records differ (first at -1)
+initial frames: 0/64 differ from the reference post-reset frame
+terminal->reset: 0/3551 fail (state reset + brick band == reset frame)
+write coverage: 0 sampled frames depend on prior buffer contents
+layout: 0/292808 brick/paddle centre checks failed
+crop==direct window: 0/10764 windows differ
+vs 96x96 supersampled reference: 91 frames, mean |d|=0.0026, max |d|=2, px |d|>1: 0.0085%, px |d|>8: 0.0000%
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+
+## 4. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+bench[stock]: obs_bytes=472  puf_step=186.4 ns/agent-step (frameskip 3)  obs_write_only=62.4 ns  => sim~124.0 ns
+bench[pixels]: obs_bytes=5280  puf_step=6959.3 ns/agent-step (frameskip 3)  obs_write_only=6648.6 ns  => sim~310.8 ns

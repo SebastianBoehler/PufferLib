@@ -27,9 +27,47 @@ I didn't act on it before the smoke run.
   convs cover every pixel. Static asserts now refuse any geometry that leaves a
   row or column unread; the old geometry fails them. The observation (5,280 B)
   and the parity suite are unchanged.
-- The queued jobs (3226852 A100, 3226853 2080 replication) had not started.
-  Their staged source was updated in place to the fixed commit, so they keep
-  their queue positions; see `COMMIT.txt` / `RESTAGED.txt` in each stage dir.
+- The A100 job (3226852) had already run overnight with the old encoder
+  (results below; timing valid, learning invalid). The 2080 replication
+  (3226853) had not started; its staged source was replaced in place with the
+  fixed commit so it keeps its queue position (`RESTAGED.txt` in its stage dir).
+
+## A100 profile (job 3226852, old encoder: timings valid, scores invalid)
+
+A100-PCIE-40GB, bf16, AMD EPYC 7302 (16 CPUs = 8 cores × 2 HT, affinity
+12-15,28-31,44-47,60-63), commit `61b0358b`, stock `breakout.ini` (no batch
+shrink), parity PASS on the node. Full table: `results/a100_3226852/summary.md`.
+
+| run | steps/s | CPU env | inference | copy | PPO update |
+|---|---:|---:|---:|---:|---:|
+| pixels async=1 (2 seeds, 200M) | 404–410k | 28% | 14% | 8% | 48–49% |
+| pixels async=0 (20M) | 236k | 35% | 14% | 10% | 40% |
+| stock async=1 (2 seeds, 55M) | 8.4–9.6M | 47–48% | 12–13% | 18–20% | 15% |
+
+- With async on the A100, rollout (env + inference + copy ≈ 50%) and learner
+  (≈ 49%) are **balanced**, so both are on the critical path. Serial render
+  share ≈ 35% × 95% ≈ 33%. Both go criteria from the 2080 section are met.
+- **Where the GPU time goes** (nsys, 8M serial steps, ~35 s wall, 19.2 s of
+  kernels): `bpxe_im2col` + `bpxe_col2im` = **70%** of kernel time, layout
+  shuffles + ReLU 17%, and the actual GEMMs only 13%. So ~48% of wall time goes
+  to my naive encoder data-movement kernels (64-bit index div/mod per element,
+  gather col2im), and the conv arithmetic is only ~7%. The "PPO update ≈ 50%"
+  share is mostly implementation overhead, not intrinsic CNN cost.
+- H2D observation copies: 3.2 s of ~35 s (~9%).
+- Env thread sweep (serial, 10M steps, env µs per agent step vs 6.96 µs
+  single-thread): 4 threads 1.77 (3.9×), 8 threads 1.56 (4.5×), 15 threads
+  0.91 (7.6×). Single seed each, so treat the 8-thread dip as noise until the
+  replication. More threads alone cut env time ~2× from the default 8.
+
+**Updated go/no-go (A100):** go, but in this order.
+1. Fix the baseline encoder's implementation first (same math, faster
+   kernels: 32-bit indexing / space-to-depth for the stride-4 first conv, or
+   cuDNN). This is baseline hygiene, not a method; without it every arm pays
+   ~48% overhead and render savings are diluted.
+2. Then rendering (~33% serial, ~28% of the async rollout) is the next
+   largest cost and sits on the critical path. Direct crop rendering, cheaper
+   full rendering (dirty regions; the frame is mostly static), more env
+   threads, and GPU rendering all compete for it.
 
 ## Run log
 

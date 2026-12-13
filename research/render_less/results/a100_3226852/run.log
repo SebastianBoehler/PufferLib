@@ -1,0 +1,29 @@
+[2026-12-13T02:47:53Z] build start
+[2026-12-13T02:48:02Z] build ok in 9s
+[2026-12-13T02:48:02Z] parity suite
+float obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+bf16(native-train) obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+RESULT: PASS
+bench[stock]: obs_bytes=472  puf_step=186.4 ns/agent-step (frameskip 3)  obs_write_only=62.4 ns  => sim~124.0 ns
+bench[pixels]: obs_bytes=5280  puf_step=6959.3 ns/agent-step (frameskip 3)  obs_write_only=6648.6 ns  => sim~310.8 ns
+[2026-12-13T02:48:56Z] train stock-async-s73 (steps=55000000 async=1 seed=73)
+stock-async-s73 rc=0 wall_s=10.8
+[2026-12-13T02:49:06Z] train pixels-async-s73 (steps=200000000 async=1 seed=73)
+pixels-async-s73 rc=0 wall_s=506.3
+[2026-12-13T02:57:33Z] train stock-async-s74 (steps=55000000 async=1 seed=74)
+stock-async-s74 rc=0 wall_s=9.8
+[2026-12-13T02:57:43Z] train pixels-async-s74 (steps=200000000 async=1 seed=74)
+pixels-async-s74 rc=0 wall_s=512.2
+[2026-12-13T03:06:15Z] train stock-sync-s73 (steps=20000000 async=0 seed=73)
+stock-sync-s73 rc=0 wall_s=5.1
+[2026-12-13T03:06:20Z] train pixels-sync-s73 (steps=20000000 async=0 seed=73)
+pixels-sync-s73 rc=0 wall_s=96.5
+[2026-12-13T03:07:56Z] train pixels-sync-th4-s73 (steps=10000000 async=0 seed=73)
+pixels-sync-th4-s73 rc=0 wall_s=56.9
+[2026-12-13T03:08:53Z] train pixels-sync-th8-s73 (steps=10000000 async=0 seed=73)
+pixels-sync-th8-s73 rc=0 wall_s=52.9
+[2026-12-13T03:09:46Z] train pixels-sync-th15-s73 (steps=10000000 async=0 seed=73)
+pixels-sync-th15-s73 rc=0 wall_s=44.5
+[2026-12-13T03:10:31Z] nsys pixels async=0
+[2026-12-13T03:11:18Z] nsys pixels async=1
+[2026-12-13T03:11:51Z] done
