@@ -254,3 +254,26 @@ ours are not comparable as published. Two steps:
    metric) and held-out eval ≥ 16 on 256 games (ours). Its gate: our GPU
    build's states, rewards and frames match FlashRL's own CPU build of the
    header on a replayed random trace.
+
+## Amendment 11 (2026-12-14, Atari Pong tuning for the FlashRL head-to-head, before the sweeps)
+
+Smoke job 3229838: our GPU build of FlashRL's Atari Pong header is
+bit-identical to its host build (state, rewards, logs, all RAM and pixel
+obs); untuned, `apongcu` reached eval 15.1 at 20M steps and `apongpxcu4` did
+not learn. FlashRL's configs are tuned by its author, so both of our arms are
+tuned with amendment 9's method before the head-to-head:
+
+- Protein sweeps of `apongcu` (8 RAM features) and `apongpxcu4` (52×40
+  frame, fused CNN encoder), 150 trials each, seed 1, async 0, sweep space
+  `config/default.ini` + `config/atari_pong.ini` (total_timesteps 1e7-1e8, a
+  range that contains FlashRL's 55M and 79M). Cost caps 5 s (RAM) and 20 s
+  (pixels).
+- Three fastest trials with final training score ≥ 18 per arm, screened on
+  seeds 2-4 at horizons 30M and 80M, eval ≥ 16 on 256 held-out games,
+  checkpoints every ~1M steps (`CKPT_STEPS=1048576`); pick = most seeds
+  reached, ties by median time; the pick runs on seeds 73-77 at both
+  horizons.
+- Each of our runs is scored both ways: held-out eval ≥ 16 (checkpoint clock)
+  and FlashRL's metric (first epoch whose mean training score ≥ 16, epoch
+  logging on, `train_metric.py`). FlashRL is scored with its own runner (16
+  seeds) and its own metric. The table reports which metric each number uses.

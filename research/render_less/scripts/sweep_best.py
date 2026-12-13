@@ -22,6 +22,8 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 def env_of(arm):
+    if arm.startswith("apong"):
+        return "atari_pong"
     return "pong" if arm.startswith("pong") else "breakout"
 
 
