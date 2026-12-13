@@ -144,9 +144,11 @@ static int record(const char* path) {
 #else
 // Independent reference: SSxSS point samples per output pixel, painter's order
 // (bg, paddle, ball, bricks), bricks looked up from the grid formula.
-// 96 = 6*16: integer-coordinate edges (bricks, paddle y) fall exactly between
-// samples, so only float edges (ball, paddle x) carry sampling error.
-#define REF_SS 96
+// REF_SS is the smallest multiple of BPX_SCALE >= 96 (96 at scales 6, 8, 12,
+// 16, 24; 100 at 20): a whole number of samples per source unit puts
+// integer-coordinate edges (bricks, paddle y) exactly between samples, so only
+// float edges (ball, paddle x) carry sampling error.
+#define REF_SS ((96 + BPX_SCALE - 1) / BPX_SCALE * BPX_SCALE)
 static void ref_render(Env* e, unsigned char* out) {
     for (int py = 0; py < BPX_H; py++) {
         for (int px = 0; px < BPX_W; px++) {
@@ -266,7 +268,8 @@ static int replay(const char* path, const char* frame_dir) {
                 // stepping the remaining sub-frames, so the post-terminal frame
                 // is a fresh episode a few frames in: full brick wall, score 0,
                 // 5 balls, and a frame equal to the reset frame across the
-                // brick band except where the ball is.
+                // brick band except where the ball is or was in the reset frame
+                // (at scale 20 the band's last row reaches the ball's start).
                 episodes++;
                 reset_checked++;
                 int bad = e->score != 0 || e->num_balls != 5;
@@ -275,7 +278,7 @@ static int replay(const char* path, const char* frame_dir) {
                 int band1 = (Y_OFFSET + e->brick_rows * e->brick_height + BPX_SCALE - 1) / BPX_SCALE;
                 for (int py = band0; py < band1 && !bad; py++)
                     for (int px = 0; px < BPX_W; px++)
-                        if (!ball_overlaps_pixel(e, px, py)
+                        if (!ball_overlaps_pixel(e, px, py) && !ball_overlaps_pixel(&fresh.env, px, py)
                             && s[i].obs[py * BPX_W + px] != reset_frame[py * BPX_W + px])
                             bad = 1;
                 reset_bad += bad;

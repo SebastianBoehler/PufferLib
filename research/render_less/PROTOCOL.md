@@ -106,3 +106,17 @@ Frame scale with the swept config: arms `pixelscu8-tuned` (42×72) and
 eval, seeds and horizon grid (35/40/55/70/100M; 200M dropped, as no tuned
 arm needed it). Both new arms pass the encoder and GPU render gates first. A
 scale that wins here is reported as "with scale 12's config", not as tuned.
+
+## Amendment 6 (2026-12-13, after job 3228562 and the kernel change d633b9ca, before the runs it adds)
+
+Job 3228562 (built before the kernel change) put scale 16 ahead of 12 and 8
+at the same steps to target. Next, on the current kernels (vectorized encoder
+data movement, renderer without the per-rect division), one job on one node:
+`stockcu` (default config), `pixelscu12-tuned`, `pixelscu16-tuned`, and two
+smaller frames with the same copied config, `pixelscu20-tuned` (17×29) and
+`pixelscu24-tuned` (14×24). Horizons 35.5/40/55/70M, seeds 73-77, same target
+and eval. Every pixel arm passes the GPU render (byte-identical to the CPU
+rasterizer) and encoder gates first; the CPU rasterizer passes the parity
+suite at every scale used (the reference supersampler now uses a sample
+count that is a multiple of the scale, and the reset check skips the reset
+frame's ball, which the brick band reaches at scale 20).

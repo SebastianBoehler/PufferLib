@@ -1,0 +1,249 @@
+[2026-12-13T10:58:03Z] build start
+[2026-12-13T10:58:11Z] build ok
+pixelscu8-tuned: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu8-tuned: bench: render kernel 0.334 ms per call at 4096 envs (81.7 ns/env); step+render 0.345 ms (84.2 ns/env)
+pixelscu8-tuned: RESULT: PASS
+pixelscu8-tuned: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 4.60e-04  (tol 2e-02)
+pixelscu8-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu8-tuned: check: 279/512 reference outputs > 0
+pixelscu8-tuned: RESULT: PASS
+pixelscu12-tuned: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu12-tuned: bench: render kernel 0.201 ms per call at 4096 envs (49.0 ns/env); step+render 0.212 ms (51.8 ns/env)
+pixelscu12-tuned: RESULT: PASS
+pixelscu12-tuned: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu12-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu12-tuned: check: 282/512 reference outputs > 0
+pixelscu12-tuned: RESULT: PASS
+pixelscu16-tuned: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu16-tuned: bench: render kernel 0.116 ms per call at 4096 envs (28.2 ns/env); step+render 0.128 ms (31.2 ns/env)
+pixelscu16-tuned: RESULT: PASS
+pixelscu16-tuned: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-tuned: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-tuned: check: 235/512 reference outputs > 0
+pixelscu16-tuned: RESULT: PASS
+[2026-12-13T10:59:18Z] train pixelscu8-tuned-h35M-s73
+pixelscu8-tuned-h35M-s73 rc=0 wall_s=19.6
+[2026-12-13T10:59:38Z] train pixelscu12-tuned-h35M-s73
+pixelscu12-tuned-h35M-s73 rc=0 wall_s=9.2
+[2026-12-13T10:59:47Z] train pixelscu16-tuned-h35M-s73
+pixelscu16-tuned-h35M-s73 rc=0 wall_s=6.6
+[2026-12-13T10:59:53Z] train pixelscu8-tuned-h40M-s73
+pixelscu8-tuned-h40M-s73 rc=0 wall_s=22.6
+[2026-12-13T11:00:16Z] train pixelscu12-tuned-h40M-s73
+pixelscu12-tuned-h40M-s73 rc=0 wall_s=10.7
+[2026-12-13T11:00:27Z] train pixelscu16-tuned-h40M-s73
+pixelscu16-tuned-h40M-s73 rc=0 wall_s=7.7
+[2026-12-13T11:00:34Z] train pixelscu8-tuned-h55M-s73
+pixelscu8-tuned-h55M-s73 rc=0 wall_s=29.9
+[2026-12-13T11:01:04Z] train pixelscu12-tuned-h55M-s73
+pixelscu12-tuned-h55M-s73 rc=0 wall_s=13.7
+[2026-12-13T11:01:18Z] train pixelscu16-tuned-h55M-s73
+pixelscu16-tuned-h55M-s73 rc=0 wall_s=10.0
+[2026-12-13T11:01:28Z] train pixelscu8-tuned-h70M-s73
+pixelscu8-tuned-h70M-s73 rc=0 wall_s=37.9
+[2026-12-13T11:02:06Z] train pixelscu12-tuned-h70M-s73
+pixelscu12-tuned-h70M-s73 rc=0 wall_s=17.4
+[2026-12-13T11:02:23Z] train pixelscu16-tuned-h70M-s73
+pixelscu16-tuned-h70M-s73 rc=0 wall_s=13.0
+[2026-12-13T11:02:36Z] train pixelscu8-tuned-h100M-s73
+pixelscu8-tuned-h100M-s73 rc=0 wall_s=53.3
+[2026-12-13T11:03:30Z] train pixelscu12-tuned-h100M-s73
+pixelscu12-tuned-h100M-s73 rc=0 wall_s=24.9
+[2026-12-13T11:03:55Z] train pixelscu16-tuned-h100M-s73
+pixelscu16-tuned-h100M-s73 rc=0 wall_s=17.7
+[2026-12-13T11:04:12Z] train pixelscu8-tuned-h35M-s74
+pixelscu8-tuned-h35M-s74 rc=0 wall_s=19.9
+[2026-12-13T11:04:32Z] train pixelscu12-tuned-h35M-s74
+pixelscu12-tuned-h35M-s74 rc=0 wall_s=9.1
+[2026-12-13T11:04:41Z] train pixelscu16-tuned-h35M-s74
+pixelscu16-tuned-h35M-s74 rc=0 wall_s=6.9
+[2026-12-13T11:04:48Z] train pixelscu8-tuned-h40M-s74
+pixelscu8-tuned-h40M-s74 rc=0 wall_s=22.7
+[2026-12-13T11:05:11Z] train pixelscu12-tuned-h40M-s74
+pixelscu12-tuned-h40M-s74 rc=0 wall_s=10.4
+[2026-12-13T11:05:21Z] train pixelscu16-tuned-h40M-s74
+pixelscu16-tuned-h40M-s74 rc=0 wall_s=7.4
+[2026-12-13T11:05:29Z] train pixelscu8-tuned-h55M-s74
+pixelscu8-tuned-h55M-s74 rc=0 wall_s=30.1
+[2026-12-13T11:05:59Z] train pixelscu12-tuned-h55M-s74
+pixelscu12-tuned-h55M-s74 rc=0 wall_s=14.2
+[2026-12-13T11:06:13Z] train pixelscu16-tuned-h55M-s74
+pixelscu16-tuned-h55M-s74 rc=0 wall_s=10.3
+[2026-12-13T11:06:23Z] train pixelscu8-tuned-h70M-s74
+pixelscu8-tuned-h70M-s74 rc=0 wall_s=38.4
+[2026-12-13T11:07:02Z] train pixelscu12-tuned-h70M-s74
+pixelscu12-tuned-h70M-s74 rc=0 wall_s=17.2
+[2026-12-13T11:07:19Z] train pixelscu16-tuned-h70M-s74
+pixelscu16-tuned-h70M-s74 rc=0 wall_s=13.0
+[2026-12-13T11:07:32Z] train pixelscu8-tuned-h100M-s74
+pixelscu8-tuned-h100M-s74 rc=0 wall_s=54.3
+[2026-12-13T11:08:26Z] train pixelscu12-tuned-h100M-s74
+pixelscu12-tuned-h100M-s74 rc=0 wall_s=24.8
+[2026-12-13T11:08:51Z] train pixelscu16-tuned-h100M-s74
+pixelscu16-tuned-h100M-s74 rc=0 wall_s=17.9
+[2026-12-13T11:09:09Z] train pixelscu8-tuned-h35M-s75
+pixelscu8-tuned-h35M-s75 rc=0 wall_s=19.5
+[2026-12-13T11:09:28Z] train pixelscu12-tuned-h35M-s75
+pixelscu12-tuned-h35M-s75 rc=0 wall_s=9.3
+[2026-12-13T11:09:38Z] train pixelscu16-tuned-h35M-s75
+pixelscu16-tuned-h35M-s75 rc=0 wall_s=6.6
+[2026-12-13T11:09:44Z] train pixelscu8-tuned-h40M-s75
+pixelscu8-tuned-h40M-s75 rc=0 wall_s=21.8
+[2026-12-13T11:10:06Z] train pixelscu12-tuned-h40M-s75
+pixelscu12-tuned-h40M-s75 rc=0 wall_s=10.5
+[2026-12-13T11:10:17Z] train pixelscu16-tuned-h40M-s75
+pixelscu16-tuned-h40M-s75 rc=0 wall_s=7.7
+[2026-12-13T11:10:24Z] train pixelscu8-tuned-h55M-s75
+pixelscu8-tuned-h55M-s75 rc=0 wall_s=29.9
+[2026-12-13T11:10:54Z] train pixelscu12-tuned-h55M-s75
+pixelscu12-tuned-h55M-s75 rc=0 wall_s=13.8
+[2026-12-13T11:11:08Z] train pixelscu16-tuned-h55M-s75
+pixelscu16-tuned-h55M-s75 rc=0 wall_s=10.3
+[2026-12-13T11:11:18Z] train pixelscu8-tuned-h70M-s75
+pixelscu8-tuned-h70M-s75 rc=0 wall_s=38.1
+[2026-12-13T11:11:56Z] train pixelscu12-tuned-h70M-s75
+pixelscu12-tuned-h70M-s75 rc=0 wall_s=17.3
+[2026-12-13T11:12:14Z] train pixelscu16-tuned-h70M-s75
+pixelscu16-tuned-h70M-s75 rc=0 wall_s=12.7
+[2026-12-13T11:12:26Z] train pixelscu8-tuned-h100M-s75
+pixelscu8-tuned-h100M-s75 rc=0 wall_s=54.0
+[2026-12-13T11:13:20Z] train pixelscu12-tuned-h100M-s75
+pixelscu12-tuned-h100M-s75 rc=0 wall_s=24.3
+[2026-12-13T11:13:45Z] train pixelscu16-tuned-h100M-s75
+pixelscu16-tuned-h100M-s75 rc=0 wall_s=18.4
+[2026-12-13T11:14:03Z] train pixelscu8-tuned-h35M-s76
+pixelscu8-tuned-h35M-s76 rc=0 wall_s=19.3
+[2026-12-13T11:14:23Z] train pixelscu12-tuned-h35M-s76
+pixelscu12-tuned-h35M-s76 rc=0 wall_s=9.6
+[2026-12-13T11:14:32Z] train pixelscu16-tuned-h35M-s76
+pixelscu16-tuned-h35M-s76 rc=0 wall_s=6.6
+[2026-12-13T11:14:39Z] train pixelscu8-tuned-h40M-s76
+pixelscu8-tuned-h40M-s76 rc=0 wall_s=22.2
+[2026-12-13T11:15:01Z] train pixelscu12-tuned-h40M-s76
+pixelscu12-tuned-h40M-s76 rc=0 wall_s=10.1
+[2026-12-13T11:15:11Z] train pixelscu16-tuned-h40M-s76
+pixelscu16-tuned-h40M-s76 rc=0 wall_s=7.7
+[2026-12-13T11:15:19Z] train pixelscu8-tuned-h55M-s76
+pixelscu8-tuned-h55M-s76 rc=0 wall_s=30.4
+[2026-12-13T11:15:49Z] train pixelscu12-tuned-h55M-s76
+pixelscu12-tuned-h55M-s76 rc=0 wall_s=14.2
+[2026-12-13T11:16:04Z] train pixelscu16-tuned-h55M-s76
+pixelscu16-tuned-h55M-s76 rc=0 wall_s=9.8
+[2026-12-13T11:16:13Z] train pixelscu8-tuned-h70M-s76
+pixelscu8-tuned-h70M-s76 rc=0 wall_s=37.8
+[2026-12-13T11:16:51Z] train pixelscu12-tuned-h70M-s76
+pixelscu12-tuned-h70M-s76 rc=0 wall_s=17.8
+[2026-12-13T11:17:09Z] train pixelscu16-tuned-h70M-s76
+pixelscu16-tuned-h70M-s76 rc=0 wall_s=12.6
+[2026-12-13T11:17:22Z] train pixelscu8-tuned-h100M-s76
+pixelscu8-tuned-h100M-s76 rc=0 wall_s=53.3
+[2026-12-13T11:18:15Z] train pixelscu12-tuned-h100M-s76
+pixelscu12-tuned-h100M-s76 rc=0 wall_s=25.0
+[2026-12-13T11:18:40Z] train pixelscu16-tuned-h100M-s76
+pixelscu16-tuned-h100M-s76 rc=0 wall_s=18.3
+[2026-12-13T11:18:58Z] train pixelscu8-tuned-h35M-s77
+pixelscu8-tuned-h35M-s77 rc=0 wall_s=19.6
+[2026-12-13T11:19:18Z] train pixelscu12-tuned-h35M-s77
+pixelscu12-tuned-h35M-s77 rc=0 wall_s=9.2
+[2026-12-13T11:19:27Z] train pixelscu16-tuned-h35M-s77
+pixelscu16-tuned-h35M-s77 rc=0 wall_s=7.0
+[2026-12-13T11:19:34Z] train pixelscu8-tuned-h40M-s77
+pixelscu8-tuned-h40M-s77 rc=0 wall_s=22.6
+[2026-12-13T11:19:57Z] train pixelscu12-tuned-h40M-s77
+pixelscu12-tuned-h40M-s77 rc=0 wall_s=10.4
+[2026-12-13T11:20:07Z] train pixelscu16-tuned-h40M-s77
+pixelscu16-tuned-h40M-s77 rc=0 wall_s=7.4
+[2026-12-13T11:20:15Z] train pixelscu8-tuned-h55M-s77
+pixelscu8-tuned-h55M-s77 rc=0 wall_s=29.9
+[2026-12-13T11:20:45Z] train pixelscu12-tuned-h55M-s77
+pixelscu12-tuned-h55M-s77 rc=0 wall_s=15.0
+[2026-12-13T11:21:00Z] train pixelscu16-tuned-h55M-s77
+pixelscu16-tuned-h55M-s77 rc=0 wall_s=10.1
+[2026-12-13T11:21:10Z] train pixelscu8-tuned-h70M-s77
+pixelscu8-tuned-h70M-s77 rc=0 wall_s=38.0
+[2026-12-13T11:21:48Z] train pixelscu12-tuned-h70M-s77
+pixelscu12-tuned-h70M-s77 rc=0 wall_s=17.8
+[2026-12-13T11:22:06Z] train pixelscu16-tuned-h70M-s77
+pixelscu16-tuned-h70M-s77 rc=0 wall_s=12.4
+[2026-12-13T11:22:18Z] train pixelscu8-tuned-h100M-s77
+pixelscu8-tuned-h100M-s77 rc=0 wall_s=53.8
+[2026-12-13T11:23:12Z] train pixelscu12-tuned-h100M-s77
+pixelscu12-tuned-h100M-s77 rc=0 wall_s=24.8
+[2026-12-13T11:23:37Z] train pixelscu16-tuned-h100M-s77
+pixelscu16-tuned-h100M-s77 rc=0 wall_s=17.8
+[2026-12-13T11:23:54Z] eval pixelscu8-tuned-h35M-s73 (14 checkpoints)
+[2026-12-13T11:24:07Z] eval pixelscu12-tuned-h35M-s73 (14 checkpoints)
+[2026-12-13T11:24:16Z] eval pixelscu16-tuned-h35M-s73 (14 checkpoints)
+[2026-12-13T11:24:23Z] eval pixelscu8-tuned-h40M-s73 (16 checkpoints)
+[2026-12-13T11:24:34Z] eval pixelscu12-tuned-h40M-s73 (16 checkpoints)
+[2026-12-13T11:24:43Z] eval pixelscu16-tuned-h40M-s73 (16 checkpoints)
+[2026-12-13T11:24:51Z] eval pixelscu8-tuned-h55M-s73 (21 checkpoints)
+[2026-12-13T11:25:05Z] eval pixelscu12-tuned-h55M-s73 (21 checkpoints)
+[2026-12-13T11:25:17Z] eval pixelscu16-tuned-h55M-s73 (21 checkpoints)
+[2026-12-13T11:25:28Z] eval pixelscu8-tuned-h70M-s73 (27 checkpoints)
+[2026-12-13T11:25:42Z] eval pixelscu12-tuned-h70M-s73 (27 checkpoints)
+[2026-12-13T11:25:54Z] eval pixelscu16-tuned-h70M-s73 (27 checkpoints)
+[2026-12-13T11:26:08Z] eval pixelscu8-tuned-h100M-s73 (39 checkpoints)
+[2026-12-13T11:26:31Z] eval pixelscu12-tuned-h100M-s73 (39 checkpoints)
+[2026-12-13T11:26:46Z] eval pixelscu16-tuned-h100M-s73 (39 checkpoints)
+[2026-12-13T11:27:05Z] eval pixelscu8-tuned-h35M-s74 (14 checkpoints)
+[2026-12-13T11:27:17Z] eval pixelscu12-tuned-h35M-s74 (14 checkpoints)
+[2026-12-13T11:27:27Z] eval pixelscu16-tuned-h35M-s74 (14 checkpoints)
+[2026-12-13T11:27:36Z] eval pixelscu8-tuned-h40M-s74 (16 checkpoints)
+[2026-12-13T11:27:47Z] eval pixelscu12-tuned-h40M-s74 (16 checkpoints)
+[2026-12-13T11:27:55Z] eval pixelscu16-tuned-h40M-s74 (16 checkpoints)
+[2026-12-13T11:28:02Z] eval pixelscu8-tuned-h55M-s74 (21 checkpoints)
+[2026-12-13T11:28:17Z] eval pixelscu12-tuned-h55M-s74 (21 checkpoints)
+[2026-12-13T11:28:29Z] eval pixelscu16-tuned-h55M-s74 (21 checkpoints)
+[2026-12-13T11:28:40Z] eval pixelscu8-tuned-h70M-s74 (27 checkpoints)
+[2026-12-13T11:28:53Z] eval pixelscu12-tuned-h70M-s74 (27 checkpoints)
+[2026-12-13T11:29:08Z] eval pixelscu16-tuned-h70M-s74 (27 checkpoints)
+[2026-12-13T11:29:18Z] eval pixelscu8-tuned-h100M-s74 (39 checkpoints)
+[2026-12-13T11:29:41Z] eval pixelscu12-tuned-h100M-s74 (39 checkpoints)
+[2026-12-13T11:30:01Z] eval pixelscu16-tuned-h100M-s74 (39 checkpoints)
+[2026-12-13T11:30:16Z] eval pixelscu8-tuned-h35M-s75 (14 checkpoints)
+[2026-12-13T11:30:29Z] eval pixelscu12-tuned-h35M-s75 (14 checkpoints)
+[2026-12-13T11:30:39Z] eval pixelscu16-tuned-h35M-s75 (14 checkpoints)
+[2026-12-13T11:30:48Z] eval pixelscu8-tuned-h40M-s75 (16 checkpoints)
+[2026-12-13T11:30:59Z] eval pixelscu12-tuned-h40M-s75 (16 checkpoints)
+[2026-12-13T11:31:09Z] eval pixelscu16-tuned-h40M-s75 (16 checkpoints)
+[2026-12-13T11:31:18Z] eval pixelscu8-tuned-h55M-s75 (21 checkpoints)
+[2026-12-13T11:31:31Z] eval pixelscu12-tuned-h55M-s75 (21 checkpoints)
+[2026-12-13T11:31:41Z] eval pixelscu16-tuned-h55M-s75 (21 checkpoints)
+[2026-12-13T11:31:50Z] eval pixelscu8-tuned-h70M-s75 (27 checkpoints)
+[2026-12-13T11:32:07Z] eval pixelscu12-tuned-h70M-s75 (27 checkpoints)
+[2026-12-13T11:32:21Z] eval pixelscu16-tuned-h70M-s75 (27 checkpoints)
+[2026-12-13T11:32:33Z] eval pixelscu8-tuned-h100M-s75 (39 checkpoints)
+[2026-12-13T11:32:53Z] eval pixelscu12-tuned-h100M-s75 (39 checkpoints)
+[2026-12-13T11:33:12Z] eval pixelscu16-tuned-h100M-s75 (39 checkpoints)
+[2026-12-13T11:33:28Z] eval pixelscu8-tuned-h35M-s76 (14 checkpoints)
+[2026-12-13T11:33:39Z] eval pixelscu12-tuned-h35M-s76 (14 checkpoints)
+[2026-12-13T11:33:46Z] eval pixelscu16-tuned-h35M-s76 (14 checkpoints)
+[2026-12-13T11:33:56Z] eval pixelscu8-tuned-h40M-s76 (16 checkpoints)
+[2026-12-13T11:34:08Z] eval pixelscu12-tuned-h40M-s76 (16 checkpoints)
+[2026-12-13T11:34:17Z] eval pixelscu16-tuned-h40M-s76 (16 checkpoints)
+[2026-12-13T11:34:27Z] eval pixelscu8-tuned-h55M-s76 (21 checkpoints)
+[2026-12-13T11:34:42Z] eval pixelscu12-tuned-h55M-s76 (21 checkpoints)
+[2026-12-13T11:34:55Z] eval pixelscu16-tuned-h55M-s76 (21 checkpoints)
+[2026-12-13T11:35:06Z] eval pixelscu8-tuned-h70M-s76 (27 checkpoints)
+[2026-12-13T11:35:22Z] eval pixelscu12-tuned-h70M-s76 (27 checkpoints)
+[2026-12-13T11:35:36Z] eval pixelscu16-tuned-h70M-s76 (27 checkpoints)
+[2026-12-13T11:35:47Z] eval pixelscu8-tuned-h100M-s76 (39 checkpoints)
+[2026-12-13T11:36:10Z] eval pixelscu12-tuned-h100M-s76 (39 checkpoints)
+[2026-12-13T11:36:30Z] eval pixelscu16-tuned-h100M-s76 (39 checkpoints)
+[2026-12-13T11:36:45Z] eval pixelscu8-tuned-h35M-s77 (14 checkpoints)
+[2026-12-13T11:36:57Z] eval pixelscu12-tuned-h35M-s77 (14 checkpoints)
+[2026-12-13T11:37:07Z] eval pixelscu16-tuned-h35M-s77 (14 checkpoints)
+[2026-12-13T11:37:16Z] eval pixelscu8-tuned-h40M-s77 (16 checkpoints)
+[2026-12-13T11:37:27Z] eval pixelscu12-tuned-h40M-s77 (16 checkpoints)
+[2026-12-13T11:37:35Z] eval pixelscu16-tuned-h40M-s77 (16 checkpoints)
+[2026-12-13T11:37:41Z] eval pixelscu8-tuned-h55M-s77 (21 checkpoints)
+[2026-12-13T11:37:57Z] eval pixelscu12-tuned-h55M-s77 (21 checkpoints)
+[2026-12-13T11:38:07Z] eval pixelscu16-tuned-h55M-s77 (21 checkpoints)
+[2026-12-13T11:38:16Z] eval pixelscu8-tuned-h70M-s77 (27 checkpoints)
+[2026-12-13T11:38:34Z] eval pixelscu12-tuned-h70M-s77 (27 checkpoints)
+[2026-12-13T11:38:47Z] eval pixelscu16-tuned-h70M-s77 (27 checkpoints)
+[2026-12-13T11:39:02Z] eval pixelscu8-tuned-h100M-s77 (39 checkpoints)
+[2026-12-13T11:39:20Z] eval pixelscu12-tuned-h100M-s77 (39 checkpoints)
+[2026-12-13T11:39:37Z] eval pixelscu16-tuned-h100M-s77 (39 checkpoints)
+[2026-12-13T11:39:52Z] done (failed=0)
