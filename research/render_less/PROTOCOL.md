@@ -202,6 +202,12 @@ tuned the same way, as Breakout was in amendment 3:
   5M and 10M, with the eval and target of amendment 8. The pick is the
   candidate × horizon that reaches on the most seeds, ties broken by median
   time. Selecting on seed 1 alone would favor configs that got lucky once.
+  Checkpoints are spaced in steps, not epochs (`CKPT_STEPS=131072`, the
+  amendment-8 spacing at pong.ini's 1024 × 64): the candidates' epochs range
+  from 16k to 262k steps, and every save is charged to the checkpoint clock,
+  so a fixed epoch count would save stock configs ~16× as often. An epoch
+  longer than 131k steps checkpoints every epoch; the actual spacing per arm
+  is logged and reported.
 - **Result.** The pick runs on seeds 73-77 at horizons 5M and 10M, as in
-  amendment 8. Untuned (job 3229414) and tuned rows are both reported. If an
+  amendment 8, with the same step spacing. Untuned (job 3229414) and tuned rows are both reported. If an
   arm has no passing trial, that is reported and it keeps its untuned row.

@@ -24,6 +24,7 @@ NCCL_DIR=${NCCL_DIR:?set NCCL_DIR}
 SEEDS=${SEEDS:-"73 74 75 76 77"}
 HORIZONS=${HORIZONS:-"55000000 200000000"}
 CKPT_EPOCHS=${CKPT_EPOCHS:-20}       # 20 x 4096 agents x 32 steps = 2.6M steps
+CKPT_STEPS=${CKPT_STEPS:-}           # if set: checkpoint every ~CKPT_STEPS steps for every arm
 EVAL_EPISODES=${EVAL_EPISODES:-256}
 EVAL_AGENTS=${EVAL_AGENTS:-256}   # episodes run ~14k steps, so eval time is latency-bound
 EVAL_STRIDE=${EVAL_STRIDE:-4}        # coarse pass over every 4th checkpoint, then refine
@@ -39,7 +40,7 @@ log() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$OUT/run.log"; }
     echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader -i ${CUDA_VISIBLE_DEVICES:-0})"
     lscpu | grep -E 'Model name' || true
     cat "$SRC/COMMIT.txt"
-    echo "seeds=$SEEDS horizons=$HORIZONS ckpt_epochs=$CKPT_EPOCHS eval_episodes=$EVAL_EPISODES"
+    echo "seeds=$SEEDS horizons=$HORIZONS ckpt_epochs=$CKPT_EPOCHS ckpt_steps=$CKPT_STEPS eval_episodes=$EVAL_EPISODES"
     echo "eval_agents=$EVAL_AGENTS eval_stride=$EVAL_STRIDE target=$TARGET arms=$ARMS"
 } > "$OUT/hardware.txt" 2>&1
 cat "$OUT/hardware.txt"
@@ -48,6 +49,9 @@ CC_CAP=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader -i ${CUDA_VISI
 
 source "$SRC/research/render_less/scripts/arms.sh"
 build_and_gate $ARMS
+for name in $ARMS; do
+    log "$name: total_agents=$(arm_value "$name" vec total_agents) horizon=$(arm_value "$name" train horizon) checkpoint every $(arm_ckpt_epochs "$name") epochs"
+done
 
 set +e
 failed=0
@@ -60,7 +64,7 @@ for s in $SEEDS; do
             t0=$(date +%s.%N)
             timeout "$RUN_TIMEOUT" "./puffer_$name" train --base.run_id="$id" --base.seed="$s" \
                 $(arm_base_args "$name") --train.total_timesteps="$h" \
-                --base.checkpoint_interval="$CKPT_EPOCHS" --base.eval_episodes=0 \
+                --base.checkpoint_interval="$(arm_ckpt_epochs "$name")" --base.eval_episodes=0 \
                 --base.log_dir="$OUT/logs" --base.checkpoint_dir="$CKPT" --sweep.downsample=64 \
                 $(arm_args "$name") > "$OUT/logs/$id.stdout" 2>&1
             rc=$?

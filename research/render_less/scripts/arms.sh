@@ -47,6 +47,27 @@ arm_base_args() {  # GPU env arms: async=0 unless GPU_ASYNC=1; CPU env: default 
     if [ "$(arm_gpu_env "$1")" = 1 ]; then echo "--base.async=${GPU_ASYNC:-0}"; fi
 }
 
+ini_value() {  # file section key: value of key in [section], empty if absent
+    awk -v s="[$2]" -v k="$3" '/^\[/{in_s = ($1 == s)} in_s && $1 == k && $2 == "=" {v = $3} END{print v}' "$1"
+}
+
+arm_value() {  # arm section key: the arm's args file, then config/<env>.ini, then default.ini
+    local f="research/render_less/configs/$1.args" v=""
+    [ -f "$f" ] && v=$(grep -v '^#' "$f" | sed -n "s/^--$2\.$3=//p" | tail -1)
+    [ -n "$v" ] || v=$(ini_value "config/$(arm_env "$1").ini" "$2" "$3")
+    [ -n "$v" ] || v=$(ini_value config/default.ini "$2" "$3")
+    echo "$v"
+}
+
+arm_ckpt_epochs() {  # epochs per checkpoint: CKPT_STEPS / steps per epoch, else CKPT_EPOCHS
+    if [ -n "${CKPT_STEPS:-}" ]; then
+        awk -v c="$CKPT_STEPS" -v a="$(arm_value "$1" vec total_agents)" -v h="$(arm_value "$1" train horizon)" \
+            'BEGIN{e = int(c / (a * h) + 0.5); print (e < 1 ? 1 : e)}'
+    else
+        echo "$CKPT_EPOCHS"
+    fi
+}
+
 arm_args() {  # extra train arguments for a suffixed arm, one per line in the file
     local f="research/render_less/configs/$1.args"
     [ -f "$f" ] && grep -v '^#' "$f" | tr '\n' ' '
