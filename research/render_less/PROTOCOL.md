@@ -308,3 +308,11 @@ confirmation runs).**
   8.13/11.36/9.08 s at 80M. Picks (ties on seeds, by median time):
   `apongcu-c2` at 30M and `apongpxcu4-c1` at 80M. FlashRL's metric on the
   same runs: apongcu-c2 1.48 s (30M), apongpxcu4-c1 11.57 s (80M).
+- Atari Pong confirmation (job 3229977, seeds 73-77): `apongcu-c2` 1.22 s
+  held-out (5/5 at 30M) and 1.60 s on FlashRL's metric; `apongpxcu4-c1`
+  9.60 s held-out (5/5 at 80M; 4/5 at 30M) and 11.77 s on FlashRL's metric.
+- FlashRL RAM (jobs 3229978, 3229986): `CONFIGS['ram']` with
+  run_flashrl.py's loop (`scripts/flashrl_ram.py`, 16 seeds) beats the bot at
+  0.11 s but ends at 6.3 points (0/16 reach 13 or 16); FlashRL's own
+  `train.py -c ram` on seeds 1-3 agrees (final 6.6 / 12.9 / 3.9). Its
+  source's "0.09 s" is therefore a beat-the-bot time, not 16 points.

@@ -1,18 +1,71 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
-Status (2026-12-14): best matched results are in the next section (jobs
-3229411 and 3229665, amendments 8-9, checkpoint clock).
-- **Breakout:** pixels 2.38 s vs 1.49 s for stock (1.6×). The 21×36 frame,
-  fused tensor-core encoder, GPU env, 9.4M steps/s.
-- **Pong, both arms swept the same way (amendment 9):** pixels 0.95 s on 5
-  of 5 seeds vs 0.22 s for stock (4.3×). Tuning fixed pixel reliability
-  (untuned: 3/5). Pixels now need about as many steps as stock (2.4M vs
-  2.0M); the gap is throughput, 2.5M vs 9.0M steps/s.
+Status (2026-12-14): every arm is now tuned the same way (amendments 9-11:
+150-trial Protein sweep per arm, 3 candidates screened on seeds 2-4, pick
+confirmed on seeds 73-77). Pixels lose on all three tasks, by 2.3× to 7.9×
+in wall-clock time. In steps they are close to or better than state obs, so
+the gap is throughput.
 
-Earlier sections used the training dashboard's ~0.6 s rows for time ("dash")
-and older kernels; they stay as published.
+## Both arms tuned (jobs 3229665, 3229892/3, 3229977; amendments 9-11)
 
-## Current best (jobs 3229411, 3229665; amendments 8-9, checkpoint clock)
+Checkpoint clock, median over seeds 73-77, misses infinite. Each arm passed
+its gates first (encoder check, bit-identical gradients, GPU env bit-exact
+against the CPU env or FlashRL's host build).
+
+| task (target) | arm | horizon | reached | **median time** | median steps | steps/s |
+|---|---|---:|---:|---:|---:|---:|
+| Ocean Pong (eval ≥ 16) | `pongcu-c3` state | 10M | 5/5 | **0.22 s** | 2.0M | 9.0M |
+| | `pongpxcu16-c3` pixels | 10M | 5/5 | **0.95 s** | 2.4M | 2.5M |
+| Breakout (eval ≥ 800) | `stockcu-c3` state | 55M | 5/5 | **1.01 s** | 40.0M | 39.3M |
+| | `pixelscu16-c1` pixels | 55M | 5/5 | **2.31 s** | 26.9M | 11.6M |
+| Atari Pong (eval ≥ 16, 256 games) | `apongcu-c2` RAM | 30M | 5/5 | **1.22 s** | 16.8M | 13.9M |
+| | `apongpxcu4-c1` pixels 52×40 | 80M | 5/5 | **9.60 s** | 19.9M | 2.1M |
+
+At the shorter horizon: Breakout both arms 2/5 at 35.5M; Atari pixels 4/5 at
+30M (6.80 s median of hits).
+
+**Async 1** (Cleanba two-slot, one-update-stale policy), same picks:
+
+| task | arm | async 0 | async 1 |
+|---|---|---:|---:|
+| Ocean Pong | state | 0.22 s, 5/5 | 0.21 s, 5/5 |
+| | pixels | 0.95 s, 5/5 | 1.20 s, 5/5 (steps 2.4M → 3.1M) |
+| Breakout | state | 1.01 s, 5/5 | 2/5 at 55M (hits 0.90 s) |
+| | pixels | 2.31 s, 5/5 | **2.09 s**, 5/5 |
+
+Async helps only the Breakout pixel arm (−10%). It costs Ocean Pong pixels
+steps, and the stock Breakout config loses reliability.
+
+**FlashRL head-to-head, same A100** (FlashRL commit e801768e, built with its
+own `FLASHRL_ARCH=sm_80` because its native check wants sm_86+; its code is
+unchanged). The metrics differ: FlashRL's is the first epoch whose mean
+*training* points ≥ 16, over 16 seeds; ours is held-out eval ≥ 16 on 256
+games. Our runs are scored with both metrics.
+
+| trainer, obs | its metric (train mean ≥ 16) | held-out eval ≥ 16 | steps/s |
+|---|---:|---:|---:|
+| FlashRL, pixels (PatchEmbed 8×8, `run_flashrl.py`) | **1.25 s** (10/16 seeds end ≥ 16) | – | ~56M |
+| FlashRL, RAM (`CONFIGS['ram']`) | never (final 6.3 points, 0/16); beats the bot at 0.11 s | – | ~370M |
+| PufferLib tuned, RAM `apongcu-c2` | 1.60 s (5/5) | 1.22 s (5/5) | 13.9M |
+| PufferLib tuned, pixels `apongpxcu4-c1` | 11.77 s (5/5) | 9.60 s (5/5) | 2.1M |
+
+FlashRL learns Pong from pixels 7.7× faster than our pixel arm (9.4× on its own metric), and
+faster than our RAM arm. Its trainer runs ~27× more pixel steps per second.
+Its pixel net is a learned 8×8 patch embedding (30 patches × 8 = 240
+features) into an MLP; ours is a 2-layer CNN. Our `-DBPXE_PATCH` arm
+(patch embedding) is the matching encoder to try next on this task. The RAM
+config's "0.09 s" in FlashRL's source matches its beat-the-bot time (ours
+0.11 s on the A100), not 16 points. FlashRL's own `train.py -c ram`
+(job 3229986, seeds 1-3) agrees with our runner: final 6.6 / 12.9 / 3.9.
+
+**Kernels (fused conv backward, fwd+bwd ns/sample, A100, best rep):**
+pipeline (register prefetch of the next tile), 16-byte col2im, `ldmatrix`
+operand loads and W2^T staged in smem took Ocean Pong 52.3 → 33.8, Breakout
+27.1 → 17.6, Atari 83.1 → 58.1 (jobs 3229849-3229874). Every step passed the
+encoder check with identical error numbers. Nsight Compute is blocked on
+Galvani (ERR_NVGPUCTRPERM); phases were timed with clock64.
+
+## Before the Breakout/Atari sweeps (jobs 3229411, 3229665; amendments 8-9, checkpoint clock)
 
 Time is the trainer's uptime when the first passing checkpoint was saved
 (checkpoints every 5 epochs on Breakout, 2 on Pong), the median over seeds

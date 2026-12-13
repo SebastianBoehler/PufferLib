@@ -1,0 +1,3947 @@
+# name 001-lit-emu
+# argv train.py --env AtariPong -c ram --seed 1 -b flash -ek use_pixels=False frameskip=4 device=cuda --play_time none --plots none --log /mnt/lustre/work/gehler/gfh527/render-less/flashrl-trainpy-c1662424ccac-20261213T202459Z/results/trainpy_ram_s1
+# time 2026-12-13 21:25:53
+# xlabel iteration
+# git e801768
+# pkgs numpy==2.4.6 torch==2.15.0+cu132
+#| import sys
+#| import ast
+#| import torch
+#| import argparse
+#| import flashrl as frl
+#| from tplt import tqdm
+#| from pathlib import Path
+#| from time import perf_counter
+#| from flashrl.play import FRAME_W, step_beside, play_beside, beside_lines
+#| HPARAMS = {'n_epochs': 200, 'n_steps': 128, 'lr': .005, 'gamma': .99, 'lambda_': .95,
+#|            'optim': 'anvil2', 'cooldown': .9, 'sched_end': 1., 'entropy_coef': .01,
+#|            'value_coef': .5, 'b1': .9, 'b2': .999, 'eps': 1e-5}
+#| CPU_RULE = {'n_agents': 1 / 16, 'n_steps': 4, 'n_epochs': 2, 'lr': .5}
+#| SWEEPABLE = ['lr', 'b1', 'b2', 'eps', 'gamma', 'lambda_', 'entropy_coef', 'value_coef']
+#| STATS = {'mean': torch.nanmean, 'min': torch.amin, 'max': torch.amax, 'std': torch.std}
+#| 
+#| 
+#| def train(env, net, backend='flash', n_runs=1, eval_env=None, side_env=None, run_labels=None,
+#|           fps=None, play_time=None, log=None, plots=None, disable=None, **hp):
+#|     if unknown := hp.keys() - HPARAMS.keys(): raise ValueError(f'unknown hparams: {unknown}')
+#|     if backend not in ('flash', 'torch'): raise ValueError(f'unknown backend: {backend}')
+#|     hp = HPARAMS | hp
+#|     hp |= {k: v[0] for k, v in hp.items() if isinstance(v, list) and len(v) == 1}
+#|     is_flash = backend == 'flash'
+#|     sweep = {k: hp[k] for k in SWEEPABLE if isinstance(hp[k], list)}
+#|     if sweep:
+#|         labels = [', '.join(f'{k}={v}' for k, v in zip(sweep, vs))
+#|                   for vs in zip(*sweep.values(), strict=True) for _ in range(n_runs)]
+#|         if not labels: raise ValueError('empty sweep')
+#|         for k in sweep: hp[k] = [v for v in hp[k] for _ in range(n_runs)]
+#|         n_runs, run_labels = len(labels), run_labels or labels
+#|     n_epochs, n_steps = hp['n_epochs'], hp['n_steps']
+#|     bufs = frl.get_buffers(env, net, n_steps)
+#|     if is_flash:
+#|         frl.flash.setup_flash(env, net, bufs, n_runs=n_runs, optim=hp['optim'])
+#|         rollout = frl.flash.rollout
+#|     else:
+#|         if n_runs > 1: raise ValueError('n_runs > 1 and sweeps need flash')
+#|         if side_env:   raise ValueError('side_env needs the flash backend')
+#|         opt_kwargs = dict(lr=hp['lr'], betas=(hp['b1'], hp['b2']), eps=hp['eps'])
+#|         if hp['optim'] == 'anvil2': opt = frl.Anvil2Adam(net, **opt_kwargs)
+#|         elif hp['optim'] == 'muon': opt = frl.MuonAdam(net, momentum=hp['b1'], **opt_kwargs)
+#|         elif hp['optim'] == 'adam': opt = frl.Adam(net, **opt_kwargs)
+#|         else: raise ValueError(f"unknown optim: {hp['optim']}")
+#|         rollout = frl.graph_rollout if env.device != 'cpu' else frl.rollout
+#|     env.reset(bufs['env_rand'][0])
+#|     if eval_env:
+#|         eval_bufs = frl.get_buffers(eval_env, net, n_steps, greedy=True)
+#|         if is_flash: frl.flash.setup_flash(eval_env, net, eval_bufs, share_weights=bufs)
+#|         eval_env.reset(eval_bufs['env_rand'][0])
+#|     if side_env:
+#|         side_bufs = frl.get_buffers(side_env, net, 1, greedy=True)
+#|         frl.flash.setup_flash(side_env, net, side_bufs, share_weights=bufs)
+#|         side_env.reset(side_bufs['env_rand'][0])
+#|         fps, frame = fps or side_env.FPS, 0
+#|     play = play_time is not None
+#|     if play or side_env: layout = dict(plot_rows=None, plot_grid_cols=1, ncols=FRAME_W)
+#|     else:                layout = dict(plot_rows=15, plot_grid_cols=None, ncols=None)
+#|     with tqdm(total=n_epochs, disable=disable, log=log, plot_x='time', rate=50, **layout) as pbar:
+#|         pbar.plots = plots
+#|         if play and not side_env: pbar.side = [''] * (1 + len(beside_lines(env)))
+#|         run_labels = run_labels or [pbar.name] * n_runs
+#|         groups = {}
+#|         for r, label in enumerate(run_labels):
+#|             groups.setdefault(label, []).append(r)
+#|         metric_names = list(env.metrics)
+#|         if eval_env:
+#|             eval_rows = [i for i, k in enumerate(eval_env.metrics) if k not in frl.LOSS_METRICS]
+#|             metric_names += [f'eval_{eval_env.metrics[i]}' for i in eval_rows]
+#|         target = ('eval_' if eval_env else '') + env.TARGET.get('metric', 'return')
+#|         i_target = metric_names.index(target)
+#|         metrics = torch.empty(n_epochs, len(metric_names), n_runs, device=env.device)
+#|         pending, last_sync = [], perf_counter()
+#|         events = [torch.cuda.Event(), torch.cuda.Event()] if env.device != 'cpu' else None
+#|         for epoch in range(n_epochs):
+#|             lr, entropy_coef = frl.schedule(epoch / n_epochs, hp['lr'], hp['entropy_coef'],
+#|                                             hp['sched_end'], hp['cooldown'])
+#|             rollout(env, net, bufs, hp['gamma'], hp['lambda_'])
+#|             if is_flash:
+#|                 frl.flash.backward(env, net, bufs, entropy_coef, hp['value_coef'])
+#|                 frl.flash.opt_step(net, bufs, lr, hp['b1'], hp['b2'], hp['eps'])
+#|                 metrics[epoch, :len(env.metrics)] = bufs['metrics_mean']
+#|             else:
+#|                 frl.backward(env, net, bufs, entropy_coef, hp['value_coef'])
+#|                 opt.lr = lr
+#|                 opt.step()
+#|                 opt.zero_grad()
+#|                 metrics[epoch, :len(env.metrics)] = bufs['metrics'].nanmean((1, 2))[:, None]
+#|             if eval_env:
+#|                 rollout(eval_env, net, eval_bufs, hp['gamma'], hp['lambda_'])
+#|                 if is_flash: eval_mean = eval_bufs['metrics_mean']
+#|                 else:        eval_mean = eval_bufs['metrics'].nanmean((1, 2))[:, None]
+#|                 metrics[epoch, len(env.metrics):] = eval_mean[eval_rows]
+#|             if events:  # stay ≤1 epoch ahead of the GPU, else pbar and logged times lag ~1 s
+#|                 events[epoch % 2].record()
+#|                 events[epoch % 2 - 1].synchronize()
+#|             pending.append((pbar.elapsed, env.n_agents // n_runs * n_steps * (epoch + 1)))
+#|             if side_env and (due := int(pbar.elapsed * fps) + 1) > frame:
+#|                 step_beside(side_env, net, side_bufs, pbar, min(due - frame, int(fps) // 2 + 1),
+#|                             fps / side_env.FPS)
+#|                 frame = due
+#|             if perf_counter() - last_sync < .02 and epoch < n_epochs - 1: continue
+#|             m = metrics[epoch + 1 - len(pending):epoch + 1].cpu()
+#|             columns = {}
+#|             for label, runs in groups.items():
+#|                 x, n = m[..., runs], len(runs)
+#|                 if n == 1: columns[label] = x[..., 0]
+#|                 else:      columns |= {f'{label}#{s}:{n}': f(x, -1) for s, f in STATS.items()}
+#|             rows = torch.stack(list(columns.values()), 1).tolist()
+#|             for (time_s, steps), row in zip(pending, rows):
+#|                 for label, values in zip(columns, row):
+#|                     pbar.log(label=label, time=time_s, steps=steps, **dict(zip(metric_names, values)))
+#|             pbar.update(len(pending))
+#|             pbar.desc = (f'{target}={m[-1, i_target].nanmean():.3g} | '
+#|                          f'{env.n_agents * n_steps * pbar.speed / 1e6:.1f}M steps/s')
+#|             pending, last_sync = [], perf_counter()
+#|         if log:
+#|             if is_flash: frl.flash.save(bufs, net, pbar.log_path)
+#|             else:        torch.save(net.state_dict(), Path(pbar.log_path).with_suffix('.pt'))
+#|     if side_env and play: play_beside(side_env, net, side_bufs, pbar, fps, play_time)
+#|     if is_flash: frl.flash.buffers_to_net(bufs, net)
+#|     return bufs, pbar
+#| 
+#| 
+#| def parse_args(argv):
+#|     parser = argparse.ArgumentParser(add_help=False)
+#|     parser.add_argument('--env', default='Cookie', choices=['demo', *frl.env.ENVS])
+#|     parser.add_argument('-c', '--config', help="env's CONFIGS key, default: first, 'none': off")
+#|     parser.add_argument('-n', '--n_agents', type=int, default=4096)
+#|     parser.add_argument('-ek', '--env_kwargs', type=kwarg, nargs='*', default=[])
+#|     parser.add_argument('--net', choices=['mlp', 'mingru'], default='mlp')
+#|     parser.add_argument('-H', '--n_hidden', type=int, default=64)
+#|     parser.add_argument('-L', '--n_layers', type=int, default=1)
+#|     parser.add_argument('-nk', '--net_kwargs', type=kwarg, nargs='*', default=[])
+#|     parser.add_argument('--embed', type=kwarg, nargs='*', default=[], help='e.g. patch_size=8')
+#|     parser.add_argument('--load', metavar='PT', help='a --log .pt, same --net/-H/-L')
+#|     parser.add_argument('-b', '--backend', choices=['torch', 'flash'], help='default: flash')
+#|     parser.add_argument('-E', '--n_eval_agents', type=int, default=0, help='greedy eval agents')
+#|     parser.add_argument('-r', '--n_runs', type=int, default=1, help='runs splitting the agents')
+#|     parser.add_argument('--seed', type=int, default=1)
+#|     short = {'n_epochs': ['-e'], 'n_steps': ['-s'], 'optim': ['-o']}
+#|     for k, v in HPARAMS.items():
+#|         name, choices = k.rstrip('_'), frl.optim.OPTIMS if k == 'optim' else None
+#|         parser.add_argument(*short.get(k, []), f'--{name}', dest=k, type=type(v), default=v,
+#|                             nargs='+' if k in SWEEPABLE else None, help='%(default)s',
+#|                             choices=choices, metavar=None if choices else name.upper())
+#|     parser.add_argument('--plots', nargs='+', default=['return'], help="metrics, 'all' or 'none'")
+#|     parser.add_argument('--log', metavar='DIR', help='metrics; nets saved beside as .pt')
+#|     parser.add_argument('-w', '--watch', action='store_true', help='games beside the plots')
+#|     parser.add_argument('--fps', type=int, help="default: the env's FPS")
+#|     parser.add_argument('--play_time', help="seconds, 0: one episode, 'none': off")
+#|     parser.add_argument('--interact', action='store_true', help="you play, m: net's action")
+#|     set_config_defaults(parser, argv)
+#|     parser.add_argument('-h', '--help', action='help')
+#|     return parser.parse_args(argv)
+#| 
+#| 
+#| def kwarg(s):
+#|     k, v = s.split('=', 1)
+#|     try: return k, ast.literal_eval(v)
+#|     except (ValueError, SyntaxError): return k, v
+#| 
+#| 
+#| def set_config_defaults(parser, argv=None):
+#|     args, _ = parser.parse_known_args(argv)
+#|     if args.env == 'demo': return
+#|     Env = frl.env.ENVS[args.env]
+#|     backend, device = frl.flash.pick_backend(args.backend)
+#|     device = dict(args.env_kwargs).get('device', device)
+#|     parser.set_defaults(backend=backend, device=device)
+#|     config = args.config or next(iter(Env.CONFIGS), 'none')
+#|     if config not in ('none', *Env.CONFIGS): 
+#|         parser.error(f'{args.env} configs: {", ".join(Env.CONFIGS)}')
+#|     if 'metric' in Env.TARGET: parser.set_defaults(plots=[Env.TARGET['metric'], 'return'])
+#|     parser.set_defaults(play_time=Env.PLAY_TIME or 0)  # PLAY_TIME None: one episode
+#|     defaults = dict(Env.CONFIGS.get(config, {}))
+#|     for k, f in CPU_RULE.items() if device == 'cpu' else ():  # GPU-tuned config -> CPU
+#|         default = parser.get_default(k)
+#|         defaults[k] = type(default)(f * defaults.get(k, default))
+#|     parser.set_defaults(**defaults)
+#| 
+#| 
+#| def main(argv, pbar=None):
+#|     args = argv if isinstance(argv, argparse.Namespace) else parse_args(argv)
+#|     env_kwargs = dict(args.env_kwargs)
+#|     if args.device: env_kwargs['device'] = args.device
+#|     Env = frl.env.ENVS[args.env]
+#|     env = Env(n_agents=args.n_agents, **env_kwargs)
+#|     eval_env = Env(n_agents=args.n_eval_agents, **env_kwargs) if args.n_eval_agents else None
+#|     hp = {k: getattr(args, k) for k in HPARAMS}
+#|     n_runs = args.n_runs * max([1] + [len(hp[k]) for k in SWEEPABLE if isinstance(hp[k], list)])
+#|     side_env = Env(n_agents=16 * n_runs, **env_kwargs) if args.watch else None
+#|     torch.manual_seed(args.seed)
+#|     Net = {'mlp': frl.MLP, 'mingru': frl.MinGRU}[args.net]
+#|     embed = frl.PatchEmbed(env, **dict(args.embed)) if args.embed else None
+#|     net = Net.from_env(env, args.n_hidden, args.n_layers, embed=embed, **dict(args.net_kwargs))
+#|     if args.load: net.load_state_dict(torch.load(args.load, map_location=env.device))
+#|     if pbar and side_env:
+#|         pbar.clear()
+#|         print('\033[F\033[J', end='')  # clear header line
+#|     n_params = sum(p.numel() for p in net.parameters())
+#|     embed_obs = f' → 🧩 {embed.patch_size}²px → {embed.n_obs:,}' if embed else ''
+#|     net_info = f'{type(net).__name__} ({n_params:,} params)'
+#|     total = f'{args.n_epochs * args.n_agents * args.n_steps / 1e6:.0f}M👣'
+#|     steps = total if side_env else f'{args.n_epochs} x 🤖 {args.n_agents} x 👣 {args.n_steps} = {total}'
+#|     cpu = ' (cpu)' * (env.device == 'cpu')
+#|     print(f'🕹️ {args.env}{cpu} | 👀 {env.n_obs:,}{embed_obs} obs | 🧠 {net_info} | {steps}')
+#|     plots = {'none': [], 'all': None}.get(args.plots[0], args.plots)
+#|     play_time = None if args.play_time == 'none' else float(args.play_time)
+#|     fps = args.fps or env.FPS
+#|     bufs, pbar = train(env, net, args.backend, args.n_runs, eval_env, side_env,
+#|                        log=args.log, fps=fps, play_time=play_time, plots=plots, **hp)
+#|     if not side_env and play_time is not None:
+#|         env.reset(bufs['env_rand'][0])
+#|         frl.play(env, net, args.interact, fps=fps, seconds=play_time, pbar=pbar)
+#|     return pbar
+#| 
+#| 
+#| if __name__ == '__main__':
+#|     argv = sys.argv[1:]
+#|     if (args := parse_args(argv)).env != 'demo': main(args)
+#|     else:  # later flags win: demo defaults < user flags < --env name
+#|         pbar = None
+#|         for name in ['Cookie', 'SelfplayPong', 'Cartpole', 'Snake', 'AtariPong', 'AtariBreakout']:
+#|             play_time = '0' if name == 'AtariBreakout' else '3'  # 0: one episode
+#|             pbar = main(['--play_time', play_time, *argv, '--env', name], pbar)
+# file flashrl/main.py
+#| import torch
+#| LOSS_METRICS = ['policy_loss', 'entropy', 'value_loss']
+#| CORE_METRICS = ['reward', 'done', 'return', *LOSS_METRICS]
+#| 
+#| 
+#| def get_buffers(env, net, n_steps=128, greedy=False):
+#|     obs_shape = env.obs_shape if getattr(net, 'embed', None) is None else (net.embed.n_obs,)
+#|     with torch.device(env.device):
+#|         return {'env_ram':  env.ram.new_zeros(n_steps, env.n_envs, env.n_ram_obs_bytes),
+#|                 'obs':      torch.zeros(n_steps, env.n_agents, *obs_shape),
+#|                 'act':      torch.zeros(n_steps, env.n_agents, env.n_act),
+#|                 'reward':   torch.zeros(n_steps, env.n_agents),
+#|                 'done':     torch.zeros(n_steps, env.n_agents, dtype=torch.int8),
+#|                 'value':    torch.zeros(n_steps, env.n_agents),
+#|                 'adv':      torch.zeros(n_steps, env.n_agents),
+#|                 'act_rand': torch.ones(n_steps, env.n_agents, env.n_act) if greedy else
+#|                             torch.rand(n_steps, env.n_agents, env.n_act).clip_(1e-7, 1-1e-7),
+#|                 'env_rand': torch.rand(n_steps, env.n_envs, env.n_rands),
+#|                 'metrics':  torch.zeros(len(env.metrics), n_steps, env.n_agents),
+#|                 'rnn_h':    torch.zeros(2, env.n_agents, net.n_layers, net.n_hidden * net.is_rnn),
+#|                 'rand_roll': 0}
+#| 
+#| 
+#| def rollout(env, net, bufs, gamma=.99, lambda_=.95):
+#|     shifts = (bufs['rand_roll'], -bufs['rand_roll'])
+#|     act_rand = bufs['act_rand'].roll(shifts, dims=(0, 1))
+#|     env_rand = bufs['env_rand'].roll(shifts, dims=(0, 1))
+#|     if net.is_rnn: bufs['rnn_h'][0] = bufs['rnn_h'][-1]
+#|     rnn_h, embed = bufs['rnn_h'][-1], getattr(net, 'embed', None)
+#|     for i in range(bufs['value'].shape[0]):
+#|         obs = env.get_obs(env.ram, out=bufs['obs'][i], embed=embed)
+#|         with torch.no_grad():
+#|             if net.is_rnn: output, rnn_h = net(obs, rnn_h)
+#|             else:          output = net(obs)
+#|         cont_rand, disc_rand = act_rand[i].split([env.n_cont_acts, env.n_disc_acts], -1)
+#|         cont_act, disc_act = bufs['act'][i].split([env.n_cont_acts, env.n_disc_acts], -1)
+#|         if env.n_cont_acts:
+#|             mean = output[:, :env.n_cont_acts]
+#|             std = output[:, env.n_cont_acts:2*env.n_cont_acts].clip(-20, 2).exp()
+#|             randn = ((2 * cont_rand - 1).erfinv() * 2**.5).where(cont_rand < 1, 0)
+#|             cont_act[:] = mean + std * randn
+#|         if env.n_disc_acts:
+#|             logits = output[:, 2*env.n_cont_acts:-1]
+#|             for h, logits_h in enumerate(logits.split(env.disc_acts, -1)):
+#|                 act = (logits_h.softmax(-1).T.cumsum(0)[:-1] < disc_rand[:, h]).sum(0)
+#|                 disc_act[:, h] = act.where(disc_rand[:, h] < 1, logits_h.argmax(-1))
+#|         bufs['value'][i] = output[:, -1]
+#|         bufs['env_ram'][i].copy_(env.ram[:, :env.n_ram_obs_bytes])
+#|         metrics_i = bufs['metrics'][len(CORE_METRICS):, i]
+#|         env.step(bufs['act'][i], env_rand[i], bufs['reward'][i], bufs['done'][i], metrics_i)
+#|         if net.is_rnn: rnn_h = rnn_h * (1 - bufs['done'][i].view(-1, 1, 1))
+#|     if net.is_rnn: bufs['rnn_h'][-1] = rnn_h
+#|     bufs['rand_roll'] += 1
+#|     bufs['metrics'][CORE_METRICS.index('reward')] = bufs['reward']
+#|     bufs['metrics'][CORE_METRICS.index('done')] = bufs['done']
+#|     env.calc_return(bufs)
+#|     gae(bufs, gamma, lambda_)
+#|     return bufs
+#| 
+#| 
+#| def gae(bufs, gamma=.99, lambda_=.95):
+#|     coef = (gamma * lambda_) * (1. - bufs['done'])
+#|     bufs['adv'][:] = bufs['reward'] - bufs['value']
+#|     bufs['adv'][:-1].addcmul_(coef[:-1], bufs['value'][1:], value=1 / lambda_)
+#|     for t in range(len(coef) - 2, -1, -1):
+#|         bufs['adv'][t].addcmul_(coef[t], bufs['adv'][t + 1])
+#| 
+#| 
+#| def backward(env, net, bufs, entropy_coef=.01, value_coef=.5, obs_norm=True, value_norm=True):
+#|     if net.is_rnn: output, _ = net.forward_steps(bufs['obs'], bufs['rnn_h'][0], bufs['done'])
+#|     else:          output = net(bufs['obs'].flatten(end_dim=1)).view(*bufs['done'].shape, -1)
+#|     logp, entropy = 0, 0
+#|     if env.n_cont_acts:
+#|         mean = output[..., :env.n_cont_acts]
+#|         var = (2 * output[..., env.n_cont_acts:2*env.n_cont_acts].clip(-20, 2)).exp()
+#|         logscale = .5 * (2 * torch.pi * var).log()
+#|         entropy = (.5 + logscale).sum(-1)
+#|         act = bufs['act'][..., :env.n_cont_acts]
+#|         logp = -(.5 * (act - mean).pow(2) / var + logscale).sum(-1)
+#|     if env.n_disc_acts:
+#|         logits = output[..., 2*env.n_cont_acts:-1]
+#|         for h, logits_h in enumerate(logits.split(env.disc_acts, -1)):
+#|             logp_disc = logits_h.log_softmax(-1)
+#|             entropy = entropy - (logp_disc * logp_disc.exp()).sum(-1)
+#|             act_disc = bufs['act'][..., env.n_cont_acts + h, None].long()
+#|             logp = logp + logp_disc.gather(-1, act_disc)[..., 0]
+#|     policy_loss = -logp * (bufs['adv'] - bufs['adv'].mean()) / (bufs['adv'].std() + 1e-8)
+#|     value_loss = .5 * (bufs['value'] + bufs['adv'] - output[..., -1]).pow(2)
+#|     bufs['metrics'][CORE_METRICS.index('policy_loss')] = policy_loss
+#|     bufs['metrics'][CORE_METRICS.index('entropy')] = entropy
+#|     bufs['metrics'][CORE_METRICS.index('value_loss')] = value_loss
+#|     loss = (policy_loss - entropy_coef * entropy + value_coef * value_loss).mean()
+#|     loss.backward()
+#|     if net.use_norm and obs_norm: net.norm.update(bufs['obs'])
+#|     if value_norm: net.decoder.update(bufs['value'] + bufs['adv'])
+# file flashrl/jit.py
+#| # cuda headers must follow host_only's rules ("split build magic" below), test_jit.py checks them:
+#| # - signatures hold no { or ; (no `= {}`), kernel params: `type name [= default]`, commas only in one <...>
+#| # - lines with __host__ or #define stay as they are: __host__ __device__ bodies must compile with g++ too
+#| # - launches are k<<<cfg>>>( or k<T, ...><<<cfg>>>(, no nested <> in k's template args
+#| # - every kernel a host function launches must be instantiated in a cubin the build searches
+#| import os
+#| import re
+#| import sys
+#| import torch
+#| import shutil
+#| import hashlib
+#| from pathlib import Path
+#| from functools import cache
+#| from importlib.metadata import version
+#| from subprocess import check_call, Popen
+#| 
+#| from .main import rollout
+#| CACHE_DIR = Path.home()/'.cache'/'flashrl'
+#| ARCH = os.environ.get('FLASHRL_ARCH', 'native')  # sm_<cc>: builds for that GPU, none needed (CI's cubins.py)
+#| CUDA_FLAGS = f'-arch={ARCH} -use_fast_math'  # -split-compile codegen is nondeterministic
+#| 
+#| 
+#| def graph_rollout(env, net, bufs, gamma=.99, lambda_=.95):  # 3-6x faster rollout via CUDA graph
+#|     r, key = bufs['rand_roll'], (id(net), gamma, lambda_)  # frozen by graph
+#|     if bufs.get('graph_key') != key:  # rollout warms up, captures records and runs nothing
+#|         rollout(env, net, bufs, gamma, lambda_)
+#|         stream, embed = torch.cuda.Stream(), getattr(net, 'embed', None)
+#|         bufs['graph'], bufs['graph_key'] = torch.cuda.CUDAGraph(), key
+#|         bufs['graph_rands'] = bufs['act_rand'].clone(), bufs['env_rand'].clone()
+#|         bufs['rand_roll'] = 0  # the graph rolls by 0, replays roll the rands before
+#|         env.set_stream(stream.cuda_stream, embed)
+#|         with torch.cuda.graph(bufs['graph'], stream=stream):
+#|             rollout(env, net, bufs, gamma, lambda_)
+#|         env.set_stream(0, embed)
+#|     else:
+#|         for buf, rands in zip((bufs['act_rand'], bufs['env_rand']), bufs['graph_rands']):
+#|             buf.copy_(rands.roll((r, -r), dims=(0, 1)))
+#|         bufs['graph'].replay()
+#|     bufs['rand_roll'] = r + 1
+#|     return bufs
+#| 
+#| 
+#| def build(srcs, deps, macros, device, cubins=()):
+#|     macro_str = ' '.join(f'-D{k}={v}' for k, v in macros.items())
+#|     cc = os.environ.get('CC', 'cc')
+#|     target = cuda_target() if device == 'cuda' else cc
+#|     text = ''.join(f.read_text() for f in deps + srcs + [Path(__file__)])
+#|     text += macro_str + target + str(list(cubins))
+#|     key = hashlib.sha256(text.encode()).hexdigest()
+#|     lib_path = CACHE_DIR/f'{key}.so'
+#|     if lib_path.exists() and os.environ.get('JIT') != '1': return lib_path
+#|     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+#|     tmp = CACHE_DIR/f'{key}_{os.urandom(4).hex()}.so'
+#|     tmp_src = tmp.with_suffix('.cu' if device == 'cuda' else '.c')
+#|     tmp_src.write_text(''.join(f'#include "{f}"\n' for f in srcs))
+#|     if device == 'cuda':
+#|         cubin = lib_path.with_suffix('.cubin')
+#|         build_split(tmp, [cubin, *cubins], tmp_src, srcs, deps, macro_str)
+#|         os.replace(tmp.with_suffix('.cubin'), cubin)  # first: an existing .so implies its .cubin
+#|     else:
+#|         omp = '-fopenmp'
+#|         if sys.platform == 'darwin':  # apple clang lacks -fopenmp: torch's omp.h, bound at load to torch's libomp
+#|             omp = f'-Xpreprocessor -fopenmp -I{Path(torch.__file__).parent}/include -Wl,-undefined,dynamic_lookup'
+#|             omp += ' -framework Accelerate'  # flash/cpu/net.h's sgemm
+#|         flags = f'-shared -O3 -fPIC -march=native -ffast-math -fno-finite-math-only {omp} {macro_str}'
+#|         check_call(f'{cc} {flags} -o {tmp} {tmp_src} -lm', shell=True)
+#|     os.replace(tmp, lib_path)
+#|     if os.environ.get('JIT_SRC') == '1': os.replace(tmp_src, lib_path.with_suffix(tmp_src.suffix))
+#|     else: tmp_src.unlink()
+#|     return lib_path
+#| 
+#| 
+#| def build_cubins(src, deps, macro_sets):
+#|     paths, procs = [], []
+#|     text = ''.join(f.read_text() for f in deps + [src, Path(__file__)])
+#|     text += cuda_target()
+#|     for macros in macro_sets:
+#|         macro_str = ' '.join(f'-D{k}={v}' for k, v in macros.items())
+#|         paths.append(path := CACHE_DIR/f'{hashlib.sha256((text + macro_str).encode()).hexdigest()}.cubin')
+#|         if path.exists() and os.environ.get('JIT') != '1': continue
+#|         CACHE_DIR.mkdir(parents=True, exist_ok=True)
+#|         tmp = path.with_name(f'{path.stem}_{os.urandom(4).hex()}.cubin')
+#|         cmd = f'{nvcc()} -cubin -x cu {CUDA_FLAGS} {macro_str} -o {tmp} {src}'
+#|         procs.append((Popen(cmd, shell=True), tmp, path))
+#|     for p, tmp, path in procs:
+#|         if p.wait(): raise RuntimeError(f'nvcc failed on {src}')
+#|         os.replace(tmp, path)
+#|     return paths
+#| 
+#| 
+#| def cuda_target():
+#|     return str(torch.cuda.get_device_capability(0)) if ARCH == 'native' else ARCH
+#| 
+#| 
+#| @cache
+#| def nvcc():
+#|     if not (path := shutil.which('nvcc')):
+#|         path = next((Path(torch.__file__).parent.parent/'nvidia').glob('cu*/bin/nvcc'), None)
+#|         if path is None:
+#|             raise RuntimeError('nvcc not found: reinstall flashrl (on Linux) or install the CUDA toolkit')
+#|         if torch.version.cuda and not (v := version('nvidia-cuda-nvcc')).startswith(f'{torch.version.cuda}.'):
+#|             raise RuntimeError(f"pip's nvcc {v} does not match torch's CUDA {torch.version.cuda}: "
+#|                                f'install torch from PyPI or the CUDA toolkit {torch.version.cuda}')
+#|     return f'{path} -L{Path(path).resolve().parent.parent/"lib"}'
+#| 
+#| 
+#| # --- split build magic starts here (enables faster compilation) ---
+#| # Skips plain nvcc's ~0.5s host pass (cudafe++, cuda_runtime.h): nvcc -cubin compiles device code while
+#| # g++ compiles a host_only() copy: empty __device__ bodies, __global__ bodies launching the cubin kernel
+#| # of the same mangled name (dladdr, LAUNCH_H), and k<<<cfg>>>(args) as flash_cfg(cfg), k(args).
+#| # Stubs search the build's cubin, then build_lib()'s cubins (build_cubins: macro-free kernels like gemm_kernel).
+#| # -fno-gnu-unique: else template statics (cached kernels, smem opt-ins) are shared across loaded builds.
+#| 
+#| def build_split(out, cubins, cu, srcs, deps, macro_str):  # out: the .so, its .cubin next to it
+#|     host = out.with_name(f'{out.stem}_host')
+#|     for f in set(deps + srcs):
+#|         h = host/f.relative_to(f.anchor)
+#|         h.parent.mkdir(parents=True, exist_ok=True)
+#|         h.write_text(host_only(f.read_text()))
+#|     paths = ', '.join(f'"{c}"' for c in cubins)
+#|     (host/'launch.h').write_text(f'static const char *flash_cubins[] = {{{paths}}};' + LAUNCH_H)
+#|     (host/'host.cpp').write_text(''.join(f'#include "{f.relative_to(f.anchor)}"\n' for f in srcs))
+#|     device_cmd = f'{nvcc()} -cubin {CUDA_FLAGS} {macro_str} -o {out.with_suffix(".cubin")} {cu}'
+#|     host_cmd = (f'{nvcc()} -shared -Xcompiler -fPIC,-w,-fno-gnu-unique -Xlinker -Bsymbolic -x c++ '
+#|                 f'-D__CUDACC__ -include {host/"launch.h"} {macro_str} -o {out} {host/"host.cpp"}')
+#|     procs = [Popen(cmd, shell=True) for cmd in (device_cmd, host_cmd)]
+#|     if any([p.wait() for p in procs]): raise RuntimeError(f'nvcc failed, see {host}')
+#|     shutil.rmtree(host)
+#| 
+#| 
+#| def host_only(src):
+#|     out, pos = [], 0
+#|     for m in re.finditer(r'\b__(global|device)__\b', src):
+#|         if m.start() < pos: continue
+#|         body, depth = m.end(), 0
+#|         while src[body] not in '{;' or depth:
+#|             depth += {'(': 1, ')': -1}.get(src[body], 0)
+#|             body += 1
+#|         decl, sig = src[m.end():body], src[src.rfind('\n', 0, m.start()) + 1:body]
+#|         if src[body] == ';' or ')' not in decl: continue
+#|         if '__host__' in sig or '#define' in sig: continue
+#|         new_body = '{}'
+#|         if m.group(1) == 'global':
+#|             close = decl.rindex(')')
+#|             inner = decl[decl.rindex('(', 0, close) + 1:close]
+#|             params = [a for a in re.split(r',(?![^<]*>)', inner) if a.strip() not in ('', 'void')]
+#|             names = [re.findall(r'\w+', a.split('=')[0])[-1] for a in params]
+#|             args = ''.join(f', &{n}' for n in names)
+#|             pdl = int('PDL_WAIT()' in src[body:block_end(src, body)])
+#|             new_body = f'{{ L: static cudaKernel_t k = flash_kernel(&&L); flash_launch<{pdl}>(k{args}); }}'
+#|         out += [src[pos:body], new_body]
+#|         pos = block_end(src, body)
+#|     src = ''.join(out) + src[pos:]
+#|     launch = r'(\w+(?:<[^<>;]*>)?)\s*<<<(.*?)>>>\s*\('
+#|     return re.sub(launch, r'flash_cfg(\2), \1(', src, flags=re.S)
+#| 
+#| 
+#| def block_end(src, i):
+#|     depth = 0
+#|     for m in re.compile(r'[{}]').finditer(src, i):
+#|         depth += 1 if m[0] == '{' else -1
+#|         if depth == 0: return m.end()
+#| 
+#| 
+#| LAUNCH_H = r'''
+#| #define __CUDA_FP16_H__  // cuda_fp16.h's include guard: core.h gets the stub half below
+#| #include <cuda_runtime_api.h>
+#| #include <dlfcn.h>
+#| #include <stdint.h>
+#| #include <stdio.h>
+#| #include <stdlib.h>
+#| #undef __launch_bounds__
+#| #define __launch_bounds__(...)
+#| 
+#| struct __half { uint16_t x; };
+#| typedef __half half;
+#| 
+#| static void flash_check(cudaError_t err, const char *what, const char *name) {
+#|     if (err) {
+#|         fprintf(stderr, "flashrl: %s %s\n", what, name);
+#|         abort();
+#|     }
+#| }
+#| 
+#| static const int flash_n_cubins = sizeof flash_cubins / sizeof *flash_cubins;
+#| 
+#| static cudaKernel_t flash_kernel(void *addr) {  // addr: in the host stub of the kernel's mangled name
+#|     static cudaLibrary_t libs[flash_n_cubins];  // loaded on first search
+#|     Dl_info info;
+#|     cudaKernel_t k;
+#|     dladdr(addr, &info);
+#|     for (int i = 0; i < flash_n_cubins; i++) {
+#|         const char *path = flash_cubins[i];
+#|         if (!libs[i]) {
+#|             cudaError_t err = cudaLibraryLoadFromFile(&libs[i], path, 0, 0, 0, 0, 0, 0);
+#|             flash_check(err, "can't load", path);
+#|         }
+#|         if (cudaLibraryGetKernel(&k, libs[i], info.dli_sname) == cudaSuccess) return k;
+#|         cudaGetLastError();  // a later cubin may have it: don't leave the miss for the next error check
+#|     }
+#|     flash_check(cudaErrorSymbolNotFound, "no kernel", info.dli_sname);
+#|     return k;
+#| }
+#| 
+#| struct FlashCfg { dim3 g, b; size_t smem; cudaStream_t st; };
+#| static thread_local FlashCfg flash_next;
+#| static cudaStream_t flash_stream;  // graph capture: launches without a stream go to the capture stream
+#| extern "C" void flash_set_stream(cudaStream_t st) { flash_stream = st; }
+#| static void flash_cfg(dim3 g, dim3 b, size_t smem = 0, cudaStream_t st = flash_stream) {
+#|     flash_next = {g, b, smem, st};
+#| }
+#| template <int PDL, class... P> static void flash_launch(cudaKernel_t k, P *...params) {
+#|     void *args[] = {(void *)params..., 0};  // 0: C++ has no empty arrays
+#|     cudaLaunchAttribute pdl = {cudaLaunchAttributeProgrammaticStreamSerialization};
+#|     pdl.val.programmaticStreamSerializationAllowed = 1;
+#|     cudaLaunchConfig_t cfg = {flash_next.g, flash_next.b, flash_next.smem, flash_next.st, &pdl, PDL};
+#|     cudaLaunchKernelExC(&cfg, (const void *)k, args);
+#| }
+#| 
+#| template <class... P> cudaError_t cudaFuncSetAttribute(void (*f)(P...), cudaFuncAttribute attr, int value) {
+#|     return cudaFuncSetAttribute((const void *)flash_kernel((void *)f), attr, value);
+#| }
+#| template <class A, class B> static inline auto min(A a, B b) { return a < b ? a : b; }
+#| template <class A, class B> static inline auto max(A a, B b) { return a > b ? a : b; }
+#| '''
+# file flashrl/models.py
+#| import torch
+#| 
+#| 
+#| class Net(torch.nn.Module):
+#|     def __init__(self, n_obs, n_hidden, n_layers, use_norm, embed):
+#|         super().__init__()
+#|         self.n_obs, self.embed = n_obs, embed
+#|         self.use_norm, self.n_hidden, self.n_layers = use_norm, n_hidden, n_layers
+#|         self.norm = EvalBatchNorm(n_obs) if use_norm else torch.nn.Identity()
+#| 
+#|     @classmethod
+#|     def from_env(cls, env, *args, embed=None, **kwargs):
+#|         n_obs = env.n_obs if embed is None else embed.n_obs
+#|         return cls(n_obs, env.n_output, *args, embed=embed, **kwargs).to(env.device)
+#| 
+#| 
+#| class MLP(Net):
+#|     def __init__(self, n_obs, n_output, n_hidden=32, n_layers=1, use_norm=True, embed=None, f16_acc=False):
+#|         super().__init__(n_obs, n_hidden, n_layers, use_norm, embed)
+#|         self.is_rnn, self.f16_acc = False, f16_acc
+#|         layers = [torch.nn.Linear(n_hidden if i else n_obs, n_hidden) for i in range(n_layers)]
+#|         self.encoder = torch.nn.ModuleList(layers)
+#|         self.decoder = PopArtLinear(n_hidden, n_output)
+#| 
+#|     def forward(self, x):
+#|         x = self.norm(x.view(len(x), -1))
+#|         for layer in self.encoder:
+#|             x = layer(x).relu()
+#|         return self.decoder(x)
+#| 
+#| 
+#| class MinGRU(Net):
+#|     def __init__(self, n_obs, n_output, n_hidden=16, n_layers=1, use_norm=True, embed=None):
+#|         super().__init__(n_obs, n_hidden, n_layers, use_norm, embed)
+#|         self.is_rnn, self.f16_acc = True, False
+#|         self.encoder = torch.nn.Linear(n_obs, n_hidden)
+#|         self.rnns = torch.nn.ModuleList([torch.nn.Linear(n_hidden, n_hidden) for _ in range(2 * n_layers)])
+#|         self.decoder = PopArtLinear(n_hidden, n_output)
+#| 
+#|     def forward(self, x, rnn_h):
+#|         x = self.encoder(self.norm(x.view(len(x), -1))).relu()
+#|         rnn_hs = []
+#|         for i, (linear_z, linear_h) in enumerate(zip(self.rnns[::2], self.rnns[1::2])):
+#|             x = rnn_h[:, i].lerp(linear_h(x).tanh(), linear_z(x).sigmoid())
+#|             rnn_hs.append(x)
+#|         return self.decoder(x), torch.stack(rnn_hs, dim=1)
+#| 
+#|     def forward_steps(self, x, rnn_h0, done):
+#|         x = self.norm(x.flatten(2).flatten(0, 1)).view(*x.shape[:2], -1)
+#|         x = self.encoder(x).relu()
+#|         rnn_hs = []
+#|         for i, (linear_z, linear_h) in enumerate(zip(self.rnns[::2], self.rnns[1::2])):
+#|             z, h_tilde = linear_z(x).sigmoid(), linear_h(x).tanh()
+#|             x = MinGRUScan.apply(z, h_tilde, rnn_h0[:, i], 1 - done[..., None])
+#|             rnn_hs.append(x)
+#|         return self.decoder(x), torch.stack(rnn_hs, dim=2)
+#| 
+#| 
+#| class MinGRUScan(torch.autograd.Function):  # handwritten grads (faster)
+#|     @staticmethod
+#|     def forward(ctx, z, h_tilde, h0, keep):
+#|         hs, h = torch.empty_like(z), h0
+#|         for t in range(len(z)):
+#|             h = hs[t] = h.lerp(h_tilde[t], z[t])
+#|             h = h * keep[t]
+#|         ctx.save_for_backward(z, h_tilde, h0, keep, hs)
+#|         return hs
+#| 
+#|     @staticmethod
+#|     def backward(ctx, dhs):
+#|         z, h_tilde, h0, keep, hs = ctx.saved_tensors
+#|         keep_prev = torch.cat([torch.ones_like(keep[:1]), keep[:-1]])
+#|         d, carry = torch.empty_like(z), torch.zeros_like(h0)
+#|         for t in reversed(range(len(z))):
+#|             d[t] = dhs[t] + carry
+#|             carry = d[t] * (1 - z[t]) * keep_prev[t]
+#|         h_prev = torch.cat([h0[None], hs[:-1]]) * keep_prev
+#|         return d * (h_tilde - h_prev), d * z, carry, None
+#| 
+#| 
+#| class PopArtLinear(torch.nn.Linear):
+#|     def __init__(self, *args, min_var=1., **kwargs):
+#|         super().__init__(*args, **kwargs)
+#|         self.min_var = min_var  # sigma floor: PopArt only acts once the returns outgrows this
+#|         self.register_buffer('running_mean', torch.zeros(1))
+#|         self.register_buffer('running_var', torch.ones(1))
+#| 
+#|     @property
+#|     def sigma(self):
+#|         return self.running_var.clamp(min=self.min_var).sqrt()
+#| 
+#|     def forward(self, x):
+#|         out, sigma = super().forward(x), self.sigma
+#|         value = out[..., -1:] / sigma
+#|         value = value + (out[..., -1:] * sigma + self.running_mean - value).detach()
+#|         return torch.cat([out[..., :-1], value], -1)
+#| 
+#|     @torch.no_grad()
+#|     def update(self, target, momentum=.1):
+#|         sigma, mu = self.sigma, self.running_mean.clone()
+#|         self.running_var.lerp_(target.var(), momentum)
+#|         self.running_mean.lerp_(target.mean(), momentum)
+#|         self.weight[-1:] *= sigma / self.sigma
+#|         self.bias[-1:] = (self.bias[-1:] * sigma + mu - self.running_mean) / self.sigma
+#| 
+#| 
+#| class EvalBatchNorm(torch.nn.BatchNorm1d):
+#|     def __init__(self, *args, **kwargs):
+#|         super().__init__(*args, **kwargs)
+#|         self.eval()
+#| 
+#|     def train(self, mode=True):
+#|         return super().train(False)
+#| 
+#|     @torch.no_grad()
+#|     def update(self, obs):
+#|         obs = obs.flatten(end_dim=1).flatten(1)
+#|         self.num_batches_tracked += 1
+#|         self.running_mean.lerp_(obs.mean(0), 1 / self.num_batches_tracked)
+#|         self.running_var.lerp_(obs.var(0), 1 / self.num_batches_tracked)
+#| 
+#| 
+#| class PatchEmbed(torch.nn.Module):
+#|     def __init__(self, env, patch_size=8, embed_dim=8, embed_diff_dim=2):
+#|         super().__init__()
+#|         c, h, w = env.pixel_shape
+#|         self.n_frames, self.patch_size = env.n_frames, min(patch_size, h, w)
+#|         self.embed_diff_dim = embed_diff_dim if env.n_frames > 1 else 0
+#|         assert embed_dim > 0 if env.n_frames == 1 else embed_diff_dim > 0, 'increase embed_dim or embed_diff_dim'
+#|         self.embed_dim = embed_dim + self.embed_diff_dim
+#|         n_patches_h, n_patches_w = h // self.patch_size, w // self.patch_size
+#|         self.n_obs = c // env.n_frames * n_patches_h * n_patches_w * self.embed_dim
+#|         self.macros = {'USE_PATCHES': 1, 'N_PATCHES_H': n_patches_h, 'N_PATCHES_W': n_patches_w,
+#|                        'EMBED_DIM': self.embed_dim, 'PATCH_SIZE': self.patch_size}
+#|         self.w_embed = self.dct_basis(max(embed_dim, self.embed_diff_dim), env.device)
+#|         if self.embed_diff_dim:
+#|             cur, diff = self.w_embed[:, :embed_dim], self.w_embed[:, :self.embed_diff_dim]
+#|             self.w_embed = torch.cat([torch.cat([cur, 0 * cur]), torch.cat([diff, -diff])], 1)
+#|         rows = env.obs_rows(self.macros)  # embedded background and overlay rows once
+#|         self.background = None if rows is None else self(rows).flatten()
+#| 
+#|     def forward(self, pixels):
+#|         p = self.patch_size
+#|         patches = pixels.unfold(2, p, p).unfold(3, p, p)
+#|         patches = patches.reshape(len(pixels), self.n_frames, -1, p**2).transpose(1, 2).flatten(2)
+#|         return (patches @ self.w_embed).view(len(pixels), -1)
+#| 
+#|     def dct_basis(self, keep, device=None):  # discrete-cosine-trafo embeds patches(=jpeg-compression)
+#|         p = self.patch_size
+#|         idx = torch.arange(p, device=device)
+#|         D = torch.cos(torch.pi * idx[:, None] * (2 * idx[None, :] + 1) / (2 * p))
+#|         D[0] /= p ** .5
+#|         D[1:] *= (2 / p) ** .5
+#|         ii, jj = idx.repeat_interleave(p), idx.repeat(p)
+#|         order = (ii + jj).argsort(stable=True)[:keep]
+#|         return (D[ii[order], :, None] * D[jj[order], None]).view(keep, p**2).T.contiguous()
+# file flashrl/optim.py
+#| import torch
+#| OPTIMS = ['adam', 'muon', 'anvil2']
+#| ANVIL2_MAPS = [(3.923798038567, -6.095026865488, 3.905234618423),
+#|                (3.278126713798, -3.328923386476, 0.989127286973),
+#|                (3.505298394150, -5.137358782410, 1.968325560615),
+#|                (2.815058591845, -3.685181239622, 1.417196497642),
+#|                (2.245503932403, -2.443826979899, 0.963091710461),
+#|                (2.256537145403, -2.166840097229, 0.929501253245)]
+#| 
+#| 
+#| class Adam(torch.optim.Adam):
+#|     def __init__(self, net, lr, betas=(.9, .999), eps=1e-5):
+#|         super().__init__(net.parameters(), lr, betas=betas, eps=eps)
+#|         self.lr = lr
+#| 
+#|     def step(self):
+#|         for g in self.param_groups: g['lr'] = self.lr
+#|         return super().step()
+#| 
+#| 
+#| class MuonAdam:
+#|     def __init__(self, net, lr, momentum=.9, betas=(.9, .999), eps=1e-5):
+#|         mats = [p for p in net.parameters() if p.ndim == 2]
+#|         vecs = [p for p in net.parameters() if p.ndim < 2]
+#|         self.convs = [p for p in net.parameters() if p.ndim > 2]
+#|         self.views = [p.detach().view(p.shape[0], -1) for p in self.convs]
+#|         self.muon = torch.optim.Muon(mats + self.views, lr=5 * lr, weight_decay=0., nesterov=True,
+#|                                      momentum=momentum, ns_steps=5, adjust_lr_fn='match_rms_adamw')
+#|         self.adam = torch.optim.Adam(vecs, lr, betas=betas, eps=eps)
+#|         self.lr = lr
+#| 
+#|     def zero_grad(self):
+#|         self.muon.zero_grad()
+#|         self.adam.zero_grad()
+#|         for p in self.convs: p.grad = None  # step() copies them into the views
+#| 
+#|     @torch.no_grad()
+#|     def step(self):
+#|         for g in self.muon.param_groups: g['lr'] = 5 * self.lr  # undoes match_rms_adamw's 0.2
+#|         for g in self.adam.param_groups: g['lr'] = self.lr
+#|         for p, v in zip(self.convs, self.views):
+#|             if p.grad is not None: v.grad = p.grad.reshape(v.shape)
+#|         self.muon.step()
+#|         self.adam.step()
+#| 
+#| 
+#| class Anvil2Adam:
+#|     def __init__(self, net, lr, betas=(.9, .999), eps=1e-5, beta2=.9, weight_decay=0.):
+#|         self.mats = [p for p in net.parameters() if p.ndim > 1]
+#|         vecs = [p for p in net.parameters() if p.ndim < 2]
+#|         self.adam = torch.optim.Adam(vecs, lr, betas=betas, eps=eps)
+#|         shapes = [(len(p), p[0].numel()) for p in self.mats]
+#|         self.state = [(torch.zeros(2, n, m, device=p.device),
+#|                        torch.zeros((n, 1) if n >= m else (1, m), device=p.device))
+#|                       for p, (n, m) in zip(self.mats, shapes)]
+#|         self.lr, self.beta2, self.weight_decay, self.t = lr, beta2, weight_decay, 0
+#| 
+#|     def zero_grad(self):
+#|         for p in self.mats: p.grad = None
+#|         self.adam.zero_grad()
+#| 
+#|     @torch.no_grad()
+#|     def step(self):
+#|         for g in self.adam.param_groups: g['lr'] = self.lr
+#|         for p, (vel, lane) in zip(self.mats, self.state):
+#|             if p.grad is None: continue
+#|             w, g = p.view(len(p), -1), p.grad.view(len(p), -1)
+#|             anvil2_update(w, g, vel, lane, self.t, self.lr, self.beta2, self.weight_decay)
+#|         self.adam.step()
+#|         self.t += 1
+#| 
+#| 
+#| @torch.no_grad()
+#| def anvil2_update(w, g, vel, lane, t, lr, beta2=.9, weight_decay=.0, slow_beta=.98):
+#|     momentum, fast_beta, fast_weight = anvil2_rails(t)
+#|     vel[0].lerp_(g, 1 - fast_beta)
+#|     vel[1].lerp_(g, 1 - slow_beta)
+#|     x = g.lerp(fast_weight * vel[0] + (1 - fast_weight) * vel[1], momentum)
+#|     rows, cols = x.shape[-2:]
+#|     if rows > cols: x = x.mT
+#|     x = x / (x.norm(dim=(-2, -1), keepdim=True) * 1.05 + 1e-6)
+#|     for a, b, c in ANVIL2_MAPS:
+#|         A = x @ x.mT
+#|         x = a * x + (b * A + c * A @ A) @ x
+#|     if rows > cols: x = x.mT
+#|     red_dim = -1 if rows >= cols else -2
+#|     power = x.square().mean(red_dim, keepdim=True)
+#|     lane.lerp_(power, 1 - beta2)
+#|     gain = lane.clamp_min(1e-10).rsqrt()
+#|     pre = (power * x.size(red_dim)).sum((-2, -1), keepdim=True).sqrt()
+#|     post = (power * x.size(red_dim) * gain.square()).sum().sqrt()
+#|     x = x * gain * (pre / post.clamp_min(1e-10))
+#|     w.sub_(w * ((vel[1] * w) >= 0) * (lr * weight_decay) + x * (lr * max(rows, cols) ** .5))
+#| 
+#| 
+#| def anvil2_rails(t, warmup=240, engage=514, beta_min=.85, beta_max=.93,
+#|                  fast_beta=.85, fast_weight=.4385):
+#|     beta = beta_min + min(1, t / warmup) * (beta_max - beta_min)
+#|     return (beta, fast_beta, fast_weight) if t >= engage else (beta, beta, 1.)
+#| 
+#| 
+#| def schedule(p, lr, entropy_coef=.01, end=.5, cooldown=.2):  # lr, entropy_coef: numbers or lists (one per run)
+#|     f = 1 + (end - 1) * p
+#|     lr_f = f * (min(1, (1 - p) / cooldown) if cooldown else 1)
+#|     return ([x * lr_f for x in lr] if isinstance(lr, list) else lr * lr_f,
+#|             [x * f for x in entropy_coef] if isinstance(entropy_coef, list) else entropy_coef * f)
+# file flashrl/play.py
+#| import os
+#| import re
+#| import sys
+#| import torch
+#| import termios
+#| from tty import setraw
+#| from select import select
+#| from contextlib import nullcontext
+#| from tempfile import TemporaryFile
+#| from shutil import get_terminal_size
+#| from time import perf_counter, sleep
+#| from unicodedata import east_asian_width
+#| PANEL_W = 40
+#| PANEL_H = 36
+#| FRAME_W = 140
+#| 
+#| 
+#| @torch.no_grad()
+#| def play(env, net=None, interact=False, episodes=None, fps=None, seconds=None, env_idx=0, pbar=None, speed=1):
+#|     if interact and env_idx is None: env_idx = 0
+#|     fps = fps or env.FPS
+#|     seconds = env.PLAY_TIME if seconds is None else seconds
+#|     max_steps = round(seconds * fps) if seconds else float('inf')  # 0: one whole episode
+#|     episodes = episodes or (float('inf') if seconds else 1)
+#|     n_cols = int(min(episodes, max_steps))  # an episode lasts >= 1 step
+#|     nb = 'ipykernel' in sys.modules
+#|     if interact and (nb or not sys.stdin.isatty()): raise NotImplementedError('interact needs a terminal')
+#|     if nb: from IPython.display import display
+#|     if interact: print('Press keys to act, m for model act, +/- for speed, q to quit')
+#|     render, n = env_idx is not None, env.n_agents_per_env
+#|     agents = slice(env_idx * n, (env_idx+1) * n) if render else slice(None)
+#|     with torch.device(env.device):
+#|         if net is not None:
+#|             rnn_h = torch.zeros(env.n_agents, net.n_layers, net.n_hidden * net.is_rnn)
+#|         act =     torch.zeros(env.n_agents, env.n_act)
+#|         reward =  torch.zeros(env.n_agents)
+#|         done =    torch.zeros(env.n_agents, dtype=torch.int8)
+#|         metrics = torch.zeros(env.n_env_metrics, env.n_agents)
+#|         returns = torch.zeros(env.n_agents, n_cols)
+#|         episode = torch.zeros(env.n_agents, dtype=torch.int32)
+#|     i, handle, t_next, draw_at, key = 0, None, perf_counter(), 0, 'm'
+#|     keys = interact or (render and not nb and sys.stdin.isatty())  # watching: +/- for speed, q to quit
+#|     while episode[agents].min() < episodes and i < max_steps:
+#|         drawn = render and i >= draw_at
+#|         if drawn:
+#|             header = play_header(episode[agents].min().item() + 1, i + 1, speed,
+#|                                  f'/{episodes}' * (episodes < max_steps))
+#|             if pbar is not None:
+#|                 pbar.side = [header] + beside_lines(env)
+#|                 pbar.refresh()
+#|             elif nb:
+#|                 frame = {'text/plain': header + '\n' + render_ansi(env, env_idx)}
+#|                 handle = handle or display(frame, raw=True, display_id=True)
+#|                 handle.update(frame, raw=True)
+#|             else:
+#|                 print(f'\033[{env.n_rows + 1}A' * (i > 0) + header, end='     \n')
+#|                 env.render(env_idx)
+#|         act.zero_()
+#|         if net is not None:
+#|             obs = env.get_obs(env.ram, embed=getattr(net, 'embed', None))
+#|             if net.is_rnn: output, rnn_h = net(obs, rnn_h)
+#|             else:          output = net(obs)
+#|             act[:, :env.n_cont_acts] = output[:, :env.n_cont_acts].clip(-1, 1)
+#|             for h, logits_h in enumerate(output[:, 2*env.n_cont_acts:-1].split(env.disc_acts, -1)):
+#|                 act[:, env.n_cont_acts + h] = logits_h.argmax(-1)
+#|         if drawn:
+#|             key = '' if interact else 'm'
+#|             t_next += 1 / (fps * min(speed, 1))
+#|             if not keys: sleep(max(0, t_next - perf_counter()))
+#|             else:
+#|                 k = get_pressed_key(max(0, t_next - perf_counter()))
+#|                 speed *= 2 ** (k.count('+') - k.count('-'))
+#|                 if 'q' in k: break
+#|                 if interact and (k := k.replace('+', '').replace('-', '')): key = k[-1]
+#|             draw_at = i + max(1, round(speed))
+#|         if key != 'm':
+#|             if env.n_disc_acts:
+#|                 v = env.key_map.get(key, 0)
+#|                 head, a = v if isinstance(v, tuple) else (0, v)
+#|                 act[agents, env.n_cont_acts + head] = a
+#|             elif env.n_cont_acts:
+#|                 act[agents, :env.n_cont_acts] = 0
+#|                 act[agents, 0] = env.key_map.get(key, 0.0)
+#|         env.step(act, torch.rand(env.n_envs, env.n_rands, device=env.device), reward, done, metrics)
+#|         if net is not None and net.is_rnn: rnn_h = rnn_h * (1 - done.view(-1, 1, 1))
+#|         active = episode < n_cols
+#|         returns[torch.arange(env.n_agents), episode.clamp(max=n_cols - 1)] += reward * active
+#|         episode += done.bool() & active
+#|         i += 1
+#|     return returns
+#| 
+#| 
+#| def play_header(episode, step, speed, total=''):  # total: e.g. '/3'
+#|     speed_label = f' | {"⏩" if speed > 1 else "🐢"} {speed:g}x' * (speed != 1)
+#|     return f'Episode {episode}{total} | step {step}{speed_label}'
+#| 
+#| 
+#| def get_pressed_key(timeout):
+#|     fd = sys.stdin.fileno()
+#|     old_settings = termios.tcgetattr(fd)
+#|     try:
+#|         setraw(fd, termios.TCSANOW)
+#|         return os.read(fd, 64).decode(errors='replace') if select([fd], [], [], timeout)[0] else ''
+#|     finally:
+#|         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+#| 
+#| 
+#| def render_ansi(env, env_idx):
+#|     sys.stdout.flush()
+#|     saved = os.dup(1)
+#|     with TemporaryFile() as f:
+#|         os.dup2(f.fileno(), 1)
+#|         try:
+#|             env.render(env_idx)
+#|         finally:
+#|             os.dup2(saved, 1)
+#|             os.close(saved)
+#|         f.seek(0)
+#|         return f.read().decode(errors='replace')
+#| 
+#| 
+#| def play_beside(env, net, bufs, pbar, fps, seconds=None):
+#|     seconds = env.PLAY_TIME if seconds is None else seconds
+#|     t_next = perf_counter()
+#|     t_end = t_next + (seconds or float('inf'))
+#|     while t_next < t_end:
+#|         step_beside(env, net, bufs, pbar, speed=fps / env.FPS)
+#|         if not seconds and bufs['done'][0, 0]: break  # env 0's game resets after its last step
+#|         t_next += 1 / fps
+#|         wait = max(0, t_next - perf_counter())
+#|         if sys.stdin.isatty():
+#|             k = get_pressed_key(wait)
+#|             fps *= 2 ** (k.count('+') - k.count('-'))  # +/-: speed
+#|         else: sleep(wait)
+#| 
+#| 
+#| def step_beside(env, net, bufs, pbar, n_steps=1, speed=1):
+#|     from .flash import rollout
+#|     stream = bufs.setdefault('side_stream', torch.cuda.Stream() if env.device != 'cpu' else None)  # render syncs
+#|     with torch.cuda.stream(stream) if stream else nullcontext():
+#|         n, episode = bufs.setdefault('side_count', torch.zeros(2, dtype=torch.int32, device=env.device)).tolist()
+#|         pbar.side = [play_header(episode + 1, n + 1, speed)] + beside_lines(env)
+#|         pbar.refresh()
+#|         for _ in range(n_steps):
+#|             rollout(env, net, bufs)
+#|             bufs['side_count'][1] += bufs['done'][0, 0]
+#|         bufs['side_count'][0] += n_steps
+#| 
+#| 
+#| def beside_lines(env):
+#|     cols, rows = get_terminal_size()
+#|     cols, h = min(cols, FRAME_W), min(rows - 4, PANEL_H)
+#|     return render_grid(env, h, min(PANEL_W, cols // 2))
+#| 
+#| 
+#| def render_grid(env, max_h, max_w):
+#|     first = render_ansi(env, 0).splitlines()
+#|     h, w = len(first), max(map(width, first))
+#|     n_rows, n_cols = max(1, (max_h + 1) // (h + 1)), max(1, (max_w + 1) // (w + 1))
+#|     while n_rows * n_cols > env.n_envs and n_cols > 1: n_cols -= 1
+#|     while n_rows * n_cols > env.n_envs: n_rows -= 1
+#|     tiles = [first] + [render_ansi(env, i).splitlines() for i in range(1, n_rows * n_cols)]
+#|     tiles = [[line + ' ' * (w - width(line)) for line in t + [''] * (h - len(t))] for t in tiles]
+#|     lines = []
+#|     for r in range(n_rows):
+#|         row = tiles[r * n_cols:(r + 1) * n_cols]
+#|         lines += [''] * (r > 0) + [' '.join(t[i] for t in row) for i in range(h)]
+#|     return lines
+#| 
+#| 
+#| def width(line):
+#|     return sum(1 + (east_asian_width(c) in 'WF') for c in re.sub(r'\x1b\[[0-9;]*m', '', line))
+# file flashrl/env/base.py
+#| import os
+#| import re
+#| import math
+#| import torch
+#| import warnings
+#| from pathlib import Path
+#| from inspect import getfile
+#| from functools import cache, cached_property
+#| from ctypes import CDLL, Structure, c_int32, c_int64, c_void_p
+#| 
+#| from ..jit import build
+#| from ..main import CORE_METRICS
+#| ENV_DIR = Path(__file__).parent.resolve()
+#| 
+#| 
+#| class EnvBase:
+#|     ENV_METRICS = ()  # per-agent, in env_step's slot order; NaN when not set (e.g. mid-episode)
+#|     KEY_MAP = {}
+#|     FPS = 10
+#|     PLAY_TIME = None  # play.py's and train.py's seconds of play, None: one whole episode
+#|     TARGET = {}  # {'metric', 'threshold'}: train.py's plot/pbar metric
+#|     CONFIGS = {}  # name -> train.py --config defaults (CLI arg names); first is train.py's default
+#| 
+#|     def __init__(self, n_agents, n_rows, config_bytes, device=None, use_pixels=False,
+#|                  key_map=None, n_raw_obs=None, pixel_shape=None, disc_acts=None, n_cont_acts=None,
+#|                  n_agents_per_env=None, prev_frame=False, macros=None):
+#|         self.name = re.sub(r'(?<=[a-z])(?=[A-Z])', '_', type(self).__name__).lower()
+#|         self.env_h = Path(getfile(type(self))).resolve().parent / f'{self.name}.h'
+#|         self.device = device or default_device()
+#|         self.config = torch.tensor(bytearray(config_bytes), dtype=torch.uint8, device=self.device)
+#|         self.lib_embed = ()  # embed_key of self.lib's build
+#|         self.n_agents = n_agents
+#|         self.key_map = self.KEY_MAP if key_map is None else key_map
+#|         self.n_rows = n_rows
+#|         self.n_env_metrics = len(self.ENV_METRICS)
+#|         self.metrics = CORE_METRICS + list(self.ENV_METRICS)
+#|         self.n_frames = 2 if prev_frame else 1
+#|         self.pixel_shape = None
+#|         if use_pixels: self.pixel_shape = (self.n_frames * pixel_shape[0], *pixel_shape[1:])
+#|         self.macros = {'N_METRICS': self.n_env_metrics, 'USE_PIXELS': int(use_pixels),
+#|                        'N_RAW_OBS': math.prod(pixel_shape) if use_pixels else n_raw_obs,
+#|                        'N_AGENTS_PER_ENV': n_agents_per_env, 'N_CONT_ACTS': n_cont_acts}
+#|         if use_pixels: self.macros |= dict(zip(['IMG_C', 'IMG_H', 'IMG_W'], pixel_shape))
+#|         if disc_acts is not None:
+#|             if isinstance(disc_acts, int): disc_acts = (disc_acts,)
+#|             disc_acts = [d for d in disc_acts if d]
+#|             assert len(disc_acts) <= MAX_DISC_ACTS, 'too many discrete heads'
+#|             disc_acts += [0] * (MAX_DISC_ACTS - len(disc_acts))
+#|             self.macros |= {f'N_DISC_CHOICES_{i}': d for i, d in enumerate(disc_acts)}
+#|         self.macros = {k: v for k, v in self.macros.items() if v is not None}
+#|         self.macros |= macros or {}
+#|         if prev_frame:  # per-frame sizes as literal macros: gemm's FUSE_L0 #ifs on them
+#|             frame_obs = self.macros.get('N_RAW_OBS')
+#|             frame_obs = frame_obs or self._lib_int('n_raw_obs', self.build_lib(device='cpu'))
+#|             self.macros |= {'N_FRAMES': self.n_frames, 'FRAME_RAW_OBS': frame_obs}
+#|             if use_pixels: self.macros['FRAME_C'] = pixel_shape[0]
+#|         self.cpu_lib = self.build_lib(device='cpu')  # cc build for the constants
+#|         self.n_agents_per_env = self._lib_int('n_agents_per_env')
+#|         assert n_agents % self.n_agents_per_env == 0, f'n_agents % {self.n_agents_per_env} != 0'
+#|         self.n_envs = n_agents // self.n_agents_per_env
+#|         self.n_rands = self._lib_int('n_rands')
+#|         self.n_cont_acts = self._lib_int('n_cont_acts')
+#|         disc_choices = (c_int32 * MAX_DISC_ACTS).in_dll(self.cpu_lib, 'env_disc_choices')
+#|         self.disc_acts = tuple(d for d in disc_choices if d)
+#|         self.n_disc_acts = len(self.disc_acts)
+#|         self.n_output = sum(self.disc_acts) + 2 * self.n_cont_acts + 1
+#|         self.n_act = self.n_cont_acts + self.n_disc_acts
+#|         self.n_raw_obs = self._lib_int('n_raw_obs')
+#|         self.n_obs = self._lib_int('n_obs')
+#|         self.obs_shape = self.pixel_shape if use_pixels else (self.n_obs,)
+#|         self.n_ram_obs_bytes = self._lib_int('n_ram_obs_bytes')
+#|         self.n_ram_bytes = self._lib_int('n_ram_bytes')
+#|         self.ram_stride = -(-self.n_ram_bytes // 128) * 128
+#|         rows = self.obs_rows()
+#|         self.background = None if rows is None else rows.flatten()
+#|         self.ram = torch.zeros(self.n_envs, self.ram_stride, dtype=torch.uint8, device=self.device)
+#|         self.running_return = torch.zeros(n_agents, device=self.device)
+#| 
+#|     def _lib_int(self, name, lib=None):
+#|         return c_int32.in_dll(lib or self.cpu_lib, f'env_{name}').value
+#| 
+#|     def build_lib(self, device=None, srcs=(), deps=(), macros=(), cubins=()):
+#|         srcs = [ENV_DIR/'common.h', *srcs]
+#|         deps = [ENV_DIR/'core.h', self.env_h, *deps]
+#|         env_h = os.path.relpath(self.env_h, ENV_DIR)
+#|         defines = {'ENV_H_FILE': f'\\"{env_h}\\"', **self.macros, **dict(macros)}
+#|         lib = CDLL(str(build(srcs, deps, defines, device or self.device, cubins)))
+#|         i, p = c_int32, c_void_p
+#|         lib.run_reset.argtypes          = [C_Envs, p]
+#|         lib.run_step.argtypes           = [C_Envs, p, p, p, p, p, i]
+#|         lib.run_update_returns.argtypes = [i, p, p, p, p, i]
+#|         lib.run_render.argtypes         = [p, p]
+#|         lib.run_get_obs.argtypes        = [C_Envs, p]
+#|         return lib
+#| 
+#|     def obs_rows(self, macros=None):  # sparse envs: background, then overlay-row deltas (common.h)
+#|         lib = self.build_lib(device='cpu', macros=macros) if macros else self.cpu_lib
+#|         if not hasattr(lib, 'run_get_obs_rows'): return None
+#|         lib.run_get_obs_rows.argtypes = [c_void_p, c_void_p]
+#|         config = self.config.cpu()  # a local keeps the cpu copy alive during the call
+#|         rows = torch.empty(self._lib_int('n_obs_rows', lib), *self.pixel_shape)
+#|         lib.run_get_obs_rows(config.data_ptr(), rows.data_ptr())
+#|         return rows.to(self.device)
+#| 
+#|     @cache
+#|     def embed_lib(self, macros):
+#|         return self.build_lib(macros=macros)
+#| 
+#|     @cached_property  # lazy: setup_flash sets its own build first
+#|     def lib(self):
+#|         return self.build_lib()
+#| 
+#|     def reset(self, rand):
+#|         self.lib.run_reset(c_envs(self), rand.data_ptr())
+#|         self.running_return.zero_()
+#|         return self
+#| 
+#|     def calc_return(self, bufs):
+#|         self.lib.run_update_returns(self.n_agents,
+#|                                     bufs['reward'].data_ptr(),
+#|                                     bufs['done'].data_ptr(),
+#|                                     self.running_return.data_ptr(),
+#|                                     bufs['metrics'][CORE_METRICS.index('return')].data_ptr(),
+#|                                     bufs['reward'].shape[0])
+#| 
+#|     def step(self, act, rand, reward, done, metrics):
+#|         self.lib.run_step(c_envs(self),
+#|                           act.data_ptr(),
+#|                           rand.data_ptr(),
+#|                           reward.data_ptr(),
+#|                           done.data_ptr(),
+#|                           metrics.data_ptr(),
+#|                           metrics.stride(0))
+#| 
+#|     def set_stream(self, stream, embed=None):
+#|         key = embed_key(embed)
+#|         for lib in {self.lib, self.lib if key == self.lib_embed else self.embed_lib(key)}:
+#|             lib.flash_set_stream(c_void_p(stream))
+#| 
+#|     def obs_tensors(self, embed=None):
+#|         return (None, self.background) if embed is None else (embed.w_embed, embed.background)
+#| 
+#|     def get_obs(self, obs_ram, out=None, embed=None):
+#|         n = obs_ram.shape[0] * self.n_agents_per_env
+#|         n_obs = self.n_obs if embed is None else embed.n_obs
+#|         obs = torch.empty(n, n_obs, device=self.device) if out is None else out.view(n, n_obs)
+#|         key = embed_key(embed)
+#|         lib = self.lib if key == self.lib_embed else self.embed_lib(key)
+#|         lib.run_get_obs(c_envs(self, embed, obs_ram), obs.data_ptr())
+#|         return obs.view(-1, *self.obs_shape) if embed is None else obs
+#| 
+#|     def render(self, env_idx=0):
+#|         if os.environ.get('TERM_PROGRAM') == 'Apple_Terminal':
+#|             warnings.warn('Apple Terminal does not support Unicode sextants, so some envs render incorrectly.\n'
+#|                           'For correct rendering use e.g. Ghostty: https://ghostty.org')
+#|         cpu_config = self.config.cpu()  # locals keep the cpu copies alive during the call
+#|         cpu_ram = self.ram[env_idx].cpu()
+#|         self.cpu_lib.run_render(cpu_config.data_ptr(), cpu_ram.data_ptr())
+#| 
+#| 
+#| @cache
+#| def default_device():
+#|     archs = [divmod(int(a[3:]), 10) for a in torch.cuda.get_arch_list() if a.startswith('sm_')]
+#|     if torch.cuda.is_available() and archs and torch.cuda.get_device_capability() >= min(archs):
+#|         return 'cuda'
+#|     if Path('/proc/driver/nvidia/version').exists():
+#|         warnings.warn(f'flashrl runs on the CPU: PyTorch {torch.__version__} leaves the GPU unused')
+#|     return 'cpu'
+#| 
+#| 
+#| def embed_key(embed):
+#|     return () if embed is None else tuple(embed.macros.items())
+#| 
+#| 
+#| def ptr(t):
+#|     return t.data_ptr() if t is not None and t.numel() else None
+#| 
+#| 
+#| class C_Envs(Structure):  # common.h's Envs
+#|     _fields_ = [('n_agents', c_int32), ('ram_stride', c_int64)] + \
+#|                [(k, c_void_p) for k in ['config', 'ram', 'w_embed', 'background']]
+#| 
+#| 
+#| def c_envs(env, embed=None, ram=None):
+#|     ram = env.ram if ram is None else ram
+#|     return C_Envs(ram.shape[0] * env.n_agents_per_env, ram.stride(0),
+#|                   ptr(env.config), ptr(ram), *map(ptr, env.obs_tensors(embed)))
+#| 
+#| 
+#| def h_defines(file, *names):  # an env's #define numbers, for the sizes Python needs before the build
+#|     src = Path(file).with_suffix('.h').read_text()
+#|     return [float(v) if '.' in v else int(v) for v in
+#|             (re.search(rf'#define {n}\s+([\d.]+)', src)[1] for n in names)]
+#| 
+#| 
+#| MAX_DISC_ACTS, = h_defines(ENV_DIR/'common.h', 'MAX_DISC_ACTS')
+# file flashrl/env/cookie/cookie.py
+#| import struct
+#| from ..base import EnvBase
+#| 
+#| 
+#| class Cookie(EnvBase):
+#|     ENV_METRICS = ('good_act',)
+#|     KEY_MAP = {'a': 1, 'd': 2, 'w': 3, 's': 4}
+#|     FPS = 5
+#|     PLAY_TIME = 5
+#|     TARGET = {'metric': 'good_act'}
+#|     CONFIGS = {  # 8/8 seeds within the budget
+#|         'state': {'n_hidden': 32, 'lr': .02, 'n_steps': 32, 'cooldown': .2, 'n_epochs': 50,
+#|                   'threshold': .99},  # 0.011 s, 16/16, web's hparams, 2026-10-24
+#|         'hide': {'env_kwargs': {'hide_cookie': True}, 'net': 'mingru', 'n_hidden': 16, 'optim': 'muon', 'gamma': .9,
+#|                  'n_steps': 32, 'n_epochs': 1650, 'threshold': .99},  # 0.4 s
+#|         'pixels': {'env_kwargs': {'use_pixels': True}, 'n_hidden': 128, 'lr': .002, 'gamma': .999, 'lambda_': .98,
+#|                    'entropy_coef': .02, 'n_steps': 32, 'n_epochs': 300, 'threshold': .97},  # 0.26 s, 8/8, 2026-10-26
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, size_x=8, size_y=8, hide_cookie=False, use_pixels=False, **kwargs):
+#|         config_bytes = struct.pack('iii', size_x, size_y, hide_cookie)
+#|         super().__init__(n_agents=n_agents, use_pixels=use_pixels, n_rows=size_y,
+#|                          config_bytes=config_bytes, pixel_shape=(1, size_y, size_x), **kwargs)
+# file flashrl/env/cookie/__init__.py
+#| from .cookie import Cookie
+# file flashrl/env/selfplay_pong/selfplay_pong.py
+#| import struct
+#| from ..base import EnvBase
+#| 
+#| 
+#| class SelfplayPong(EnvBase):
+#|     ENV_METRICS = ('hit_rate',)
+#|     KEY_MAP = {'w': 1, 's': 2}
+#|     FPS = 12
+#|     PLAY_TIME = 50  # a trained rally never ends
+#|     TARGET = {'metric': 'hit_rate', 'threshold': .99}  # ~100 hits per rally
+#|     CONFIGS = {
+#|         'state': {'n_hidden': 32, 'lr': .02, 'n_steps': 64, 'cooldown': .2,
+#|                   'n_epochs': 80},  # 0.027 s, 16/16, web's hparams, 2026-10-24
+#|         'pixels': {'env_kwargs': {'use_pixels': True}, 'n_hidden': 32, 'lr': .01, 'n_steps': 64, 'cooldown': .2,
+#|                    'n_epochs': 80},  # 0.084 s, 24/24, web's hparams, 2026-10-24
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, size_x=16, size_y=8, max_dy=1., paddle_height=3, use_pixels=False, **kwargs):
+#|         config_bytes = struct.pack('iiif', size_x, size_y, paddle_height, max_dy)
+#|         super().__init__(n_agents=n_agents, use_pixels=use_pixels, n_rows=size_y,
+#|                          config_bytes=config_bytes, pixel_shape=(1, size_y, size_x),
+#|                          macros={'MAX_SPARSE_PIXEL_OBS': 1 + 2 * paddle_height} if use_pixels else {}, **kwargs)
+# file flashrl/env/selfplay_pong/__init__.py
+#| from .selfplay_pong import SelfplayPong
+# file flashrl/env/cartpole/cartpole.py
+#| import math
+#| import struct
+#| from ..base import EnvBase, h_defines
+#| 
+#| 
+#| class Cartpole(EnvBase):
+#|     ENV_METRICS = ('upright',)
+#|     KEY_MAP = {'a': 0, 'd': 1}
+#|     FPS = 50
+#|     TARGET = {'metric': 'upright', 'threshold': 475}
+#|     CONFIGS = {  # 16/16 seeds solved, web's hparams, 2026-10-24
+#|         'state': {'n_agents': 1024, 'n_hidden': 32, 'lr': .01, 'lambda_': .98, 'cooldown': .2,
+#|                   'n_epochs': 40},  # 0.012 s, still 8/8 at 800 epochs
+#|         'pixels': {'env_kwargs': {'use_pixels': True, 'prev_frame': True},
+#|                    'embed': {'embed_dim': 0, 'embed_diff_dim': 6}, 'n_agents': 1024, 'n_layers': 2,
+#|                    'n_steps': 256, 'gamma': .9999, 'lambda_': .98, 'optim': 'muon', 'cooldown': .5,
+#|                    'n_epochs': 700},  # the frame diff only, 8/8 seeds >= 475 (median 498) in 5 s, 2026-10-25
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, continuous=False, gravity=9.8, masscart=1., masspole=.1, length=.5,
+#|                  force_mag=10., tau=.02, x_threshold=2.4, theta_threshold=math.radians(12), max_steps=500,
+#|                  n_cols=40, n_rows=10, pixel_scale=25, use_pixels=False, key_map=None, **kwargs):
+#|         config_bytes = struct.pack('8f3i', gravity, masscart, masspole, length, force_mag,
+#|                                    tau, x_threshold, theta_threshold, max_steps, n_cols, n_rows)
+#|         if continuous and key_map is None: key_map = {'a': -1., 'd': 1.}
+#|         pixel_shape, macros = None, {}
+#|         if use_pixels:
+#|             gym_w, gym_h, cart_hw, cart_hh, pole_w = h_defines(__file__, 'GYM_W', 'GYM_H', 'GYM_CART_HW',
+#|                                                                'GYM_CART_HH', 'GYM_POLE_W')
+#|             h, w = gym_h / pixel_scale, gym_w / pixel_scale
+#|             assert h.is_integer() and w.is_integer(), f'{gym_w:g}x{gym_h:g} / pixel_scale must be whole'
+#|             pixel_shape = (1, int(h), int(w))
+#|             p = pixel_scale  # bounds cartpole.h's env_sparse_pixel_obs
+#|             along, across = length * gym_w / x_threshold + p, pole_w + p
+#|             box_w = along * math.sin(theta_threshold) + across * math.cos(theta_threshold)
+#|             n_cart = math.ceil(2 * cart_hw / p + 1) * math.ceil(2 * cart_hh / p + 1)
+#|             n_pole = math.ceil(box_w / p) * math.ceil(math.hypot(along, across) / p)
+#|             macros = {'MAX_SPARSE_PIXEL_OBS': min(n_cart + n_pole, math.prod(pixel_shape))}
+#|         super().__init__(n_agents=n_agents, use_pixels=use_pixels, key_map=key_map, n_rows=n_rows,
+#|                          config_bytes=config_bytes, disc_acts=() if continuous else 2, n_cont_acts=int(continuous),
+#|                          pixel_shape=pixel_shape, macros=macros, **kwargs)
+# file flashrl/env/cartpole/__init__.py
+#| from .cartpole import Cartpole
+# file flashrl/env/snake/snake.py
+#| from ..base import EnvBase
+#| 
+#| 
+#| class Snake(EnvBase):
+#|     ENV_METRICS = ('length',)
+#|     KEY_MAP = {'a': 1, 'd': 2, 'w': 3, 's': 4}
+#|     FPS = 8
+#|     TARGET = {'metric': 'length'}
+#|     CONFIGS = {
+#|         '8x8': {'n_hidden': 32, 'lr': .02, 'n_steps': 64, 'cooldown': .2, 'n_epochs': 240,
+#|                 'threshold': 25},  # 0.24 s, 4/4, web's hparams and threshold, one-grid obs 2026-10-26
+#|         '32x32': {'env_kwargs': {'size_x': 32, 'size_y': 32, 'view': 8, 'n_agents_per_env': 4}, 'n_hidden': 128,
+#|                   'n_layers': 2, 'optim': 'muon', 'n_epochs': 460, 'threshold': 25},  # 6 s, 4/4, heads 1 2026-10-28
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, size_x=8, size_y=8, n_agents_per_env=1, n_food=None, view=None,
+#|                  food_hint=False, walls_kill=True, use_pixels=True, **kwargs):
+#|         n_food = n_agents_per_env if n_food is None else n_food
+#|         assert size_x >= n_agents_per_env, 'snakes start side by side in one row'
+#|         assert size_x * size_y >= n_agents_per_env + n_food, 'no room for the snakes and food'
+#|         if view is None:  # obs size independent of the board
+#|             view = min(10, (min(size_x, size_y) - 1) // 2 * 2) if use_pixels else 0
+#|         assert view % 2 == 0 and view >= 0, 'view must be even and >= 0'
+#|         assert not view or use_pixels, 'view needs use_pixels'
+#|         assert walls_kill or view <= min(size_x, size_y), 'a wrapping view must fit the board'
+#|         assert view or not food_hint, 'food_hint needs a view window'
+#|         macros = {'BOARD_W': size_x, 'BOARD_H': size_y, 'VIEW': view, 'N_FOOD': n_food,
+#|                   'N_RANDS': 2 * max(n_agents_per_env, n_food), 'WALLS_KILL': int(walls_kill),
+#|                   'FOOD_HINT': int(food_hint)}
+#|         multi = n_agents_per_env > 1  # adds an other-heads channel to the full board
+#|         pixel_shape = (1, view, view) if view else (3 + multi, size_y, size_x)
+#|         super().__init__(n_agents=n_agents, use_pixels=use_pixels, n_rows=size_y,
+#|                          config_bytes=b'', n_raw_obs=2 * (n_agents_per_env + n_food),
+#|                          pixel_shape=pixel_shape, n_agents_per_env=n_agents_per_env, macros=macros, **kwargs)
+# file flashrl/env/snake/__init__.py
+#| from .snake import Snake
+# file flashrl/env/atari_pong/atari_pong.py
+#| import struct
+#| from ..base import EnvBase, h_defines
+#| 
+#| 
+#| class AtariPong(EnvBase):
+#|     ENV_METRICS = ('points_diff',)  # the game's score minus the bot's
+#|     KEY_MAP = {'w': 1, 's': 2}
+#|     FPS = 60  # the Atari's frames/s; an instance's steps/s divides it by its mean frameskip: the original speed
+#|     TARGET = {'metric': 'points_diff', 'threshold': 13}  # Karpathy's Pong video
+#|     CONFIGS = {  # 2026-11-05: 41/48 seeds >= 13 points, median 16.3, worst 10; 200 epochs: 47/48 >= 16
+#|         'pixels': {'env_kwargs': {'use_pixels': True, 'pixel_scale': 4, 'frameskip': 4},
+#|                    'embed': {'patch_size': 8, 'embed_dim': 8}, 'n_hidden': 128, 'n_layers': 2, 'lr': .005,
+#|                    'sched_end': .5, 'cooldown': .2,
+#|                    'n_epochs': 150},
+#|         'ram': {'env_kwargs': {'use_pixels': False, 'frameskip': 4}, 'n_hidden': 32, 'n_layers': 2, 'lr': .02,
+#|                 'n_steps': 64, 'cooldown': 1., 'n_epochs': 210},  # 0.09 s
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, win_score=21, frameskip=4, repeat_action_probability=.25,
+#|                  pixel_scale=8, use_rgb=False, use_pixels=True, **kwargs):
+#|         assert not use_rgb or use_pixels, 'use_rgb needs use_pixels=True'
+#|         assert win_score < 100, 'the scores draw two digits'  # also atari_pong.h's N_OVERLAY_ROWS
+#|         lo, hi = frameskip if isinstance(frameskip, tuple) else (frameskip, frameskip + 1)
+#|         assert 1 <= lo < hi, f'frameskip must be an int or (lo, hi) with 1 <= lo < hi, got {frameskip}'
+#|         self.FPS = self.FPS / ((lo + hi - 1) / 2)  # skips lo..hi-1 frames a step
+#|         self.pixel_scale = pixel_scale
+#|         config_bytes = struct.pack('iifi', lo, hi, repeat_action_probability, win_score)
+#|         frame_h, frame_w = h_defines(__file__, 'FRAME_H', 'FRAME_W')
+#|         pixel_shape = (3 if use_rgb else 1, frame_h // pixel_scale, frame_w // pixel_scale)
+#|         macros = {'PIXEL_SCALE': pixel_scale} if use_pixels else {}
+#|         super().__init__(n_agents=n_agents, use_pixels=use_pixels, n_rows=27,  # braille rows
+#|                          config_bytes=config_bytes, pixel_shape=pixel_shape, macros=macros, **kwargs)
+# file flashrl/env/atari_pong/__init__.py
+#| from .atari_pong import AtariPong
+# file flashrl/env/atari_breakout/atari_breakout.py
+#| import struct
+#| from ..base import EnvBase, h_defines
+#| 
+#| 
+#| class AtariBreakout(EnvBase):
+#|     ENV_METRICS = ('score',)
+#|     KEY_MAP = {'a': 3, 'd': 2, ' ': 1}
+#|     FPS = 60  # the Atari's frames/s; an instance's steps/s divides it by its mean frameskip: the original speed
+#|     TARGET = {'metric': 'score', 'threshold': 100}
+#|     CONFIGS = {  # pixels: AtariPong's + long credit assignment (2026-10-29); ram: defaults (2026-11-06)
+#|         'pixels': {'env_kwargs': {'use_pixels': True, 'pixel_scale': 4, 'frameskip': 4},
+#|                    'embed': {'patch_size': 8, 'embed_dim': 8}, 'n_hidden': 128, 'n_layers': 2, 'lr': .005,
+#|                    'gamma': .9999, 'lambda_': .98, 'n_steps': 256, 'sched_end': .5, 'cooldown': .2,
+#|                    'n_epochs': 350},  # 4.5 s, 45/48 seeds >= 100
+#|         'ram': {'env_kwargs': {'use_pixels': False, 'frameskip': 4}, 'n_epochs': 5664},  # 19 s, 7/8, median 395
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, fire_reset=True, max_episode_frames=108000, episodic_life=False,
+#|                  frameskip=4, repeat_action_probability=.25, pixel_scale=8, use_rgb=False, use_pixels=True,
+#|                  **kwargs):
+#|         assert not use_rgb or use_pixels, 'use_rgb needs use_pixels=True'
+#|         lo, hi = frameskip if isinstance(frameskip, tuple) else (frameskip, frameskip + 1)
+#|         assert 1 <= lo < hi, f'frameskip must be an int or (lo, hi) with 1 <= lo < hi, got {frameskip}'
+#|         self.FPS = self.FPS / ((lo + hi - 1) / 2)  # skips lo..hi-1 frames a step
+#|         self.pixel_scale = pixel_scale
+#|         config_bytes = struct.pack('iifiii', lo, hi, repeat_action_probability, fire_reset,
+#|                                    max_episode_frames, episodic_life)  # max_episode_frames 0: off
+#|         frame_h, frame_w = h_defines(__file__, 'FRAME_H', 'FRAME_W')
+#|         pixel_shape = (3 if use_rgb else 1, frame_h // pixel_scale, frame_w // pixel_scale)
+#|         macros = {'PIXEL_SCALE': pixel_scale} if use_pixels else {}
+#|         super().__init__(n_agents=n_agents, use_pixels=use_pixels, n_rows=33,  # sextant rows
+#|                          config_bytes=config_bytes, pixel_shape=pixel_shape, macros=macros, **kwargs)
+# file flashrl/env/atari_breakout/__init__.py
+#| from .atari_breakout import AtariBreakout
+# file flashrl/env/g2048/g2048.py
+#| import struct
+#| from ..base import EnvBase
+#| 
+#| 
+#| class G2048(EnvBase):
+#|     ENV_METRICS = ('score', 'max_tile', 'win')
+#|     KEY_MAP = {'a': 0, 'd': 1, 'w': 2, 's': 3}
+#|     FPS = 30
+#|     TARGET = {'metric': 'win'}  # share of games reaching win_tile; GPU-only (~35+ min on the CPU even with CPU_RULE)
+#|     CONFIGS = {
+#|         'state': {'n_layers': 4, 'n_hidden': 192, 'n_agents': 8192, 'lr': .002, 'n_steps': 512, 'gamma': .9995,
+#|                   'lambda_': .9, 'entropy_coef': .002, 'cooldown': .2, 'n_epochs': 680,
+#|                   'threshold': .7},  # ~40 s, greedy win .77/.70/.76 (3 seeds), 2026-10-30
+#|     }
+#| 
+#|     def __init__(self, n_agents=4096, win_tile=2048, **kwargs):
+#|         config_bytes = struct.pack('i', win_tile.bit_length() - 1)
+#|         super().__init__(n_agents=n_agents, n_rows=12, config_bytes=config_bytes, **kwargs)
+# file flashrl/env/g2048/__init__.py
+#| from .g2048 import G2048
+# file flashrl/env/__init__.py
+#| from .cookie import Cookie
+#| from .selfplay_pong import SelfplayPong
+#| from .cartpole import Cartpole
+#| from .snake import Snake
+#| from .atari_pong import AtariPong
+#| from .atari_breakout import AtariBreakout
+#| from .g2048 import G2048
+#| ENVS = {Env.__name__: Env for Env in [Cookie, SelfplayPong, Cartpole, Snake, AtariPong, AtariBreakout, G2048]}
+# file flashrl/flash/cuda/__init__.py
+#| import os
+#| import copy
+#| import re
+#| import math
+#| import torch
+#| from pathlib import Path
+#| from ctypes import byref, c_float, c_int32, c_void_p, Structure, CDLL
+#| 
+#| from ...env.base import ENV_DIR, c_envs, ptr, embed_key
+#| from ... import jit
+#| from ...jit import build, build_cubins, nvcc
+#| from ...models import EvalBatchNorm
+#| from ...optim import anvil2_rails
+#| FLASH_DIR = Path(__file__).parent.resolve()
+#| MIN_CAPABILITY = (8, 6)  # RTX 30 series (sm_86) or newer
+#| TINY_MLP_BWD_SAMPLES = 128  # mirrors tiny_mlp.cuh's BWD_SAMPLES
+#| RUN_CONFIG_KEYS = ['gamma', 'lambda_', 'entropy_coef', 'value_coef', 'lr', 'b1', 'b2', 'eps',
+#|                    'muon_momentum', 'weight_decay', 'norm_eps', 'muon_eps']
+#| BUF_KEYS = ['env_ram', 'act', 'metrics', 'reward', 'done', 'value', 'adv', 'rnn_h', 'act_rand',
+#|             'env_rand', 'running_return', 'adv_mean', 'adv_std', 'value_var', 'value_mean', 'block_sums',
+#|             'adv_block_counter', 'value_target_sums', 'metrics_mean', 'metric_slots', 'metric_counter']
+#| PARAM_KEYS = ['w', 'b', 'dw', 'db', 'w_res', 'b_res']
+#| NET_KEYS = ['norm_mean', 'norm_var', 'norm_sum', 'norm_sumsq', 'norm_count', 'block_dw', 'block_db',
+#|             'block_norm_sum', 'block_norm_sumsq', 'layer_in', 'layer_h', 'patches_store', 'grad_h',
+#|             'grad_out', 'bwd_x0', 'bwd_h']
+#| ADAM_KEYS = ['m_w', 'v_w', 'm_b', 'v_b', 'betas']
+#| SHARED_KEYS = ['net_w', 'net_b', 'net_w_res', 'net_b_res', 'value_var', 'value_mean', 'norm_mean',
+#|                'norm_var', 'norm_count']  # setup_flash's share_weights: what rollouts read of the training run
+#| 
+#| 
+#| class C_Buffers(Structure):
+#|     _fields_ = [(k, c_int32) for k in ['rand_roll', 'n_runs', 'n_steps']] + \
+#|                [(k, c_void_p) for k in BUF_KEYS]
+#| 
+#| 
+#| class C_Net(Structure):
+#|     _fields_ = [(k, c_int32) for k in ['is_rnn', 'n_obs', 'n_hidden', 'n_layers', 'n_output',
+#|                                         'w_size', 'b_size']] + \
+#|                [(k, c_void_p) for k in PARAM_KEYS + NET_KEYS]
+#| 
+#| 
+#| class C_Adam(Structure):
+#|     _fields_ = [(k, c_void_p) for k in ADAM_KEYS]
+#| 
+#| 
+#| class C_Muon(Structure):
+#|     _fields_ = [(k, c_void_p) for k in ['m_w', 'scratch']]
+#| 
+#| 
+#| class C_Anvil2(Structure):
+#|     _fields_ = [(k, c_float) for k in ['momentum', 'fast_beta', 'fast_weight', 'slow_beta',
+#|                                         'beta2']] + \
+#|                [(k, c_void_p) for k in ['vel', 'lane', 'scratch']]
+#| 
+#| 
+#| def c_bufs(bufs):
+#|     n_steps = bufs['value'].shape[0]
+#|     return C_Buffers(bufs['rand_roll'], bufs['n_runs'], n_steps, *[ptr(bufs[k]) for k in BUF_KEYS])
+#| 
+#| 
+#| def c_net(net, bufs):
+#|     return C_Net(is_rnn=net.is_rnn, n_obs=net.n_obs, n_hidden=net.n_hidden, n_layers=net.n_layers,
+#|                  n_output=net.decoder.out_features, w_size=bufs['w_size'], b_size=bufs['b_size'],
+#|                  **{k: ptr(bufs[f'net_{k}']) for k in PARAM_KEYS}, **{k: ptr(bufs[k]) for k in NET_KEYS})
+#| 
+#| 
+#| def c_adam(bufs):
+#|     return C_Adam(*[ptr(bufs[f'adam_{k}']) for k in ADAM_KEYS])
+#| 
+#| 
+#| def c_muon(bufs):
+#|     return C_Muon(ptr(bufs['muon_m_w']), ptr(bufs['mat_scratch']))
+#| 
+#| 
+#| def split_params(net):
+#|     return [p for p in net.parameters() if p.ndim > 1], [p for p in net.parameters() if p.ndim == 1]
+#| 
+#| 
+#| def flash_supported():  # (ok, reason): can the flash backend run on this machine?
+#|     if not torch.cuda.is_available():
+#|         return False, 'no CUDA GPU or CUDA-enabled PyTorch'
+#|     if torch.cuda.get_device_capability() < MIN_CAPABILITY:
+#|         return False, 'needs an RTX 30 series (sm_86) or newer GPU'
+#|     try: nvcc()
+#|     except RuntimeError as e: return False, str(e)
+#|     return True, ''
+#| 
+#| 
+#| def jit_net(env, net, n_steps=16, n_runs=1, use_tiny=None):  # env's build plus net's kernels; None: uses_tiny
+#|     ok, why = flash_supported() if jit.ARCH == 'native' else (True, '')  # else cross-compiles
+#|     if env.device == 'cuda' and not ok:
+#|         raise RuntimeError(f'flash backend unavailable: {why}')
+#|     if use_tiny is None: use_tiny = uses_tiny(env, net, n_steps, n_runs)
+#|     core = [ENV_DIR/'core.h', FLASH_DIR/'core.h']
+#|     optim = CDLL(str(build([FLASH_DIR/'optim.cuh'], core, {}, env.device)))  # macro-free: one for all nets
+#|     variant = 'tiny' if use_tiny else 'gemm'
+#|     net_arch = 'mingru' if net.is_rnn else 'mlp'
+#|     gemm = [] if use_tiny else [FLASH_DIR/'gemm.cuh', FLASH_DIR/'gemm_common.cuh']
+#|     deps = [FLASH_DIR/'core.h', FLASH_DIR/'common.h'] + gemm  # build_lib() adds env/core.h
+#|     macros = {'N_HIDDEN': net.n_hidden, 'N_LAYERS': net.n_layers, 'USE_NORM': int(net.use_norm),
+#|               'IS_RNN': int(net.is_rnn), 'USE_TINY': int(use_tiny),
+#|               'POPART_MIN_VAR': f'{net.decoder.min_var!r}f', 'CHAIN_F16_ACC': int(net.f16_acc)}
+#|     if use_tiny: macros['N_STEPS'] = n_steps  # sizes tiny's register arrays; gemm reads bufs.n_steps
+#|     if net.embed is not None: macros |= net.embed.macros
+#|     src = FLASH_DIR/f'{variant}_{net_arch}.cuh'
+#|     cubins = [] if use_tiny else gemm_cubins([src, *gemm], core)
+#|     if cubins: macros['GEMM_KERNEL_EXTERN'] = 1
+#|     lib = env.build_lib(srcs=[src], deps=deps, macros=macros, cubins=cubins)
+#|     i, p = c_int32, c_void_p
+#|     for k in ['run_adam_step', 'run_muon_step', 'run_anvil2_step']:
+#|         setattr(lib, k, getattr(optim, k))
+#|     lib.run_rollout.argtypes     = [p, p, p, p]
+#|     lib.run_backward.argtypes    = [p, p, p, p, i, i]
+#|     lib.run_adam_step.argtypes   = [p, p, p, i, i]
+#|     lib.run_muon_step.argtypes   = [p, p, p, i]
+#|     lib.run_anvil2_step.argtypes = [p, p, p, i]
+#|     return lib
+#| 
+#| 
+#| def gemm_cubins(srcs, core):
+#|     launch = r'gemm_launch<(\d+), (\d+), (\d+)>'
+#|     combos = sorted({m for f in srcs for m in re.findall(launch, f.read_text())})
+#|     macro_sets = [dict(GEMM_A_T=a, GEMM_B_T=b, GEMM_EPI=e) for a, b, e in combos]
+#|     return build_cubins(FLASH_DIR/'gemm.cuh', core, macro_sets)
+#| 
+#| 
+#| # Net shape rules, one (broken, message) per line: run rules run in setup_flash; tiny rules decide
+#| # uses_tiny, and raise in setup_flash when USE_TINY=1 forces tiny
+#| def run_rules(env, net, n_runs):
+#|     n_obs = env.n_obs if net.embed is None else net.embed.n_obs
+#|     return [(env.n_agents % (16 * n_runs) != 0, 'n_agents must be a multiple of 16 * n_runs'),  # tiny_mlp's obs groups
+#|             (8 % env.n_agents_per_env != 0, 'n_agents_per_env must divide 8'),  # tiny's agent groups, gemm's blocks
+#|             (net.n_obs != n_obs, f'net wants {net.n_obs} inputs, obs have {n_obs}'),
+#|             (net.use_norm and not isinstance(net.norm, EvalBatchNorm),
+#|              'flash implements EvalBatchNorm only')]
+#| 
+#| 
+#| def tiny_rules(env, net, n_steps, n_runs):
+#|     smem, smem_max = tiny_smem(env, net), torch.cuda.get_device_properties(0).shared_memory_per_block
+#|     return [(net.embed is not None, 'tiny has no embed'),
+#|             (smem > smem_max, f'tiny needs {smem} bytes of smem'),
+#|             (net.is_rnn and env.n_output > 16, 'tiny mingru needs n_output <= 16'),  # a single output tile
+#|             (net.is_rnn and n_steps % 2 != 0, 'tiny mingru needs an even n_steps'),  # its backward's 2-step chunks
+#|             (not net.is_rnn and net.n_layers < 1, 'tiny mlp needs a hidden layer'),
+#|             (not net.is_rnn and env.n_agents // n_runs * n_steps % TINY_MLP_BWD_SAMPLES != 0,
+#|              f'tiny mlp needs agents per run * n_steps divisible by {TINY_MLP_BWD_SAMPLES}')]
+#| 
+#| 
+#| def uses_tiny(env, net, n_steps, n_runs):
+#|     if 'USE_TINY' in os.environ: return int(os.environ['USE_TINY']) > 0
+#|     max_scale = 1 + max(0, math.log2(n_steps / 64)) / 4  # tiny mingru slower above it (2-6x at 128x2)
+#|     if net.is_rnn and net.n_layers * (net.n_hidden / 72) ** 2 > max_scale: return False
+#|     return not any(broken for broken, _ in tiny_rules(env, net, n_steps, n_runs))
+#| 
+#| 
+#| def cdiv16(a):
+#|     return (a + 15) // 16
+#| 
+#| 
+#| def tiny_smem(env, net):  # bytes of the larger tiny kernel's __shared__ arrays (tiny_mlp/mingru.cuh)
+#|     M = K = 16
+#|     N = 8  # agents per block
+#|     n_obs, L, h, out, norm = net.n_obs, net.n_layers, net.n_hidden, env.n_output, int(net.use_norm)
+#|     h_rows, out_tiles = 16 * cdiv16(h), cdiv16(out)
+#|     if net.is_rnn:
+#|         C, obs_stride, w_s = 2 * N, n_obs, 0  # CHUNK_SIZE; rollout's obs_f32_s is unpadded, no w_s
+#|         train = (2 * M * C                               # dloss_s
+#|                  + 2 * (4 * L + 3) * h_rows * C          # rnn_h/z/ht/h_s, h0/dh0/dh_s
+#|                  + 2 * n_obs * C + 4 * n_obs * C         # obs_s, obs_f32_s
+#|                  + 2 * min(h_rows // 16, 4) * M * K)     # w_tiles_s: BWD_WARPS tiles
+#|     else:
+#|         obs_stride = n_obs + (8 if n_obs % 32 == 0 else 0)
+#|         w_s = 2 * ((L - 1) * h_rows + 16 * out_tiles) * h_rows
+#|         train = (w_s + 2 * M * K                         # w_s, stage_s
+#|                  + 4 * (2 * norm * n_obs + L * h + out)  # db_s
+#|                  + 2 * out_tiles * M * K                 # dloss_s
+#|                  + -(-2 * N // env.n_agents_per_env) * env.n_ram_obs_bytes  # ram_s
+#|                  + 4 * 2 * N * obs_stride                # obs_s
+#|                  + 4 * (n_obs * h + h * out))            # dw_s
+#|     train += 16 * norm * n_obs                           # feat_sum/sumsq_s, norm_scale/shift_s
+#|     rollout = (w_s + 2 * M * K + 2 * out_tiles * M * N + 4 * N  # w_s, stage_s/w_tile_s, output_s, value_s
+#|                + N // env.n_agents_per_env * env.n_ram_bytes    # ram_s
+#|                + 4 * N * obs_stride + 8 * norm * n_obs)         # obs_s/obs_f32_s, norm_scale/shift_s
+#|     return max(train, rollout) + 64  # ptxas's padding before the __align__(16) arrays, <= 12 B each
+#| 
+#| 
+#| def setup_flash(env, net, bufs, n_runs=1, optim='anvil2', share_weights=None, use_tiny=None):
+#|     n_steps = bufs['value'].shape[0]
+#|     if use_tiny is None:
+#|         use_tiny = uses_tiny(env, net, n_steps, n_runs)  # forced tiny: its blockers are errors
+#|     rules = run_rules(env, net, n_runs) + (tiny_rules(env, net, n_steps, n_runs) if use_tiny else [])
+#|     if errors := [msg for broken, msg in rules if broken]: raise ValueError('; '.join(errors))
+#|     bufs['n_runs'], bufs['optim'] = n_runs, optim
+#|     bufs.pop('obs', None)  # the torch path's: flash renders obs itself
+#|     lib = bufs['lib'] = jit_net(env, net, n_steps=n_steps, n_runs=n_runs, use_tiny=use_tiny)
+#|     env.lib, env.lib_embed = lib, embed_key(net.embed)
+#|     agents_per_run = env.n_agents // n_runs
+#|     bs_per_run = agents_per_run * n_steps
+#|     bufs['running_return'] = torch.zeros(env.n_agents, device=env.device)
+#|     n_rollout_sums = c_int32.in_dll(lib, 'n_rollout_sums').value
+#|     bufs['block_sums'] = torch.zeros(n_runs * (agents_per_run // 8) * n_rollout_sums, device=env.device)
+#|     bufs['value_target_sums'] = torch.zeros(n_runs, 2, device=env.device)
+#|     bufs['adv_block_counter'] = torch.zeros(n_runs, dtype=torch.int32, device=env.device)
+#|     bufs['metrics_mean'] = torch.zeros(len(env.metrics), n_runs, device=env.device)
+#|     bufs['metric_slots'] = torch.zeros(2 * n_steps * len(env.metrics) * n_runs, device=env.device)
+#|     bufs['metric_counter'] = torch.zeros(1, dtype=torch.int32, device=env.device)
+#|     for k in ['adv_mean', 'adv_std']:
+#|         bufs[k] = torch.zeros(n_runs, device=env.device)
+#|     bufs['value_var'] = net.decoder.running_var.to(env.device).repeat(n_runs)  # PopArt, as net.decoder's
+#|     bufs['value_mean'] = net.decoder.running_mean.to(env.device).repeat(n_runs)
+#|     bufs['adam_betas'] = torch.ones(n_runs, 2, device=env.device)  # b1^t, b2^t for Adam's bias correction
+#|     bufs['run_config'] = {k: (0.,) * n_runs for k in RUN_CONFIG_KEYS}  # run_configs' columns, one value per run
+#|     bufs['run_configs'] = torch.zeros(n_runs, len(RUN_CONFIG_KEYS), device=env.device)
+#|     bwd_blocks_per_run = agents_per_run // 8 if net.is_rnn else bs_per_run // TINY_MLP_BWD_SAMPLES
+#|     mats, vecs = split_params(net)
+#|     w_size = bufs['w_size'] = sum(p.numel() for p in mats)
+#|     b_size = bufs['b_size'] = sum(p.numel() for p in vecs)
+#|     if not use_tiny:
+#|         dw_mult = lib.gemm_dw_split_k()
+#|         db_mult = 0  # the dW GEMMs keep db's partials in block_dw
+#|         x0_mult = 1 + c_int32.in_dll(lib, 'gemm_x0_lo').value  # x0's lo half after its hi
+#|         chunk_rows = lib.bwd_chunk_rows(agents_per_run, n_steps)
+#|         if net.is_rnn:  # gemm_mingru.cuh's run_rollout/run_backward lay these out
+#|             h, n_layers = net.n_hidden, net.n_layers
+#|             sizes = {'layer_h': agents_per_run * (1 + n_layers) * h,  # encoder output, state
+#|                      'grad_h': chunk_rows * h,
+#|                      'grad_out': chunk_rows * max(2 * h, env.n_output),
+#|                      'bwd_x0': x0_mult * chunk_rows * net.n_obs,
+#|                      'bwd_h': chunk_rows * (1 + n_layers * 3) * h}  # encoder output, layer outputs, gates
+#|         else:
+#|             # MLP_CHAIN keeps every layer's dout for dW/db: bwd_h's last layer holds one, grad_h the rest
+#|             n_douts = max(1, net.n_layers - 1) if c_int32.in_dll(lib, 'mlp_chain').value else 1
+#|             sizes = {'layer_h': 2 * agents_per_run * net.n_hidden,  # 2: the GEMM layers' ping-pong
+#|                      'grad_h': n_douts * chunk_rows * net.n_hidden,
+#|                      'grad_out': chunk_rows * env.n_output,
+#|                      'bwd_x0': x0_mult * chunk_rows * net.n_obs,
+#|                      'bwd_h': net.n_layers * chunk_rows * net.n_hidden}
+#|         sizes['layer_in'] = x0_mult * agents_per_run * net.n_obs
+#|         store_size = bs_per_run * net.n_obs if net.embed is not None else 0
+#|         store_max = c_int32.in_dll(lib, 'gemm_obs_store_max_mb').value << 20
+#|         sizes['patches_store'] = store_size if n_runs * store_size * 2 <= store_max else 0  # used if non-null
+#|         if sizes['patches_store'] and not net.is_rnn:
+#|             sizes['bwd_x0'] = 0  # the MLP backward reads the store directly
+#|     else:
+#|         dw_mult = db_mult = bwd_blocks_per_run
+#|         sizes = dict.fromkeys(NET_KEYS[NET_KEYS.index('layer_in'):], 0)
+#|     n_slices = n_steps + 1 if use_tiny else 2  # core.h's rnn_h layout, the C code finds the carry by it
+#|     if net.is_rnn and bufs['rnn_h'].shape[0] != n_slices:
+#|         rnn_h = torch.zeros(n_slices, env.n_agents, net.n_layers, net.n_hidden, device=env.device)
+#|         rnn_h[-1] = bufs['rnn_h'][-1]  # keep a carry an earlier rollout may have left there
+#|         bufs['rnn_h'] = rnn_h
+#|     for k, size in sizes.items():
+#|         bufs[k] = torch.zeros(n_runs * size, device=env.device, dtype=torch.float16)
+#|     bufs['block_dw'] = torch.zeros(n_runs * dw_mult * w_size, device=env.device)
+#|     bufs['block_db'] = torch.zeros(n_runs * db_mult * b_size, device=env.device)
+#|     norm_slots = norm_obs = norm_features = 0
+#|     if net.use_norm:
+#|         norm_obs = net.n_obs
+#|         norm_features = net.norm.num_features
+#|         if use_tiny:
+#|             norm_slots = bwd_blocks_per_run
+#|         elif bufs['patches_store'].numel():
+#|             norm_slots = lib.roll_norm_slot_stride(agents_per_run)
+#|         else:
+#|             norm_slots = lib.bwd_norm_slot_stride(agents_per_run, n_steps)
+#|     for k in ['block_norm_sum', 'block_norm_sumsq']:
+#|         bufs[k] = torch.zeros(n_runs * norm_slots * norm_obs, device=env.device)
+#|     bufs['norm_count'] = torch.zeros(n_runs if net.use_norm else 0, device=env.device, dtype=torch.int32)
+#|     for k in ['norm_mean', 'norm_var', 'norm_sum', 'norm_sumsq']:
+#|         bufs[k] = torch.zeros(n_runs * norm_features, device=env.device)
+#|     for k, size in [('w', w_size), ('b', b_size)]:
+#|         bufs[f'net_{k}'] = torch.zeros(n_runs * size, device=env.device, dtype=torch.float16)
+#|         bufs[f'net_{k}_res'] = torch.zeros(n_runs * size, device=env.device)
+#|         bufs[f'net_d{k}'] = torch.zeros(n_runs * size, device=env.device)
+#|         bufs[f'adam_m_{k}'] = torch.zeros(n_runs * size, device=env.device)
+#|         bufs[f'adam_v_{k}'] = torch.zeros(n_runs * size, device=env.device)
+#|     if optim == 'muon':
+#|         bufs['muon_m_w'] = torch.zeros(n_runs * w_size, device=env.device)
+#|     if optim != 'adam':
+#|         shapes = [(p.shape[0], p.numel() // p.shape[0]) for p in mats]
+#|         scratch_size = sum(2 * min(s) * sum(s) for s in shapes)  # S, T [r, r] and two X [r, c] per matrix
+#|         bufs['mat_scratch'] = torch.zeros(n_runs * scratch_size, device=env.device)
+#|     if optim == 'anvil2':
+#|         bufs['anvil2_vel'] = torch.zeros(2 * n_runs * w_size, device=env.device)
+#|         bufs['anvil2_lane'] = torch.zeros(n_runs * sum(max(s) for s in shapes), device=env.device)
+#|         bufs['anvil2_t'] = 0
+#|     if share_weights is not None: bufs.update({k: share_weights[k] for k in SHARED_KEYS})
+#|     else:
+#|         net_to_buffers(net, bufs, run_id=0)
+#|         fresh = copy.deepcopy(net)
+#|         with torch.random.fork_rng():  # runs r > 0 from their own init, the caller's RNG untouched
+#|             for r in range(1, n_runs):
+#|                 for m in fresh.modules():
+#|                     if isinstance(m, torch.nn.Linear): m.reset_parameters()
+#|                 net_to_buffers(fresh, bufs, run_id=r)
+#|     update_run_config(bufs, norm_eps=net.norm.eps if net.use_norm else 0.)
+#|     return bufs
+#| 
+#| 
+#| @torch.no_grad()
+#| def net_to_buffers(net, bufs, run_id=None):  # run_id None: every run
+#|     n_runs = bufs['n_runs']
+#|     runs = slice(None) if run_id is None else run_id
+#|     for k, params in zip(['w', 'b'], split_params(net)):
+#|         if params:
+#|             vec = torch.cat([p.flatten() for p in params])
+#|             bufs[f'net_{k}'].view(n_runs, -1)[runs] = vec
+#|             bufs[f'net_{k}_res'].view(n_runs, -1)[runs] = vec - vec.half().float()
+#|     bufs['value_var'][runs], bufs['value_mean'][runs] = net.decoder.running_var, net.decoder.running_mean
+#|     if net.use_norm:
+#|         bufs['norm_mean'].view(n_runs, -1)[runs] = net.norm.running_mean
+#|         bufs['norm_var'].view(n_runs, -1)[runs] = net.norm.running_var
+#|         for k in ['norm_sum', 'norm_sumsq']:
+#|             bufs[k].view(n_runs, -1)[runs] = 0
+#|         bufs['norm_count'][runs] = int(net.norm.num_batches_tracked.item())
+#| 
+#| 
+#| @torch.no_grad()
+#| def buffers_to_net(bufs, net, run_id=0):
+#|     n_runs = bufs['n_runs']
+#|     for k, params in zip(['w', 'b'], split_params(net)):
+#|         if params:
+#|             vec = bufs[f'net_{k}'].view(n_runs, -1)[run_id].float() \
+#|                   + bufs[f'net_{k}_res'].view(n_runs, -1)[run_id]
+#|             for p, v in zip(params, vec.split([p.numel() for p in params])):
+#|                 p.copy_(v.view_as(p))
+#|     net.decoder.running_var.copy_(bufs['value_var'][run_id])
+#|     net.decoder.running_mean.copy_(bufs['value_mean'][run_id])
+#|     if net.use_norm:
+#|         net.norm.running_mean.copy_(bufs['norm_mean'].view(n_runs, -1)[run_id])
+#|         net.norm.running_var.copy_(bufs['norm_var'].view(n_runs, -1)[run_id])
+#|         net.norm.num_batches_tracked.fill_(int(bufs['norm_count'][run_id].item()))
+#| 
+#| 
+#| def update_run_config(bufs, **kwargs):
+#|     new = {k: tuple(v) if isinstance(v, (list, tuple)) else (v,) * bufs['n_runs']
+#|            for k, v in kwargs.items()}
+#|     if any(bufs['run_config'][k] != v for k, v in new.items()):
+#|         bufs['run_config'].update(new)
+#|         rows = [[bufs['run_config'][k][r] for k in RUN_CONFIG_KEYS] for r in range(bufs['n_runs'])]
+#|         bufs['run_configs'].copy_(torch.tensor(rows, pin_memory=True), non_blocking=True)
+#| 
+#| 
+#| def rollout(env, net, bufs, gamma, lambda_):
+#|     update_run_config(bufs, gamma=gamma, lambda_=lambda_)
+#|     bufs['lib'].run_rollout(byref(c_envs(env, net.embed)), byref(c_bufs(bufs)),
+#|                             byref(c_net(net, bufs)), ptr(bufs['run_configs']))
+#|     bufs['rand_roll'] += 1
+#|     return bufs
+#| 
+#| 
+#| def backward(env, net, bufs, entropy_coef, value_coef, obs_norm, value_norm):
+#|     structs = [byref(c) for c in (c_envs(env, net.embed), c_bufs(bufs), c_net(net, bufs))]
+#|     update_run_config(bufs, entropy_coef=entropy_coef, value_coef=value_coef)
+#|     bufs['lib'].run_backward(*structs, ptr(bufs['run_configs']), int(obs_norm), int(value_norm))
+#| 
+#| 
+#| def adam_step(net, bufs, lr, b1, b2, eps, only_1d):
+#|     update_run_config(bufs, lr=lr, b1=b1, b2=b2, eps=eps)
+#|     bufs['lib'].run_adam_step(byref(c_adam(bufs)), ptr(bufs['run_configs']),
+#|                               byref(c_net(net, bufs)), bufs['n_runs'], int(only_1d))
+#| 
+#| 
+#| def muon_step(net, bufs, lr, momentum, weight_decay, eps):
+#|     update_run_config(bufs, lr=lr, muon_momentum=momentum, weight_decay=weight_decay, muon_eps=eps)
+#|     bufs['lib'].run_muon_step(byref(c_muon(bufs)), ptr(bufs['run_configs']),
+#|                               byref(c_net(net, bufs)), bufs['n_runs'])
+#| 
+#| 
+#| def anvil2_step(net, bufs, lr, beta2, weight_decay, slow_beta):
+#|     update_run_config(bufs, lr=lr, weight_decay=weight_decay)
+#|     c_anvil2 = C_Anvil2(*anvil2_rails(bufs['anvil2_t']), slow_beta, beta2,
+#|                         ptr(bufs['anvil2_vel']), ptr(bufs['anvil2_lane']), ptr(bufs['mat_scratch']))
+#|     bufs['lib'].run_anvil2_step(byref(c_anvil2), ptr(bufs['run_configs']),
+#|                                 byref(c_net(net, bufs)), bufs['n_runs'])
+#|     bufs['anvil2_t'] += 1
+# file flashrl/flash/cpu/__init__.py
+#| import torch
+#| from pathlib import Path
+#| from ctypes import POINTER, Structure, byref, c_float, c_int32, c_int64, c_void_p
+#| 
+#| from ...env.base import C_Envs, c_envs, ptr, embed_key
+#| from ...models import MLP, MinGRU
+#| from ... import main
+#| BUF_KEYS = ['env_ram', 'obs', 'act', 'act_rand', 'env_rand', 'value', 'adv', 'reward', 'done', 'metrics', 'rnn_h']
+#| 
+#| 
+#| class C_Bufs(Structure):
+#|     _fields_ = [(k, c_int32) for k in ['n_steps', 'n_agents', 'rand_roll']] + \
+#|                [(k, c_float) for k in ['value_scale', 'value_shift']] + [(k, c_void_p) for k in BUF_KEYS]
+#| 
+#| 
+#| class C_Net(Structure):
+#|     _fields_ = [(k, c_int32) for k in ['n_obs', 'n_hidden', 'is_rnn', 'n_layers']] + \
+#|                [(k, c_void_p) for k in ['wt', 'w', 'norm']]
+#| 
+#| 
+#| class C_Optim(Structure):
+#|     _fields_ = [(k, c_void_p) for k in ['grad', 'adam_m', 'adam_v', 'mat_state', 'scratch']] + \
+#|                [('b1_pow', c_float), ('b2_pow', c_float), ('anvil2_t', c_int32)]
+#| 
+#| 
+#| def linear_layers(net):
+#|     if type(net) is MLP:
+#|         return [([layer.weight], [layer.bias]) for layer in [*net.encoder, net.decoder]]
+#|     cells = [([z.weight, h.weight], [z.bias, h.bias]) for z, h in zip(net.rnns[::2], net.rnns[1::2])]
+#|     return [([net.encoder.weight], [net.encoder.bias]), *cells, ([net.decoder.weight], [net.decoder.bias])]
+#| 
+#| 
+#| def w_and_norm(net):
+#|     w = torch.cat([torch.cat(ws).flatten() for ws, _ in linear_layers(net)])
+#|     if not net.use_norm: return w, None
+#|     inv_std = (net.norm.running_var + net.norm.eps).rsqrt()
+#|     return w, torch.cat([net.norm.weight * inv_std, net.norm.bias, inv_std, net.norm.running_mean])
+#| 
+#| 
+#| def wt_views(net, vec):
+#|     pairs, off = [], 0
+#|     for ws, bs in linear_layers(net):
+#|         rows, n_in = [w.shape[0] for w in ws], ws[0].shape[1]
+#|         n_w = n_in * sum(rows)
+#|         pairs += [*zip(ws, vec[off:off + n_w].view(n_in, -1).T.split(rows)),
+#|                   *zip(bs, vec[off + n_w:off + n_w + sum(rows)].split(rows))]
+#|         off += n_w + sum(rows)
+#|     return pairs
+#| 
+#| 
+#| @torch.no_grad()
+#| def c_net(net, wt=None, wt_only=False):  # wt: setup_flash's weights, else net's copied. wt_only: all optim.h reads
+#|     if wt is None:
+#|         wt = torch.cat([t for ws, bs in linear_layers(net) for t in (torch.cat(ws).T.flatten(), torch.cat(bs))])
+#|     w, norm = (None, None) if wt_only else w_and_norm(net)
+#|     c = C_Net(n_obs=net.n_obs, n_hidden=net.n_hidden, is_rnn=net.is_rnn, n_layers=net.n_layers,
+#|               wt=ptr(wt), w=ptr(w), norm=ptr(norm))
+#|     c.tensors = wt, w, norm  # alive as long as the pointers
+#|     return c
+#| 
+#| 
+#| def c_bufs(bufs, net):
+#|     return C_Bufs(*bufs['done'].shape, bufs['rand_roll'], net.decoder.sigma.item(),
+#|                   net.decoder.running_mean.item(), *[ptr(bufs[k]) for k in BUF_KEYS])
+#| 
+#| 
+#| def uses_c(env, net):
+#|     return type(net) in (MLP, MinGRU) and env.device == 'cpu'
+#| 
+#| 
+#| def net_lib(env, embed=None):
+#|     key = embed_key(embed)
+#|     libs = env.__dict__.setdefault('cpu_net_libs', {})
+#|     if key not in libs:
+#|         srcs = [Path(__file__).parent/'net.h', Path(__file__).parent/'optim.h']
+#|         lib = libs[key] = env.build_lib(device='cpu', srcs=srcs, macros=key)
+#|         i, f, p, o = c_int32, c_float, c_void_p, POINTER(C_Optim)
+#|         lib.run_rollout.argtypes   = [C_Envs, C_Net, C_Bufs, f, f]
+#|         lib.run_backward.argtypes  = [C_Envs, C_Net, C_Bufs, f, f, p]
+#|         lib.norm_backward.argtypes = [C_Net, p, c_int64, p, p, p, i]
+#|         lib.run_adam_step.argtypes = [C_Net, o, p, f, f, f, f, i]
+#|         lib.run_mat_step.argtypes  = [C_Net, o, i, f, f, f, f, f, f]
+#|     env.lib, env.lib_embed = libs[key], key
+#|     return libs[key]
+#| 
+#| 
+#| def rollout(env, net, bufs, gamma, lambda_):
+#|     if not uses_c(env, net):
+#|         return main.rollout(env, net, bufs, gamma, lambda_)
+#|     if net.is_rnn: bufs['rnn_h'][0] = bufs['rnn_h'][-1]
+#|     c = c_net(net, bufs.get('net_wt'))
+#|     net_lib(env, net.embed).run_rollout(c_envs(env, net.embed), c, c_bufs(bufs, net), gamma, lambda_)
+#|     bufs['rand_roll'] += 1
+#|     bufs['metrics'][main.CORE_METRICS.index('reward')] = bufs['reward']
+#|     bufs['metrics'][main.CORE_METRICS.index('done')] = bufs['done']
+#|     env.calc_return(bufs)  # run_rollout ran main.gae
+#|     bufs['metrics_mean'] = bufs['metrics'].nanmean((1, 2))[:, None]  # [metric, run], as flash/cuda's
+#|     return bufs
+#| 
+#| 
+#| def backward(env, net, bufs, entropy_coef, value_coef, obs_norm, value_norm):
+#|     if not uses_c(env, net):
+#|         return main.backward(env, net, bufs, entropy_coef, value_coef, obs_norm, value_norm)
+#|     flash = 'net_grad' in bufs  # setup_flash's: grads set in bufs, else added to net's params as main.backward's
+#|     lib, c = net_lib(env, net.embed), c_net(net, bufs.get('net_wt'))
+#|     n_wt = c.tensors[0].numel()
+#|     grad = bufs['net_grad'].zero_() if flash else torch.zeros(n_wt + 3 * net.n_obs)  # run_backward adds into it
+#|     lib.run_backward(c_envs(env, net.embed), c, c_bufs(bufs, net), entropy_coef, value_coef, ptr(grad))
+#|     bufs['metrics_mean'] = bufs['metrics'].nanmean((1, 2))[:, None]  # with the losses
+#|     norm_grad = grad[n_wt:n_wt + 2 * net.n_obs].view(2, -1)  # the norm's weight and bias, after norm_backward
+#|     if net.use_norm:
+#|         if obs_norm: net.norm.num_batches_tracked += 1
+#|         n_batches = int(net.norm.num_batches_tracked) if obs_norm else 0
+#|         norm_wb = bufs['norm_wb'] if 'norm_wb' in bufs else torch.cat([net.norm.weight, net.norm.bias]).detach()
+#|         lib.norm_backward(c, ptr(grad), bufs['done'].numel(), ptr(norm_wb), ptr(net.norm.running_mean),
+#|                           ptr(net.norm.running_var), n_batches)
+#|     if value_norm: net.decoder.update(bufs['value'] + bufs['adv'])
+#|     if flash:
+#|         if not obs_norm: norm_grad.zero_()  # flash's obs_norm=False freezes the norm's params
+#|         grad[n_wt + 2 * net.n_obs:] = 0  # obs0: steps zero only the grads they take
+#|         return
+#|     pairs = wt_views(net, grad) + (list(zip([net.norm.weight, net.norm.bias], norm_grad)) if net.use_norm else [])
+#|     for p, g in pairs:
+#|         p.grad = g if p.grad is None else p.grad + g
+#| 
+#| 
+#| @torch.no_grad()
+#| def setup_flash(env, net, bufs, n_runs=1, optim='anvil2', share_weights=None, use_tiny=None):
+#|     if n_runs > 1 or not uses_c(env, net):
+#|         raise ValueError('frl.flash on the cpu trains one run (n_runs=1) of an MLP or MinGRU')
+#|     if (env.background is not None and net.embed is None) or bufs['obs'].numel() * 4 > 1 << 30:
+#|         bufs['obs'] = torch.zeros(0)  # sparse-obs nets don't read them; C re-renders those past 1 GiB
+#|     bufs.update(lib=net_lib(env, net.embed), n_runs=1, optim=optim)
+#|     if share_weights is not None:  # net's params are already views of its net_wt
+#|         bufs['net_wt'] = share_weights['net_wt']
+#|         return bufs
+#|     wt = c_net(net, wt_only=True).tensors[0]
+#|     bufs['net_wt'] = wt
+#|     for p, view in wt_views(net, wt): p.data = view
+#|     if net.use_norm:
+#|         bufs['norm_wb'] = torch.cat([net.norm.weight, net.norm.bias])
+#|         net.norm.weight.data, net.norm.bias.data = bufs['norm_wb'].view(2, -1)
+#|     for k in ['net_grad', 'adam_m', 'adam_v']: bufs[k] = torch.zeros(wt.numel() + 3 * net.n_obs)
+#|     shapes = [(w.shape[1], w.shape[0]) for ws, _ in linear_layers(net) for w in ws]
+#|     bufs['mat_state'] = torch.zeros(3 * wt.numel())
+#|     bufs['optim_scratch'] = torch.zeros(max(2 * min(s) * sum(s) + 2 * s[0] * s[1] for s in shapes))
+#|     bufs['c_optim'] = C_Optim(*[ptr(bufs[k]) for k in ['net_grad', 'adam_m', 'adam_v', 'mat_state', 'optim_scratch']],
+#|                               b1_pow=1., b2_pow=1.)
+#|     return bufs
+#| 
+#| 
+#| def adam_step(net, bufs, lr, b1, b2, eps, only_1d):
+#|     bufs['lib'].run_adam_step(c_net(net, bufs['net_wt'], wt_only=True), byref(bufs['c_optim']),
+#|                               ptr(bufs.get('norm_wb')), lr, b1, b2, eps, int(only_1d))
+#| 
+#| 
+#| def muon_step(net, bufs, lr, momentum, weight_decay, eps):
+#|     bufs['lib'].run_mat_step(c_net(net, bufs['net_wt'], wt_only=True), byref(bufs['c_optim']),
+#|                              0, lr, momentum, 0., 0., weight_decay, eps)
+#| 
+#| 
+#| def anvil2_step(net, bufs, lr, beta2, weight_decay, slow_beta):
+#|     bufs['lib'].run_mat_step(c_net(net, bufs['net_wt'], wt_only=True), byref(bufs['c_optim']),
+#|                              1, lr, 0., beta2, slow_beta, weight_decay, 0.)
+#| 
+#| 
+#| def buffers_to_net(bufs, net, run_id=0):  # nothing to copy: net's params are views of bufs' weights
+#|     pass
+# file flashrl/flash/__init__.py
+#| import torch
+#| import shutil
+#| import functools
+#| from pathlib import Path
+#| from . import cuda, cpu
+#| from ..optim import OPTIMS
+#| 
+#| 
+#| @functools.cache  # warn once
+#| def pick_backend(backend=None):
+#|     ok, why = cuda.flash_supported()
+#|     if ok or backend == 'torch': return backend or 'flash', None
+#|     backend = backend or ('torch' if torch.cuda.is_available() and shutil.which('nvcc') else 'flash')
+#|     device = 'cpu' if backend == 'flash' else None
+#|     print(f"⚠️  flash on the GPU unavailable ({why}), using {backend} on the {device or 'GPU'}")
+#|     return backend, device
+#| 
+#| 
+#| # share_weights: a training run's bufs, whose weights (and n_runs) these bufs' rollouts use, e.g. for greedy eval
+#| def setup_flash(env, net, bufs, n_runs=1, optim='anvil2', share_weights=None, **kwargs):
+#|     if optim not in OPTIMS: raise ValueError(f'optim must be one of {OPTIMS}')
+#|     if share_weights is not None: n_runs = share_weights['n_runs']
+#|     return _impl(bufs).setup_flash(env, net, bufs, n_runs, optim, share_weights, **kwargs)
+#| 
+#| 
+#| def rollout(env, net, bufs, gamma=.99, lambda_=.95):
+#|     return _impl(bufs).rollout(env, net, bufs, gamma, lambda_)
+#| 
+#| 
+#| # sets grads (no accum. across calls) unlike backward obs_norm=False freezes the norm's params
+#| def backward(env, net, bufs, entropy_coef=.01, value_coef=.5, obs_norm=True, value_norm=True):
+#|     return _impl(bufs).backward(env, net, bufs, entropy_coef, value_coef, obs_norm, value_norm)
+#| 
+#| 
+#| def opt_step(net, bufs, lr=.005, b1=.9, b2=.999, eps=1e-5):
+#|     adam_step(net, bufs, lr, b1, b2, eps, only_1d=bufs['optim'] != 'adam')
+#|     if bufs['optim'] == 'muon': muon_step(net, bufs, lr, momentum=b1)
+#|     if bufs['optim'] == 'anvil2': anvil2_step(net, bufs, lr)
+#| 
+#| 
+#| def adam_step(net, bufs, lr=.005, b1=.9, b2=.999, eps=1e-5, only_1d=False):
+#|     return _impl(bufs).adam_step(net, bufs, lr, b1, b2, eps, only_1d)
+#| 
+#| 
+#| def muon_step(net, bufs, lr=.005, momentum=.9, weight_decay=0., eps=1e-7):
+#|     check_optim(bufs, 'muon')
+#|     return _impl(bufs).muon_step(net, bufs, lr, momentum, weight_decay, eps)
+#| 
+#| 
+#| def anvil2_step(net, bufs, lr=.005, beta2=.9, weight_decay=0., slow_beta=.98):
+#|     check_optim(bufs, 'anvil2')
+#|     return _impl(bufs).anvil2_step(net, bufs, lr, beta2, weight_decay, slow_beta)
+#| 
+#| 
+#| def save(bufs, net, path):
+#|     n_runs = bufs['n_runs']
+#|     for r in range(n_runs):
+#|         buffers_to_net(bufs, net, run_id=r)
+#|         torch.save(net.state_dict(), Path(path).with_suffix(f'.r{r}.pt' if n_runs > 1 else '.pt'))
+#| 
+#| 
+#| def buffers_to_net(bufs, net, run_id=0):
+#|     return _impl(bufs).buffers_to_net(bufs, net, run_id)
+#| 
+#| 
+#| def check_optim(bufs, optim):
+#|     if bufs['optim'] != optim:
+#|         raise ValueError(f"{optim}_step needs setup_flash(optim='{optim}'), got optim='{bufs['optim']}'")
+#| 
+#| 
+#| def _impl(bufs):
+#|     return cuda if bufs['value'].is_cuda else cpu
+# file flashrl/__init__.py
+#| from .jit import graph_rollout
+#| from .main import CORE_METRICS, LOSS_METRICS, get_buffers, rollout, gae, backward
+#| from .models import MLP, MinGRU, PatchEmbed, PopArtLinear
+#| from .optim import Adam, MuonAdam, Anvil2Adam, schedule
+#| from .play import play
+#| from . import env
+#| from . import flash  # delete this line and flash folder for torch only
+# metric 0 time
+# label 0 001-lit-emu
+0	0	0	0.050165885128080845	0.071
+# metric 1 steps
+1	0	0	262144.0	0.071
+# metric 2 reward
+2	0	0	0.0	0.071
+# metric 3 done
+3	0	0	0.0	0.071
+# metric 4 return
+4	0	0	nan	0.071
+# metric 5 policy_loss
+5	0	0	0.0011357888579368591	0.071
+# metric 6 entropy
+6	0	0	1.086966872215271	0.071
+# metric 7 value_loss
+7	0	0	0.004484756849706173	0.071
+# metric 8 points_diff
+8	0	0	nan	0.071
+0	0	1	0.05047380272299051	0.071
+1	0	1	524288.0	0.071
+2	0	1	-0.02397918701171875	0.071
+3	0	1	0.0	0.071
+4	0	1	nan	0.071
+5	0	1	0.0799766555428505	0.071
+6	0	1	0.884308934211731	0.071
+7	0	1	0.11539328098297119	0.071
+8	0	1	nan	0.071
+0	0	2	0.05140207428485155	0.071
+1	0	2	786432.0	0.071
+2	0	2	-0.0145263671875	0.071
+3	0	2	0.0	0.071
+4	0	2	nan	0.071
+5	0	2	-0.00023331120610237122	0.071
+6	0	2	1.082464337348938	0.071
+7	0	2	0.05906306952238083	0.071
+8	0	2	nan	0.071
+0	0	3	0.05258250329643488	0.071
+1	0	3	1048576.0	0.071
+2	0	3	-0.0230712890625	0.071
+3	0	3	0.0	0.071
+4	0	3	nan	0.071
+5	0	3	-0.00030724145472049713	0.071
+6	0	3	1.0906751155853271	0.071
+7	0	3	0.0897347629070282	0.071
+8	0	3	nan	0.071
+0	0	4	0.05376898217946291	0.071
+1	0	4	1310720.0	0.071
+2	0	4	-0.021556854248046875	0.071
+3	0	4	0.0	0.071
+4	0	4	nan	0.071
+5	0	4	-0.0020333509892225266	0.071
+6	0	4	1.0923535823822021	0.071
+7	0	4	0.09972630441188812	0.071
+8	0	4	nan	0.071
+0	0	5	0.05495587084442377	0.071
+1	0	5	1572864.0	0.071
+2	0	5	-0.021419525146484375	0.071
+3	0	5	0.0	0.071
+4	0	5	nan	0.071
+5	0	5	-0.0043702274560928345	0.071
+6	0	5	1.0858389139175415	0.071
+7	0	5	0.09310772269964218	0.071
+8	0	5	nan	0.071
+0	0	6	0.056136840023100376	0.071
+1	0	6	1835008.0	0.071
+2	0	6	-0.019664764404296875	0.071
+3	0	6	0.0	0.071
+4	0	6	nan	0.071
+5	0	6	-0.0065411534160375595	0.071
+6	0	6	1.0714092254638672	0.071
+7	0	6	0.08954796940088272	0.071
+8	0	6	nan	0.071
+0	0	7	0.05732360854744911	0.071
+1	0	7	2097152.0	0.071
+2	0	7	-0.020374298095703125	0.071
+3	0	7	0.0	0.071
+4	0	7	nan	0.071
+5	0	7	-0.007467553019523621	0.071
+6	0	7	1.0571725368499756	0.071
+7	0	7	0.07028046250343323	0.071
+8	0	7	nan	0.071
+0	0	8	0.05851433798670769	0.071
+1	0	8	2359296.0	0.071
+2	0	8	-0.017124176025390625	0.071
+3	0	8	0.0	0.071
+4	0	8	nan	0.071
+5	0	8	-0.01322629302740097	0.071
+6	0	8	1.051070213317871	0.071
+7	0	8	0.07001712918281555	0.071
+8	0	8	nan	0.071
+0	0	9	0.05970671679824591	0.071
+1	0	9	2621440.0	0.071
+2	0	9	-0.016513824462890625	0.071
+3	0	9	0.0	0.071
+4	0	9	nan	0.071
+5	0	9	-0.018003612756729126	0.071
+6	0	9	1.0405641794204712	0.071
+7	0	9	0.056657277047634125	0.071
+8	0	9	nan	0.071
+0	0	10	0.06089362595230341	0.071
+1	0	10	2883584.0	0.071
+2	0	10	-0.015773773193359375	0.071
+3	0	10	0.0	0.071
+4	0	10	nan	0.071
+5	0	10	-0.018562262877821922	0.071
+6	0	10	1.0225272178649902	0.071
+7	0	10	0.048481568694114685	0.071
+8	0	10	nan	0.071
+0	0	11	0.06208211462944746	0.071
+1	0	11	3145728.0	0.071
+2	0	11	-0.0148468017578125	0.071
+3	0	11	8.7738037109375e-05	0.071
+4	0	11	-21.0	0.071
+5	0	11	-0.020865779370069504	0.071
+6	0	11	0.9910152554512024	0.071
+7	0	11	0.0525430366396904	0.071
+8	0	11	-21.0	0.071
+0	0	12	0.06326877418905497	0.071
+1	0	12	3407872.0	0.071
+2	0	12	-0.015186309814453125	0.071
+3	0	12	0.000240325927734375	0.071
+4	0	12	-21.000001907348633	0.071
+5	0	12	-0.010510466992855072	0.071
+6	0	12	0.9761815071105957	0.071
+7	0	12	0.04705125838518143	0.071
+8	0	12	-21.000001907348633	0.071
+0	0	13	0.06445546261966228	0.071
+1	0	13	3670016.0	0.071
+2	0	13	-0.012256622314453125	0.071
+3	0	13	0.000537872314453125	0.071
+4	0	13	-20.985816955566406	0.071
+5	0	13	-0.027324650436639786	0.071
+6	0	13	0.939723014831543	0.071
+7	0	13	0.05081942304968834	0.071
+8	0	13	-20.985816955566406	0.071
+0	0	14	0.06564508192241192	0.071
+1	0	14	3932160.0	0.071
+2	0	14	-0.010334014892578125	0.071
+3	0	14	0.000629425048828125	0.071
+4	0	14	-20.848485946655273	0.071
+5	0	14	-0.03550926595926285	0.071
+6	0	14	0.9023672342300415	0.071
+7	0	14	0.05036405101418495	0.071
+8	0	14	-20.848485946655273	0.071
+0	0	15	0.06683413125574589	0.071
+1	0	15	4194304.0	0.071
+2	0	15	-0.010868072509765625	0.071
+3	0	15	0.000751495361328125	0.071
+4	0	15	-20.675127029418945	0.071
+5	0	15	-0.03198593854904175	0.071
+6	0	15	0.8924050331115723	0.071
+7	0	15	0.04650810360908508	0.071
+8	0	15	-20.675127029418945	0.071
+0	0	16	0.06802156008780003	0.071
+1	0	16	4456448.0	0.071
+2	0	16	-0.00927734375	0.071
+3	0	16	0.0008392333984375	0.071
+4	0	16	-20.52272605895996	0.071
+5	0	16	-0.04181080311536789	0.071
+6	0	16	0.879256010055542	0.071
+7	0	16	0.048170506954193115	0.071
+8	0	16	-20.52272605895996	0.071
+0	0	17	0.06921081896871328	0.071
+1	0	17	4718592.0	0.071
+2	0	17	-0.00933074951171875	0.071
+3	0	17	0.00092315673828125	0.071
+4	0	17	-20.29338836669922	0.071
+5	0	17	-0.016124866902828217	0.071
+6	0	17	0.8725760579109192	0.071
+7	0	17	0.04119423031806946	0.071
+8	0	17	-20.29338836669922	0.071
+0	0	18	0.07174388598650694	0.093
+1	0	18	4980736.0	0.093
+2	0	18	-0.00859832763671875	0.093
+3	0	18	0.001007080078125	0.093
+4	0	18	-20.102272033691406	0.093
+5	0	18	-0.01885860413312912	0.093
+6	0	18	0.8642268180847168	0.093
+7	0	18	0.03874996304512024	0.093
+8	0	18	-20.102272033691406	0.093
+0	0	19	0.0727076567709446	0.093
+1	0	19	5242880.0	0.093
+2	0	19	-0.0069580078125	0.093
+3	0	19	0.000965118408203125	0.093
+4	0	19	-19.924901962280273	0.093
+5	0	19	-0.01440841518342495	0.093
+6	0	19	0.8495970964431763	0.093
+7	0	19	0.036576490849256516	0.093
+8	0	19	-19.924901962280273	0.093
+0	0	20	0.07389395590871572	0.093
+1	0	20	5505024.0	0.093
+2	0	20	-0.00690460205078125	0.093
+3	0	20	0.001125335693359375	0.093
+4	0	20	-19.779661178588867	0.093
+5	0	20	0.005482860840857029	0.093
+6	0	20	0.8527811765670776	0.093
+7	0	20	0.03246071934700012	0.093
+8	0	20	-19.779661178588867	0.093
+0	0	21	0.07507849484682083	0.093
+1	0	21	5767168.0	0.093
+2	0	21	-0.00592803955078125	0.093
+3	0	21	0.000957489013671875	0.093
+4	0	21	-19.573705673217773	0.093
+5	0	21	-0.011417658068239689	0.093
+6	0	21	0.8471617698669434	0.093
+7	0	21	0.032340507954359055	0.093
+8	0	21	-19.573705673217773	0.093
+0	0	22	0.07626418396830559	0.093
+1	0	22	6029312.0	0.093
+2	0	22	-0.005352020263671875	0.093
+3	0	22	0.000827789306640625	0.093
+4	0	22	-19.364055633544922	0.093
+5	0	22	0.004072538577020168	0.093
+6	0	22	0.8519444465637207	0.093
+7	0	22	0.030831551179289818	0.093
+8	0	22	-19.364055633544922	0.093
+0	0	23	0.07745676301419735	0.093
+1	0	23	6291456.0	0.093
+2	0	23	-0.0045623779296875	0.093
+3	0	23	0.00067138671875	0.093
+4	0	23	-19.153409957885742	0.093
+5	0	23	-0.01837657019495964	0.093
+6	0	23	0.842016339302063	0.093
+7	0	23	0.031710296869277954	0.093
+8	0	23	-19.153409957885742	0.093
+0	0	24	0.07864505238831043	0.093
+1	0	24	6553600.0	0.093
+2	0	24	-0.003978729248046875	0.093
+3	0	24	0.00060272216796875	0.093
+4	0	24	-18.95569610595703	0.093
+5	0	24	0.013490300625562668	0.093
+6	0	24	0.8567149043083191	0.093
+7	0	24	0.02741512469947338	0.093
+8	0	24	-18.95569610595703	0.093
+0	0	25	0.07982931099832058	0.093
+1	0	25	6815744.0	0.093
+2	0	25	-0.004123687744140625	0.093
+3	0	25	0.0005340576171875	0.093
+4	0	25	-18.878572463989258	0.093
+5	0	25	-0.014577912166714668	0.093
+6	0	25	0.8437974452972412	0.093
+7	0	25	0.02801334112882614	0.093
+8	0	25	-18.878572463989258	0.093
+0	0	26	0.08100724034011364	0.093
+1	0	26	7077888.0	0.093
+2	0	26	-0.003734588623046875	0.093
+3	0	26	0.0004730224609375	0.093
+4	0	26	-18.725805282592773	0.093
+5	0	26	0.009297830983996391	0.093
+6	0	26	0.8485981225967407	0.093
+7	0	26	0.025012219324707985	0.093
+8	0	26	-18.725805282592773	0.093
+0	0	27	0.0821981793269515	0.093
+1	0	27	7340032.0	0.093
+2	0	27	-0.00357818603515625	0.093
+3	0	27	0.0004119873046875	0.093
+4	0	27	-18.370370864868164	0.093
+5	0	27	-0.03396245092153549	0.093
+6	0	27	0.8265979886054993	0.093
+7	0	27	0.026605475693941116	0.093
+8	0	27	-18.370370864868164	0.093
+0	0	28	0.08338129799813032	0.093
+1	0	28	7602176.0	0.093
+2	0	28	-0.00324249267578125	0.093
+3	0	28	0.000392913818359375	0.093
+4	0	28	-18.456310272216797	0.093
+5	0	28	0.02820870652794838	0.093
+6	0	28	0.825310468673706	0.093
+7	0	28	0.022923558950424194	0.093
+8	0	28	-18.456310272216797	0.093
+0	0	29	0.08457194734364748	0.093
+1	0	29	7864320.0	0.093
+2	0	29	-0.002838134765625	0.093
+3	0	29	0.0003662109375	0.093
+4	0	29	-18.3125	0.093
+5	0	29	-0.02473536878824234	0.093
+6	0	29	0.8136736154556274	0.093
+7	0	29	0.02336980029940605	0.093
+8	0	29	-18.3125	0.093
+0	0	30	0.08575945626944304	0.093
+1	0	30	8126464.0	0.093
+2	0	30	-0.002796173095703125	0.093
+3	0	30	0.00034332275390625	0.093
+4	0	30	-18.144445419311523	0.093
+5	0	30	0.019069531932473183	0.093
+6	0	30	0.8180948495864868	0.093
+7	0	30	0.021615203469991684	0.093
+8	0	30	-18.144445419311523	0.093
+0	0	31	0.0869508245959878	0.093
+1	0	31	8388608.0	0.093
+2	0	31	-0.0027923583984375	0.093
+3	0	31	0.00028228759765625	0.093
+4	0	31	-18.162160873413086	0.093
+5	0	31	0.0023813568986952305	0.093
+6	0	31	0.8205151557922363	0.093
+7	0	31	0.019802026450634003	0.093
+8	0	31	-18.162160873413086	0.093
+0	0	32	0.08813670370727777	0.093
+1	0	32	8650752.0	0.093
+2	0	32	-0.00290679931640625	0.093
+3	0	32	0.000263214111328125	0.093
+4	0	32	-17.89855194091797	0.093
+5	0	32	-0.01350591890513897	0.093
+6	0	32	0.827397346496582	0.093
+7	0	32	0.02231983281672001	0.093
+8	0	32	-17.89855194091797	0.093
+0	0	33	0.08932920265942812	0.093
+1	0	33	8912896.0	0.093
+2	0	33	-0.00225067138671875	0.093
+3	0	33	0.000255584716796875	0.093
+4	0	33	-17.850746154785156	0.093
+5	0	33	-0.014512605965137482	0.093
+6	0	33	0.8347510099411011	0.093
+7	0	33	0.019301239401102066	0.093
+8	0	33	-17.850746154785156	0.093
+0	0	34	0.09051334206014872	0.093
+1	0	34	9175040.0	0.093
+2	0	34	-0.0018463134765625	0.093
+3	0	34	0.00020599365234375	0.093
+4	0	34	-17.759260177612305	0.093
+5	0	34	-0.004811438266187906	0.093
+6	0	34	0.8314436674118042	0.093
+7	0	34	0.018050508573651314	0.093
+8	0	34	-17.759260177612305	0.093
+0	0	35	0.09169475082308054	0.093
+1	0	35	9437184.0	0.093
+2	0	35	-0.00177764892578125	0.093
+3	0	35	0.000164031982421875	0.093
+4	0	35	-16.76744270324707	0.093
+5	0	35	-0.02543407306075096	0.093
+6	0	35	0.8212876915931702	0.093
+7	0	35	0.018169661983847618	0.093
+8	0	35	-16.76744270324707	0.093
+0	0	36	0.09378895163536072	0.115
+1	0	36	9699328.0	0.115
+2	0	36	-0.001613616943359375	0.115
+3	0	36	0.0001373291015625	0.115
+4	0	36	-17.55555534362793	0.115
+5	0	36	0.01530967466533184	0.115
+6	0	36	0.8088188767433167	0.115
+7	0	36	0.017122574150562286	0.115
+8	0	36	-17.55555534362793	0.115
+0	0	37	0.09474614262580872	0.115
+1	0	37	9961472.0	0.115
+2	0	37	-0.001674652099609375	0.115
+3	0	37	0.000133514404296875	0.115
+4	0	37	-17.600000381469727	0.115
+5	0	37	-0.0449712909758091	0.115
+6	0	37	0.7937130928039551	0.115
+7	0	37	0.019813884049654007	0.115
+8	0	37	-17.600000381469727	0.115
+0	0	38	0.09593067225068808	0.115
+1	0	38	10223616.0	0.115
+2	0	38	-0.00119781494140625	0.115
+3	0	38	0.0001220703125	0.115
+4	0	38	-17.46875	0.115
+5	0	38	0.05559457466006279	0.115
+6	0	38	0.7928119897842407	0.115
+7	0	38	0.016696380451321602	0.115
+8	0	38	-17.46875	0.115
+0	0	39	0.09711501095443964	0.115
+1	0	39	10485760.0	0.115
+2	0	39	-0.000774383544921875	0.115
+3	0	39	9.5367431640625e-05	0.115
+4	0	39	-16.639999389648438	0.115
+5	0	39	-0.039929889142513275	0.115
+6	0	39	0.7890296578407288	0.115
+7	0	39	0.017463013529777527	0.115
+8	0	39	-16.639999389648438	0.115
+0	0	40	0.09829293005168438	0.115
+1	0	40	10747904.0	0.115
+2	0	40	-0.00113677978515625	0.115
+3	0	40	7.62939453125e-05	0.115
+4	0	40	-17.25	0.115
+5	0	40	0.038244374096393585	0.115
+6	0	40	0.7918885946273804	0.115
+7	0	40	0.016814712435007095	0.115
+8	0	40	-17.25	0.115
+0	0	41	0.0994761185720563	0.115
+1	0	41	11010048.0	0.115
+2	0	41	-0.00067138671875	0.115
+3	0	41	8.392333984375e-05	0.115
+4	0	41	-16.5	0.115
+5	0	41	-0.05711037293076515	0.115
+6	0	41	0.7904650568962097	0.115
+7	0	41	0.0176528487354517	0.115
+8	0	41	-16.5	0.115
+0	0	42	0.10065796785056591	0.115
+1	0	42	11272192.0	0.115
+2	0	42	-0.000591278076171875	0.115
+3	0	42	6.103515625e-05	0.115
+4	0	42	-16.0625	0.115
+5	0	42	0.023533668369054794	0.115
+6	0	42	0.7851561307907104	0.115
+7	0	42	0.014792360365390778	0.115
+8	0	42	-16.0625	0.115
+0	0	43	0.10183890722692013	0.115
+1	0	43	11534336.0	0.115
+2	0	43	-0.000431060791015625	0.115
+3	0	43	6.866455078125e-05	0.115
+4	0	43	-16.0	0.115
+5	0	43	-0.06424330919981003	0.115
+6	0	43	0.7728425860404968	0.115
+7	0	43	0.019228965044021606	0.115
+8	0	43	-16.0	0.115
+0	0	44	0.10301977582275867	0.115
+1	0	44	11796480.0	0.115
+2	0	44	-0.0001983642578125	0.115
+3	0	44	4.1961669921875e-05	0.115
+4	0	44	-16.72727394104004	0.115
+5	0	44	0.014048928394913673	0.115
+6	0	44	0.7798479199409485	0.115
+7	0	44	0.01289959717541933	0.115
+8	0	44	-16.72727394104004	0.115
+0	0	45	0.10420304536819458	0.115
+1	0	45	12058624.0	0.115
+2	0	45	-0.000217437744140625	0.115
+3	0	45	4.9591064453125e-05	0.115
+4	0	45	-16.0	0.115
+5	0	45	-0.0329277440905571	0.115
+6	0	45	0.7611312866210938	0.115
+7	0	45	0.014907297678291798	0.115
+8	0	45	-16.0	0.115
+0	0	46	0.10538137424737215	0.115
+1	0	46	12320768.0	0.115
+2	0	46	-0.00084686279296875	0.115
+3	0	46	8.0108642578125e-05	0.115
+4	0	46	-16.619047164916992	0.115
+5	0	46	0.07203997671604156	0.115
+6	0	46	0.755644679069519	0.115
+7	0	46	0.016190307214856148	0.115
+8	0	46	-16.619047164916992	0.115
+0	0	47	0.10656955279409885	0.115
+1	0	47	12582912.0	0.115
+2	0	47	-0.000286102294921875	0.115
+3	0	47	5.340576171875e-05	0.115
+4	0	47	-15.285715103149414	0.115
+5	0	47	-0.054613322019577026	0.115
+6	0	47	0.7644799947738647	0.115
+7	0	47	0.014188169501721859	0.115
+8	0	47	-15.285715103149414	0.115
+0	0	48	0.10775109194219112	0.115
+1	0	48	12845056.0	0.115
+2	0	48	-0.000644683837890625	0.115
+3	0	48	4.9591064453125e-05	0.115
+4	0	48	-15.769231796264648	0.115
+5	0	48	0.04632806032896042	0.115
+6	0	48	0.7796608209609985	0.115
+7	0	48	0.012792536057531834	0.115
+8	0	48	-15.769231796264648	0.115
+0	0	49	0.1089354520663619	0.115
+1	0	49	13107200.0	0.115
+2	0	49	-0.000286102294921875	0.115
+3	0	49	3.0517578125e-05	0.115
+4	0	49	-14.875	0.115
+5	0	49	-0.08107372373342514	0.115
+6	0	49	0.7817319631576538	0.115
+7	0	49	0.015910321846604347	0.115
+8	0	49	-14.875	0.115
+0	0	50	0.11011211108416319	0.115
+1	0	50	13369344.0	0.115
+2	0	50	6.866455078125e-05	0.115
+3	0	50	4.57763671875e-05	0.115
+4	0	50	-16.0	0.115
+5	0	50	0.0524764358997345	0.115
+6	0	50	0.7816061973571777	0.115
+7	0	50	0.011634843423962593	0.115
+8	0	50	-16.0	0.115
+0	0	51	0.11128730978816748	0.115
+1	0	51	13631488.0	0.115
+2	0	51	0.000255584716796875	0.115
+3	0	51	2.288818359375e-05	0.115
+4	0	51	-14.166666984558105	0.115
+5	0	51	-0.06909643113613129	0.115
+6	0	51	0.7760806083679199	0.115
+7	0	51	0.013013959862291813	0.115
+8	0	51	-14.166666984558105	0.115
+0	0	52	0.11246003862470388	0.115
+1	0	52	13893632.0	0.115
+2	0	52	6.4849853515625e-05	0.115
+3	0	52	4.57763671875e-05	0.115
+4	0	52	-16.0	0.115
+5	0	52	0.06521444022655487	0.115
+6	0	52	0.7710570096969604	0.115
+7	0	52	0.011508908122777939	0.115
+8	0	52	-16.0	0.115
+0	0	53	0.11364156752824783	0.115
+1	0	53	14155776.0	0.115
+2	0	53	2.288818359375e-05	0.115
+3	0	53	5.340576171875e-05	0.115
+4	0	53	-15.142857551574707	0.115
+5	0	53	-0.02042962983250618	0.115
+6	0	53	0.7667949199676514	0.115
+7	0	53	0.011338943615555763	0.115
+8	0	53	-15.142857551574707	0.115
+0	0	54	0.1157046789303422	0.137
+1	0	54	14417920.0	0.137
+2	0	54	-7.62939453125e-05	0.137
+3	0	54	4.57763671875e-05	0.137
+4	0	54	-15.75	0.137
+5	0	54	0.03671425208449364	0.137
+6	0	54	0.7640129327774048	0.137
+7	0	54	0.012339338660240173	0.137
+8	0	54	-15.75	0.137
+0	0	55	0.11666839011013508	0.137
+1	0	55	14680064.0	0.137
+2	0	55	0.0002288818359375	0.137
+3	0	55	2.6702880859375e-05	0.137
+4	0	55	-15.285715103149414	0.137
+5	0	55	-0.0672261118888855	0.137
+6	0	55	0.7572048902511597	0.137
+7	0	55	0.013647086918354034	0.137
+8	0	55	-15.285715103149414	0.137
+0	0	56	0.11784083861857653	0.137
+1	0	56	14942208.0	0.137
+2	0	56	0.000152587890625	0.137
+3	0	56	2.288818359375e-05	0.137
+4	0	56	-14.833333969116211	0.137
+5	0	56	0.05442109331488609	0.137
+6	0	56	0.7688716650009155	0.137
+7	0	56	0.01024102233350277	0.137
+8	0	56	-14.833333969116211	0.137
+0	0	57	0.11902341805398464	0.137
+1	0	57	15204352.0	0.137
+2	0	57	-7.62939453125e-05	0.137
+3	0	57	3.4332275390625e-05	0.137
+4	0	57	-14.88888931274414	0.137
+5	0	57	-0.03516460210084915	0.137
+6	0	57	0.7719374895095825	0.137
+7	0	57	0.013276733458042145	0.137
+8	0	57	-14.88888931274414	0.137
+0	0	58	0.12020514719188213	0.137
+1	0	58	15466496.0	0.137
+2	0	58	0.0003509521484375	0.137
+3	0	58	1.1444091796875e-05	0.137
+4	0	58	-14.0	0.137
+5	0	58	0.02555939555168152	0.137
+6	0	58	0.7898082733154297	0.137
+7	0	58	0.011338936164975166	0.137
+8	0	58	-14.0	0.137
+0	0	59	0.12138217594474554	0.137
+1	0	59	15728640.0	0.137
+2	0	59	0.000453948974609375	0.137
+3	0	59	1.9073486328125e-05	0.137
+4	0	59	-14.40000057220459	0.137
+5	0	59	-0.03787560760974884	0.137
+6	0	59	0.7867673635482788	0.137
+7	0	59	0.012312478385865688	0.137
+8	0	59	-14.40000057220459	0.137
+0	0	60	0.12270691432058811	0.137
+1	0	60	15990784.0	0.137
+2	0	60	-0.000102996826171875	0.137
+3	0	60	4.1961669921875e-05	0.137
+4	0	60	-13.909090995788574	0.137
+5	0	60	0.08125794678926468	0.137
+6	0	60	0.7868022322654724	0.137
+7	0	60	0.01203116588294506	0.137
+8	0	60	-13.909090995788574	0.137
+0	0	61	0.12388811260461807	0.137
+1	0	61	16252928.0	0.137
+2	0	61	0.000148773193359375	0.137
+3	0	61	3.814697265625e-05	0.137
+4	0	61	-14.600000381469727	0.137
+5	0	61	-0.04843331128358841	0.137
+6	0	61	0.7829056978225708	0.137
+7	0	61	0.011419076472520828	0.137
+8	0	61	-14.600000381469727	0.137
+0	0	62	0.12507304176688194	0.137
+1	0	62	16515072.0	0.137
+2	0	62	0.000263214111328125	0.137
+3	0	62	2.6702880859375e-05	0.137
+4	0	62	-14.85714340209961	0.137
+5	0	62	0.07219991087913513	0.137
+6	0	62	0.7853764295578003	0.137
+7	0	62	0.010949665680527687	0.137
+8	0	62	-14.85714340209961	0.137
+0	0	63	0.12625248078256845	0.137
+1	0	63	16777216.0	0.137
+2	0	63	0.000370025634765625	0.137
+3	0	63	1.52587890625e-05	0.137
+4	0	63	-14.5	0.137
+5	0	63	-0.05595027655363083	0.137
+6	0	63	0.7736989259719849	0.137
+7	0	63	0.012730547226965427	0.137
+8	0	63	-14.5	0.137
+0	0	64	0.12743930984288454	0.137
+1	0	64	17039360.0	0.137
+2	0	64	0.000598907470703125	0.137
+3	0	64	1.52587890625e-05	0.137
+4	0	64	-14.75	0.137
+5	0	64	0.03126166760921478	0.137
+6	0	64	0.775995135307312	0.137
+7	0	64	0.010360067710280418	0.137
+8	0	64	-14.75	0.137
+0	0	65	0.1286104889586568	0.137
+1	0	65	17301504.0	0.137
+2	0	65	0.000446319580078125	0.137
+3	0	65	1.52587890625e-05	0.137
+4	0	65	-15.5	0.137
+5	0	65	-0.06962284445762634	0.137
+6	0	65	0.7652151584625244	0.137
+7	0	65	0.010779662057757378	0.137
+8	0	65	-15.5	0.137
+0	0	66	0.12978913821280003	0.137
+1	0	66	17563648.0	0.137
+2	0	66	0.00051116943359375	0.137
+3	0	66	1.1444091796875e-05	0.137
+4	0	66	-14.0	0.137
+5	0	66	0.06627124547958374	0.137
+6	0	66	0.7607648372650146	0.137
+7	0	66	0.010012502782046795	0.137
+8	0	66	-14.0	0.137
+0	0	67	0.1309683583676815	0.137
+1	0	67	17825792.0	0.137
+2	0	67	0.0005035400390625	0.137
+3	0	67	1.1444091796875e-05	0.137
+4	0	67	-15.666666984558105	0.137
+5	0	67	-0.04979610815644264	0.137
+6	0	67	0.7415037155151367	0.137
+7	0	67	0.009947934187948704	0.137
+8	0	67	-15.666666984558105	0.137
+0	0	68	0.13214708678424358	0.137
+1	0	68	18087936.0	0.137
+2	0	68	0.000244140625	0.137
+3	0	68	3.4332275390625e-05	0.137
+4	0	68	-14.55555534362793	0.137
+5	0	68	0.07064154744148254	0.137
+6	0	68	0.7665874361991882	0.137
+7	0	68	0.01146731711924076	0.137
+8	0	68	-14.55555534362793	0.137
+0	0	69	0.13333043549209833	0.137
+1	0	69	18350080.0	0.137
+2	0	69	0.000751495361328125	0.137
+3	0	69	1.1444091796875e-05	0.137
+4	0	69	-17.33333396911621	0.137
+5	0	69	-0.035399988293647766	0.137
+6	0	69	0.7531952261924744	0.137
+7	0	69	0.010244403034448624	0.137
+8	0	69	-17.33333396911621	0.137
+0	0	70	0.13450681511312723	0.137
+1	0	70	18612224.0	0.137
+2	0	70	0.0001678466796875	0.137
+3	0	70	1.9073486328125e-05	0.137
+4	0	70	-14.0	0.137
+5	0	70	0.029279004782438278	0.137
+6	0	70	0.7541370987892151	0.137
+7	0	70	0.010732509195804596	0.137
+8	0	70	-14.0	0.137
+0	0	71	0.13568100426346064	0.137
+1	0	71	18874368.0	0.137
+2	0	71	0.000743865966796875	0.137
+3	0	71	2.288818359375e-05	0.137
+4	0	71	-15.666666984558105	0.137
+5	0	71	-0.04547593742609024	0.137
+6	0	71	0.744303822517395	0.137
+7	0	71	0.00911102257668972	0.137
+8	0	71	-15.666666984558105	0.137
+0	0	72	0.137751504778862	0.159
+1	0	72	19136512.0	0.159
+2	0	72	0.00034332275390625	0.159
+3	0	72	2.6702880859375e-05	0.159
+4	0	72	-14.285715103149414	0.159
+5	0	72	0.0500546395778656	0.159
+6	0	72	0.7514553070068359	0.159
+7	0	72	0.00904439389705658	0.159
+8	0	72	-14.285715103149414	0.159
+0	0	73	0.13870724570006132	0.159
+1	0	73	19398656.0	0.159
+2	0	73	0.00063323974609375	0.159
+3	0	73	1.1444091796875e-05	0.159
+4	0	73	-13.0	0.159
+5	0	73	-0.06782697886228561	0.159
+6	0	73	0.744821310043335	0.159
+7	0	73	0.00926639698445797	0.159
+8	0	73	-13.0	0.159
+0	0	74	0.1398754045367241	0.159
+1	0	74	19660800.0	0.159
+2	0	74	0.000701904296875	0.159
+3	0	74	2.6702880859375e-05	0.159
+4	0	74	-15.285715103149414	0.159
+5	0	74	0.030713528394699097	0.159
+6	0	74	0.7769497632980347	0.159
+7	0	74	0.008718011900782585	0.159
+8	0	74	-15.285715103149414	0.159
+0	0	75	0.14105990435928106	0.159
+1	0	75	19922944.0	0.159
+2	0	75	0.0006103515625	0.159
+3	0	75	1.52587890625e-05	0.159
+4	0	75	-15.75	0.159
+5	0	75	-0.040016330778598785	0.159
+6	0	75	0.7897155284881592	0.159
+7	0	75	0.009948180988430977	0.159
+8	0	75	-15.75	0.159
+0	0	76	0.14223543275147676	0.159
+1	0	76	20185088.0	0.159
+2	0	76	0.001003265380859375	0.159
+3	0	76	7.62939453125e-06	0.159
+4	0	76	-15.0	0.159
+5	0	76	0.0017812605947256088	0.159
+6	0	76	0.8150720596313477	0.159
+7	0	76	0.00949825905263424	0.159
+8	0	76	-15.0	0.159
+0	0	77	0.14341699238866568	0.159
+1	0	77	20447232.0	0.159
+2	0	77	0.000614166259765625	0.159
+3	0	77	1.9073486328125e-05	0.159
+4	0	77	-15.40000057220459	0.159
+5	0	77	0.09704387933015823	0.159
+6	0	77	0.811698317527771	0.159
+7	0	77	0.011004086583852768	0.159
+8	0	77	-15.40000057220459	0.159
+0	0	78	0.14472681004554033	0.159
+1	0	78	20709376.0	0.159
+2	0	78	0.0006561279296875	0.159
+3	0	78	2.288818359375e-05	0.159
+4	0	78	-13.5	0.159
+5	0	78	-0.07824376970529556	0.159
+6	0	78	0.8166449069976807	0.159
+7	0	78	0.010776108130812645	0.159
+8	0	78	-13.5	0.159
+0	0	79	0.14590434916317463	0.159
+1	0	79	20971520.0	0.159
+2	0	79	0.000713348388671875	0.159
+3	0	79	1.52587890625e-05	0.159
+4	0	79	-14.5	0.159
+5	0	79	0.063870370388031	0.159
+6	0	79	0.8155395984649658	0.159
+7	0	79	0.008256051689386368	0.159
+8	0	79	-14.5	0.159
+0	0	80	0.14708287827670574	0.159
+1	0	80	21233664.0	0.159
+2	0	80	0.00069427490234375	0.159
+3	0	80	3.0517578125e-05	0.159
+4	0	80	-13.5	0.159
+5	0	80	-0.06890265643596649	0.159
+6	0	80	0.7943192720413208	0.159
+7	0	80	0.009994564577937126	0.159
+8	0	80	-13.5	0.159
+0	0	81	0.14826492685824633	0.159
+1	0	81	21495808.0	0.159
+2	0	81	0.000720977783203125	0.159
+3	0	81	1.1444091796875e-05	0.159
+4	0	81	-13.666666984558105	0.159
+5	0	81	0.06418726593255997	0.159
+6	0	81	0.7970596551895142	0.159
+7	0	81	0.007941389456391335	0.159
+8	0	81	-13.666666984558105	0.159
+0	0	82	0.14944554585963488	0.159
+1	0	82	21757952.0	0.159
+2	0	82	0.000644683837890625	0.159
+3	0	82	1.9073486328125e-05	0.159
+4	0	82	-12.0	0.159
+5	0	82	-0.059961870312690735	0.159
+6	0	82	0.7946706414222717	0.159
+7	0	82	0.010392408818006516	0.159
+8	0	82	-12.0	0.159
+0	0	83	0.15062269568443298	0.159
+1	0	83	22020096.0	0.159
+2	0	83	0.000576019287109375	0.159
+3	0	83	1.1444091796875e-05	0.159
+4	0	83	-13.666666984558105	0.159
+5	0	83	0.040066301822662354	0.159
+6	0	83	0.791535496711731	0.159
+7	0	83	0.007928082719445229	0.159
+8	0	83	-13.666666984558105	0.159
+0	0	84	0.15180073492228985	0.159
+1	0	84	22282240.0	0.159
+2	0	84	0.00057220458984375	0.159
+3	0	84	1.52587890625e-05	0.159
+4	0	84	-11.75	0.159
+5	0	84	-0.06881733983755112	0.159
+6	0	84	0.7775768041610718	0.159
+7	0	84	0.009138958528637886	0.159
+8	0	84	-11.75	0.159
+0	0	85	0.1529883136972785	0.159
+1	0	85	22544384.0	0.159
+2	0	85	0.000835418701171875	0.159
+3	0	85	2.288818359375e-05	0.159
+4	0	85	-13.166666984558105	0.159
+5	0	85	0.060906149446964264	0.159
+6	0	85	0.7996914982795715	0.159
+7	0	85	0.00844729132950306	0.159
+8	0	85	-13.166666984558105	0.159
+0	0	86	0.15417495276778936	0.159
+1	0	86	22806528.0	0.159
+2	0	86	0.00095367431640625	0.159
+3	0	86	3.814697265625e-06	0.159
+4	0	86	-14.0	0.159
+5	0	86	-0.035653091967105865	0.159
+6	0	86	0.8045399188995361	0.159
+7	0	86	0.008716799318790436	0.159
+8	0	86	-14.0	0.159
+0	0	87	0.15535964164882898	0.159
+1	0	87	23068672.0	0.159
+2	0	87	0.000732421875	0.159
+3	0	87	1.1444091796875e-05	0.159
+4	0	87	-12.333333969116211	0.159
+5	0	87	0.06451812386512756	0.159
+6	0	87	0.7944105863571167	0.159
+7	0	87	0.009762476198375225	0.159
+8	0	87	-12.333333969116211	0.159
+0	0	88	0.15653987135738134	0.159
+1	0	88	23330816.0	0.159
+2	0	88	0.00074005126953125	0.159
+3	0	88	1.1444091796875e-05	0.159
+4	0	88	-11.333333969116211	0.159
+5	0	88	-0.035978518426418304	0.159
+6	0	88	0.785591721534729	0.159
+7	0	88	0.008166356012225151	0.159
+8	0	88	-11.333333969116211	0.159
+0	0	89	0.157723399810493	0.159
+1	0	89	23592960.0	0.159
+2	0	89	0.00084686279296875	0.159
+3	0	89	1.52587890625e-05	0.159
+4	0	89	-12.5	0.159
+5	0	89	0.057372719049453735	0.159
+6	0	89	0.7706795334815979	0.159
+7	0	89	0.009046541526913643	0.159
+8	0	89	-12.5	0.159
+0	0	90	0.15982109121978283	0.181
+1	0	90	23855104.0	0.181
+2	0	90	0.0009002685546875	0.181
+3	0	90	1.9073486328125e-05	0.181
+4	0	90	-13.0	0.181
+5	0	90	-0.04572124406695366	0.181
+6	0	90	0.7855829000473022	0.181
+7	0	90	0.010066032409667969	0.181
+8	0	90	-13.0	0.181
+0	0	91	0.16078641172498465	0.181
+1	0	91	24117248.0	0.181
+2	0	91	0.00092315673828125	0.181
+3	0	91	1.9073486328125e-05	0.181
+4	0	91	-11.800000190734863	0.181
+5	0	91	-0.02917296066880226	0.181
+6	0	91	0.797186553478241	0.181
+7	0	91	0.008175501599907875	0.181
+8	0	91	-11.800000190734863	0.181
+0	0	92	0.16196001134812832	0.181
+1	0	92	24379392.0	0.181
+2	0	92	0.0005645751953125	0.181
+3	0	92	1.52587890625e-05	0.181
+4	0	92	-13.75	0.181
+5	0	92	0.025135356932878494	0.181
+6	0	92	0.7933012247085571	0.181
+7	0	92	0.009913905523717403	0.181
+8	0	92	-13.75	0.181
+0	0	93	0.16314406972378492	0.181
+1	0	93	24641536.0	0.181
+2	0	93	0.001094818115234375	0.181
+3	0	93	1.1444091796875e-05	0.181
+4	0	93	-14.0	0.181
+5	0	93	-0.1258505880832672	0.181
+6	0	93	0.7974422574043274	0.181
+7	0	93	0.011030162684619427	0.181
+8	0	93	-14.0	0.181
+0	0	94	0.1643203990533948	0.181
+1	0	94	24903680.0	0.181
+2	0	94	0.00078582763671875	0.181
+3	0	94	1.52587890625e-05	0.181
+4	0	94	-13.25	0.181
+5	0	94	0.005333297420293093	0.181
+6	0	94	0.7888246774673462	0.181
+7	0	94	0.008273227140307426	0.181
+8	0	94	-13.25	0.181
+0	0	95	0.1654979381710291	0.181
+1	0	95	25165824.0	0.181
+2	0	95	0.000789642333984375	0.181
+3	0	95	2.6702880859375e-05	0.181
+4	0	95	-13.571429252624512	0.181
+5	0	95	-0.00038147089071571827	0.181
+6	0	95	0.7853399515151978	0.181
+7	0	95	0.009128679521381855	0.181
+8	0	95	-13.571429252624512	0.181
+0	0	96	0.16668461728841066	0.181
+1	0	96	25427968.0	0.181
+2	0	96	0.001041412353515625	0.181
+3	0	96	1.9073486328125e-05	0.181
+4	0	96	-13.800000190734863	0.181
+5	0	96	-0.03938036784529686	0.181
+6	0	96	0.7893213033676147	0.181
+7	0	96	0.010437321849167347	0.181
+8	0	96	-13.800000190734863	0.181
+0	0	97	0.1678637359291315	0.181
+1	0	97	25690112.0	0.181
+2	0	97	0.0014495849609375	0.181
+3	0	97	1.1444091796875e-05	0.181
+4	0	97	-5.333333492279053	0.181
+5	0	97	0.034276820719242096	0.181
+6	0	97	0.7980990409851074	0.181
+7	0	97	0.0084725646302104	0.181
+8	0	97	-5.333333492279053	0.181
+0	0	98	0.1690556351095438	0.181
+1	0	98	25952256.0	0.181
+2	0	98	0.000736236572265625	0.181
+3	0	98	2.288818359375e-05	0.181
+4	0	98	-13.666666984558105	0.181
+5	0	98	-0.03668715059757233	0.181
+6	0	98	0.7902795076370239	0.181
+7	0	98	0.008678466081619263	0.181
+8	0	98	-13.666666984558105	0.181
+0	0	99	0.17022731434553862	0.181
+1	0	99	26214400.0	0.181
+2	0	99	0.00078582763671875	0.181
+3	0	99	1.9073486328125e-05	0.181
+4	0	99	-10.800000190734863	0.181
+5	0	99	0.07514280080795288	0.181
+6	0	99	0.7887248992919922	0.181
+7	0	99	0.007625286467373371	0.181
+8	0	99	-10.800000190734863	0.181
+0	0	100	0.17140537314116955	0.181
+1	0	100	26476544.0	0.181
+2	0	100	0.001018524169921875	0.181
+3	0	100	1.1444091796875e-05	0.181
+4	0	100	-13.666666984558105	0.181
+5	0	100	-0.028000082820653915	0.181
+6	0	100	0.7903587818145752	0.181
+7	0	100	0.007104362361133099	0.181
+8	0	100	-13.666666984558105	0.181
+0	0	101	0.17259487230330706	0.181
+1	0	101	26738688.0	0.181
+2	0	101	0.000682830810546875	0.181
+3	0	101	7.62939453125e-06	0.181
+4	0	101	-7.5	0.181
+5	0	101	0.061362601816654205	0.181
+6	0	101	0.7898629903793335	0.181
+7	0	101	0.007703153882175684	0.181
+8	0	101	-7.5	0.181
+0	0	102	0.17377010080963373	0.181
+1	0	102	27000832.0	0.181
+2	0	102	0.000988006591796875	0.181
+3	0	102	7.62939453125e-06	0.181
+4	0	102	-8.5	0.181
+5	0	102	-0.06588023155927658	0.181
+6	0	102	0.789781928062439	0.181
+7	0	102	0.009212012402713299	0.181
+8	0	102	-8.5	0.181
+0	0	103	0.17494641989469528	0.181
+1	0	103	27262976.0	0.181
+2	0	103	0.00092315673828125	0.181
+3	0	103	1.1444091796875e-05	0.181
+4	0	103	-10.333333969116211	0.181
+5	0	103	0.06181720644235611	0.181
+6	0	103	0.7911291718482971	0.181
+7	0	103	0.007984951138496399	0.181
+8	0	103	-10.333333969116211	0.181
+0	0	104	0.17612829990684986	0.181
+1	0	104	27525120.0	0.181
+2	0	104	0.00099945068359375	0.181
+3	0	104	1.1444091796875e-05	0.181
+4	0	104	-13.0	0.181
+5	0	104	-0.09342814981937408	0.181
+6	0	104	0.793051540851593	0.181
+7	0	104	0.008266537450253963	0.181
+8	0	104	-13.0	0.181
+0	0	105	0.1773162977769971	0.181
+1	0	105	27787264.0	0.181
+2	0	105	0.000972747802734375	0.181
+3	0	105	7.62939453125e-06	0.181
+4	0	105	-14.5	0.181
+5	0	105	0.016266338527202606	0.181
+6	0	105	0.7813162207603455	0.181
+7	0	105	0.008029729127883911	0.181
+8	0	105	-14.5	0.181
+0	0	106	0.1785017680376768	0.181
+1	0	106	28049408.0	0.181
+2	0	106	0.000873565673828125	0.181
+3	0	106	7.62939453125e-06	0.181
+4	0	106	-10.0	0.181
+5	0	106	0.06690691411495209	0.181
+6	0	106	0.7729827165603638	0.181
+7	0	106	0.007580706849694252	0.181
+8	0	106	-10.0	0.181
+0	0	107	0.17967621702700853	0.181
+1	0	107	28311552.0	0.181
+2	0	107	0.00095367431640625	0.181
+3	0	107	1.1444091796875e-05	0.181
+4	0	107	-11.333333969116211	0.181
+5	0	107	-0.05167430639266968	0.181
+6	0	107	0.7619615793228149	0.181
+7	0	107	0.00716218538582325	0.181
+8	0	107	-11.333333969116211	0.181
+0	0	108	0.18156784866005182	0.202
+1	0	108	28573696.0	0.202
+2	0	108	0.000873565673828125	0.202
+3	0	108	1.1444091796875e-05	0.202
+4	0	108	-13.333333969116211	0.202
+5	0	108	0.0791139304637909	0.202
+6	0	108	0.7690398097038269	0.202
+7	0	108	0.007743416354060173	0.202
+8	0	108	-13.333333969116211	0.202
+0	0	109	0.18213331419974566	0.202
+1	0	109	28835840.0	0.202
+2	0	109	0.001129150390625	0.202
+3	0	109	2.288818359375e-05	0.202
+4	0	109	-11.666666984558105	0.202
+5	0	109	-0.04912788048386574	0.202
+6	0	109	0.7630237340927124	0.202
+7	0	109	0.008040742948651314	0.202
+8	0	109	-11.666666984558105	0.202
+0	0	110	0.1829208666458726	0.202
+1	0	110	29097984.0	0.202
+2	0	110	0.000904083251953125	0.202
+3	0	110	2.288818359375e-05	0.202
+4	0	110	-12.166666984558105	0.202
+5	0	110	0.09159888327121735	0.202
+6	0	110	0.7606322765350342	0.202
+7	0	110	0.008053867146372795	0.202
+8	0	110	-12.166666984558105	0.202
+0	0	111	0.18369251023977995	0.202
+1	0	111	29360128.0	0.202
+2	0	111	0.000904083251953125	0.202
+3	0	111	1.1444091796875e-05	0.202
+4	0	111	-9.666666984558105	0.202
+5	0	111	-0.04367607831954956	0.202
+6	0	111	0.7498764991760254	0.202
+7	0	111	0.007103567011654377	0.202
+8	0	111	-9.666666984558105	0.202
+0	0	112	0.18447016179561615	0.203
+1	0	112	29622272.0	0.203
+2	0	112	0.0008087158203125	0.203
+3	0	112	1.9073486328125e-05	0.203
+4	0	112	-8.800000190734863	0.203
+5	0	112	-0.0019454082939773798	0.203
+6	0	112	0.7477022409439087	0.203
+7	0	112	0.007577093318104744	0.203
+8	0	112	-8.800000190734863	0.203
+0	0	113	0.18525325506925583	0.203
+1	0	113	29884416.0	0.203
+2	0	113	0.000743865966796875	0.203
+3	0	113	3.0517578125e-05	0.203
+4	0	113	-8.0	0.203
+5	0	113	-0.08435949683189392	0.203
+6	0	113	0.7472513914108276	0.203
+7	0	113	0.007597208023071289	0.203
+8	0	113	-8.0	0.203
+0	0	114	0.18602175824344158	0.203
+1	0	114	30146560.0	0.203
+2	0	114	0.0009918212890625	0.203
+3	0	114	7.62939453125e-06	0.203
+4	0	114	-9.5	0.203
+5	0	114	0.033742647618055344	0.203
+6	0	114	0.7353484630584717	0.203
+7	0	114	0.006370488554239273	0.203
+8	0	114	-9.5	0.203
+0	0	115	0.186798551119864	0.203
+1	0	115	30408704.0	0.203
+2	0	115	0.000888824462890625	0.203
+3	0	115	1.52587890625e-05	0.203
+4	0	115	-9.5	0.203
+5	0	115	-0.052498068660497665	0.203
+6	0	115	0.7444871664047241	0.203
+7	0	115	0.00657480675727129	0.203
+8	0	115	-9.5	0.203
+0	0	116	0.18757418356835842	0.203
+1	0	116	30670848.0	0.203
+2	0	116	0.0010833740234375	0.203
+3	0	116	3.0517578125e-05	0.203
+4	0	116	-12.0	0.203
+5	0	116	0.05987997353076935	0.203
+6	0	116	0.7411189675331116	0.203
+7	0	116	0.006866594310849905	0.203
+8	0	116	-12.0	0.203
+0	0	117	0.18835259601473808	0.203
+1	0	117	30932992.0	0.203
+2	0	117	0.001277923583984375	0.203
+3	0	117	2.288818359375e-05	0.203
+4	0	117	-7.0	0.203
+5	0	117	-0.04496642202138901	0.203
+6	0	117	0.7446385622024536	0.203
+7	0	117	0.007889353670179844	0.203
+8	0	117	-7.0	0.203
+0	0	118	0.18912735860794783	0.203
+1	0	118	31195136.0	0.203
+2	0	118	0.000988006591796875	0.203
+3	0	118	1.52587890625e-05	0.203
+4	0	118	-10.5	0.203
+5	0	118	0.06936343014240265	0.203
+6	0	118	0.7574514150619507	0.203
+7	0	118	0.0072949668392539024	0.203
+8	0	118	-10.5	0.203
+0	0	119	0.18990067206323147	0.203
+1	0	119	31457280.0	0.203
+2	0	119	0.00115203857421875	0.203
+3	0	119	1.52587890625e-05	0.203
+4	0	119	-11.0	0.203
+5	0	119	-0.04453742876648903	0.203
+6	0	119	0.778814971446991	0.203
+7	0	119	0.007304823957383633	0.203
+8	0	119	-11.0	0.203
+0	0	120	0.19068316463381052	0.203
+1	0	120	31719424.0	0.203
+2	0	120	0.000946044921875	0.203
+3	0	120	1.52587890625e-05	0.203
+4	0	120	-9.5	0.203
+5	0	120	0.061616040766239166	0.203
+6	0	120	0.7982144355773926	0.203
+7	0	120	0.007083987817168236	0.203
+8	0	120	-9.5	0.203
+0	0	121	0.19145565759390593	0.203
+1	0	121	31981568.0	0.203
+2	0	121	0.0010528564453125	0.203
+3	0	121	1.1444091796875e-05	0.203
+4	0	121	-11.666666984558105	0.203
+5	0	121	-0.054787762463092804	0.203
+6	0	121	0.8081495761871338	0.203
+7	0	121	0.007887104526162148	0.203
+8	0	121	-11.666666984558105	0.203
+0	0	122	0.19225412979722023	0.203
+1	0	122	32243712.0	0.203
+2	0	122	0.001110076904296875	0.203
+3	0	122	1.1444091796875e-05	0.203
+4	0	122	-3.0	0.203
+5	0	122	0.06811240315437317	0.203
+6	0	122	0.8169345259666443	0.203
+7	0	122	0.006644566077739	0.203
+8	0	122	-3.0	0.203
+0	0	123	0.19301975332200527	0.203
+1	0	123	32505856.0	0.203
+2	0	123	0.000942230224609375	0.203
+3	0	123	7.62939453125e-06	0.203
+4	0	123	-11.0	0.203
+5	0	123	-0.06665603816509247	0.203
+6	0	123	0.8227646946907043	0.203
+7	0	123	0.007137932814657688	0.203
+8	0	123	-11.0	0.203
+0	0	124	0.1937991762533784	0.203
+1	0	124	32768000.0	0.203
+2	0	124	0.0009613037109375	0.203
+3	0	124	2.6702880859375e-05	0.203
+4	0	124	-6.5714287757873535	0.203
+5	0	124	0.07401331514120102	0.203
+6	0	124	0.8279314637184143	0.203
+7	0	124	0.0065068695694208145	0.203
+8	0	124	-6.5714287757873535	0.203
+0	0	125	0.19457584898918867	0.203
+1	0	125	33030144.0	0.203
+2	0	125	0.000782012939453125	0.203
+3	0	125	3.0517578125e-05	0.203
+4	0	125	-1.875	0.203
+5	0	125	-0.06442847847938538	0.203
+6	0	125	0.8297944664955139	0.203
+7	0	125	0.006832922343164682	0.203
+8	0	125	-1.875	0.203
+0	0	126	0.19535271171480417	0.203
+1	0	126	33292288.0	0.203
+2	0	126	0.000782012939453125	0.203
+3	0	126	2.6702880859375e-05	0.203
+4	0	126	-6.5714287757873535	0.203
+5	0	126	0.07695141434669495	0.203
+6	0	126	0.8394421935081482	0.203
+7	0	126	0.006637169048190117	0.203
+8	0	126	-6.5714287757873535	0.203
+0	0	127	0.19612890388816595	0.203
+1	0	127	33554432.0	0.203
+2	0	127	0.00092315673828125	0.203
+3	0	127	4.1961669921875e-05	0.203
+4	0	127	-11.090909004211426	0.203
+5	0	127	-0.08355594426393509	0.203
+6	0	127	0.8450477123260498	0.203
+7	0	127	0.006949888542294502	0.203
+8	0	127	-11.090909004211426	0.203
+0	0	128	0.19690241664648056	0.203
+1	0	128	33816576.0	0.203
+2	0	128	0.0008697509765625	0.203
+3	0	128	1.52587890625e-05	0.203
+4	0	128	-4.75	0.203
+5	0	128	0.07828964293003082	0.203
+6	0	128	0.8575598001480103	0.203
+7	0	128	0.006081158295273781	0.203
+8	0	128	-4.75	0.203
+0	0	129	0.1976731000468135	0.203
+1	0	129	34078720.0	0.203
+2	0	129	0.00054931640625	0.203
+3	0	129	3.814697265625e-05	0.203
+4	0	129	-5.200000286102295	0.203
+5	0	129	-0.05823836475610733	0.203
+6	0	129	0.8599367141723633	0.203
+7	0	129	0.006628259085118771	0.203
+8	0	129	-5.200000286102295	0.203
+0	0	130	0.19845052249729633	0.203
+1	0	130	34340864.0	0.203
+2	0	130	0.000843048095703125	0.203
+3	0	130	2.288818359375e-05	0.203
+4	0	130	-5.0	0.203
+5	0	130	0.08427577465772629	0.203
+6	0	130	0.8702778816223145	0.203
+7	0	130	0.006450509186834097	0.203
+8	0	130	-5.0	0.203
+0	0	131	0.19922885578125715	0.203
+1	0	131	34603008.0	0.203
+2	0	131	0.000637054443359375	0.203
+3	0	131	1.9073486328125e-05	0.203
+4	0	131	-7.599999904632568	0.203
+5	0	131	-0.036466505378484726	0.203
+6	0	131	0.8627218008041382	0.203
+7	0	131	0.007582575548440218	0.203
+8	0	131	-7.599999904632568	0.203
+0	0	132	0.20000422932207584	0.203
+1	0	132	34865152.0	0.203
+2	0	132	0.000911712646484375	0.203
+3	0	132	2.288818359375e-05	0.203
+4	0	132	-2.5	0.203
+5	0	132	0.03525889292359352	0.203
+6	0	132	0.8631898164749146	0.203
+7	0	132	0.007593921385705471	0.203
+8	0	132	-2.5	0.203
+0	0	133	0.20078096073120832	0.203
+1	0	133	35127296.0	0.203
+2	0	133	0.00096893310546875	0.203
+3	0	133	1.52587890625e-05	0.203
+4	0	133	-1.25	0.203
+5	0	133	-0.05030571669340134	0.203
+6	0	133	0.8696881532669067	0.203
+7	0	133	0.006210803519934416	0.203
+8	0	133	-1.25	0.203
+0	0	134	0.2015574537217617	0.203
+1	0	134	35389440.0	0.203
+2	0	134	0.000942230224609375	0.203
+3	0	134	2.6702880859375e-05	0.203
+4	0	134	-1.4285714626312256	0.203
+5	0	134	0.07465045899152756	0.203
+6	0	134	0.8788465261459351	0.203
+7	0	134	0.005986224859952927	0.203
+8	0	134	-1.4285714626312256	0.203
+0	0	135	0.20349158626049757	0.224
+1	0	135	35651584.0	0.224
+2	0	135	0.000705718994140625	0.224
+3	0	135	2.288818359375e-05	0.224
+4	0	135	-4.6666669845581055	0.224
+5	0	135	-0.04381612688302994	0.224
+6	0	135	0.8865426182746887	0.224
+7	0	135	0.005961273796856403	0.224
+8	0	135	-4.6666669845581055	0.224
+0	0	136	0.20404317136853933	0.224
+1	0	136	35913728.0	0.224
+2	0	136	0.000858306884765625	0.224
+3	0	136	1.52587890625e-05	0.224
+4	0	136	1.75	0.224
+5	0	136	0.08038944751024246	0.224
+6	0	136	0.8925370573997498	0.224
+7	0	136	0.0063353353179991245	0.224
+8	0	136	1.75	0.224
+0	0	137	0.20482549350708723	0.224
+1	0	137	36175872.0	0.224
+2	0	137	0.000988006591796875	0.224
+3	0	137	3.0517578125e-05	0.224
+4	0	137	-4.875	0.224
+5	0	137	-0.04089479520916939	0.224
+6	0	137	0.8987604379653931	0.224
+7	0	137	0.0057866694405674934	0.224
+8	0	137	-4.875	0.224
+0	0	138	0.20560790691524744	0.224
+1	0	138	36438016.0	0.224
+2	0	138	0.001003265380859375	0.224
+3	0	138	3.0517578125e-05	0.224
+4	0	138	-5.875	0.224
+5	0	138	0.05117640644311905	0.224
+6	0	138	0.8986757397651672	0.224
+7	0	138	0.006288575939834118	0.224
+8	0	138	-5.875	0.224
+0	0	139	0.20638346020132303	0.224
+1	0	139	36700160.0	0.224
+2	0	139	0.00079345703125	0.224
+3	0	139	2.288818359375e-05	0.224
+4	0	139	-3.1666667461395264	0.224
+5	0	139	-0.060634467750787735	0.224
+6	0	139	0.8976147174835205	0.224
+7	0	139	0.006438829004764557	0.224
+8	0	139	-3.1666667461395264	0.224
+0	0	140	0.20715959183871746	0.224
+1	0	140	36962304.0	0.224
+2	0	140	0.000858306884765625	0.224
+3	0	140	4.1961669921875e-05	0.224
+4	0	140	1.6363637447357178	0.224
+5	0	140	0.05443737655878067	0.224
+6	0	140	0.8997708559036255	0.224
+7	0	140	0.006327247247099876	0.224
+8	0	140	1.6363637447357178	0.224
+0	0	141	0.2079289248213172	0.224
+1	0	141	37224448.0	0.224
+2	0	141	0.001102447509765625	0.224
+3	0	141	4.1961669921875e-05	0.224
+4	0	141	-1.9090909957885742	0.224
+5	0	141	-0.07066933065652847	0.224
+6	0	141	0.9022560119628906	0.224
+7	0	141	0.0065138936042785645	0.224
+8	0	141	-1.9090909957885742	0.224
+0	0	142	0.208701447583735	0.225
+1	0	142	37486592.0	0.225
+2	0	142	0.000949859619140625	0.225
+3	0	142	4.1961669921875e-05	0.225
+4	0	142	4.090909004211426	0.225
+5	0	142	0.033062636852264404	0.225
+6	0	142	0.9023563265800476	0.225
+7	0	142	0.0069086505100131035	0.225
+8	0	142	4.090909004211426	0.225
+0	0	143	0.2094836812466383	0.225
+1	0	143	37748736.0	0.225
+2	0	143	0.00107574462890625	0.225
+3	0	143	1.1444091796875e-05	0.225
+4	0	143	0.0	0.225
+5	0	143	0.01703825034201145	0.225
+6	0	143	0.9021775722503662	0.225
+7	0	143	0.006124361418187618	0.225
+8	0	143	0.0	0.225
+0	0	144	0.21026255376636982	0.225
+1	0	144	38010880.0	0.225
+2	0	144	0.00115203857421875	0.225
+3	0	144	2.6702880859375e-05	0.225
+4	0	144	3.857142925262451	0.225
+5	0	144	0.04196765273809433	0.225
+6	0	144	0.9060220122337341	0.225
+7	0	144	0.006080104969441891	0.225
+8	0	144	3.857142925262451	0.225
+0	0	145	0.21104102581739426	0.225
+1	0	145	38273024.0	0.225
+2	0	145	0.001308441162109375	0.225
+3	0	145	4.57763671875e-05	0.225
+4	0	145	0.3333333432674408	0.225
+5	0	145	-0.04234113171696663	0.225
+6	0	145	0.9096512794494629	0.225
+7	0	145	0.005830880254507065	0.225
+8	0	145	0.3333333432674408	0.225
+0	0	146	0.2118129087612033	0.225
+1	0	146	38535168.0	0.225
+2	0	146	0.0012359619140625	0.225
+3	0	146	2.6702880859375e-05	0.225
+4	0	146	1.571428656578064	0.225
+5	0	146	0.05424078181385994	0.225
+6	0	146	0.9066007733345032	0.225
+7	0	146	0.006484650541096926	0.225
+8	0	146	1.571428656578064	0.225
+0	0	147	0.21258681174367666	0.225
+1	0	147	38797312.0	0.225
+2	0	147	0.00098419189453125	0.225
+3	0	147	4.9591064453125e-05	0.225
+4	0	147	-0.6153846383094788	0.225
+5	0	147	-0.030336443334817886	0.225
+6	0	147	0.906962513923645	0.225
+7	0	147	0.006323579698801041	0.225
+8	0	147	-0.6153846383094788	0.225
+0	0	148	0.21337773464620113	0.225
+1	0	148	39059456.0	0.225
+2	0	148	0.001018524169921875	0.225
+3	0	148	3.4332275390625e-05	0.225
+4	0	148	-0.7777777910232544	0.225
+5	0	148	0.05308324098587036	0.225
+6	0	148	0.9087243676185608	0.225
+7	0	148	0.005842044483870268	0.225
+8	0	148	-0.7777777910232544	0.225
+0	0	149	0.21414947789162397	0.225
+1	0	149	39321600.0	0.225
+2	0	149	0.0009765625	0.225
+3	0	149	1.9073486328125e-05	0.225
+4	0	149	0.6000000238418579	0.225
+5	0	149	-0.03680410608649254	0.225
+6	0	149	0.905608057975769	0.225
+7	0	149	0.006114935036748648	0.225
+8	0	149	0.6000000238418579	0.225
+0	0	150	0.21492310985922813	0.225
+1	0	150	39583744.0	0.225
+2	0	150	0.001049041748046875	0.225
+3	0	150	5.7220458984375e-05	0.225
+4	0	150	4.533333778381348	0.225
+5	0	150	0.05141381174325943	0.225
+6	0	150	0.9053956270217896	0.225
+7	0	150	0.006783501245081425	0.225
+8	0	150	4.533333778381348	0.225
+0	0	151	0.21569645311683416	0.225
+1	0	151	39845888.0	0.225
+2	0	151	0.00116729736328125	0.225
+3	0	151	4.9591064453125e-05	0.225
+4	0	151	8.153846740722656	0.225
+5	0	151	-0.04332109913229942	0.225
+6	0	151	0.9066628217697144	0.225
+7	0	151	0.006284083239734173	0.225
+8	0	151	8.153846740722656	0.225
+0	0	152	0.21647553611546755	0.225
+1	0	152	40108032.0	0.225
+2	0	152	0.001110076904296875	0.225
+3	0	152	7.2479248046875e-05	0.225
+4	0	152	4.315789699554443	0.225
+5	0	152	0.05454379320144653	0.225
+6	0	152	0.905956506729126	0.225
+7	0	152	0.006223533768206835	0.225
+8	0	152	4.315789699554443	0.225
+0	0	153	0.2172544989734888	0.225
+1	0	153	40370176.0	0.225
+2	0	153	0.001232147216796875	0.225
+3	0	153	7.2479248046875e-05	0.225
+4	0	153	1.263157844543457	0.225
+5	0	153	-0.04352773725986481	0.225
+6	0	153	0.9089879393577576	0.225
+7	0	153	0.005987916141748428	0.225
+8	0	153	1.263157844543457	0.225
+0	0	154	0.21802838239818811	0.225
+1	0	154	40632320.0	0.225
+2	0	154	0.001190185546875	0.225
+3	0	154	8.7738037109375e-05	0.225
+4	0	154	4.695652484893799	0.225
+5	0	154	0.041071172803640366	0.225
+6	0	154	0.9094533920288086	0.225
+7	0	154	0.006069181486964226	0.225
+8	0	154	4.695652484893799	0.225
+0	0	155	0.21880317479372025	0.225
+1	0	155	40894464.0	0.225
+2	0	155	0.001049041748046875	0.225
+3	0	155	8.392333984375e-05	0.225
+4	0	155	4.590909004211426	0.225
+5	0	155	-0.042244017124176025	0.225
+6	0	155	0.9100476503372192	0.225
+7	0	155	0.00618850439786911	0.225
+8	0	155	4.590909004211426	0.225
+0	0	156	0.21957960724830627	0.225
+1	0	156	41156608.0	0.225
+2	0	156	0.001129150390625	0.225
+3	0	156	4.1961669921875e-05	0.225
+4	0	156	6.090909481048584	0.225
+5	0	156	0.01994926482439041	0.225
+6	0	156	0.9071581363677979	0.225
+7	0	156	0.005693949293345213	0.225
+8	0	156	6.090909481048584	0.225
+0	0	157	0.22035713959485292	0.225
+1	0	157	41418752.0	0.225
+2	0	157	0.00101470947265625	0.225
+3	0	157	4.9591064453125e-05	0.225
+4	0	157	7.230769634246826	0.225
+5	0	157	0.0028091631829738617	0.225
+6	0	157	0.910476803779602	0.225
+7	0	157	0.005482370965182781	0.225
+8	0	157	7.230769634246826	0.225
+0	0	158	0.22113038320094347	0.225
+1	0	158	41680896.0	0.225
+2	0	158	0.001010894775390625	0.225
+3	0	158	5.7220458984375e-05	0.225
+4	0	158	2.6000001430511475	0.225
+5	0	158	0.04793596267700195	0.225
+6	0	158	0.9118866920471191	0.225
+7	0	158	0.006068176124244928	0.225
+8	0	158	2.6000001430511475	0.225
+0	0	159	0.2219166960567236	0.225
+1	0	159	41943040.0	0.225
+2	0	159	0.001018524169921875	0.225
+3	0	159	8.0108642578125e-05	0.225
+4	0	159	4.5714287757873535	0.225
+5	0	159	-0.02309700846672058	0.225
+6	0	159	0.913435697555542	0.225
+7	0	159	0.005941454321146011	0.225
+8	0	159	4.5714287757873535	0.225
+0	0	160	0.22269482910633087	0.225
+1	0	160	42205184.0	0.225
+2	0	160	0.001079559326171875	0.225
+3	0	160	5.340576171875e-05	0.225
+4	0	160	1.5000001192092896	0.225
+5	0	160	-0.003393490333110094	0.225
+6	0	160	0.9123719930648804	0.225
+7	0	160	0.005782224237918854	0.225
+8	0	160	1.5000001192092896	0.225
+0	0	161	0.22348506096750498	0.225
+1	0	161	42467328.0	0.225
+2	0	161	0.001155853271484375	0.225
+3	0	161	6.866455078125e-05	0.225
+4	0	161	7.333333492279053	0.225
+5	0	161	0.02617567777633667	0.225
+6	0	161	0.9150857329368591	0.225
+7	0	161	0.005308856256306171	0.225
+8	0	161	7.333333492279053	0.225
+0	0	162	0.22536633349955082	0.246
+1	0	162	42729472.0	0.246
+2	0	162	0.00118255615234375	0.246
+3	0	162	5.7220458984375e-05	0.246
+4	0	162	6.333333492279053	0.246
+5	0	162	-0.024186376482248306	0.246
+6	0	162	0.917625904083252	0.246
+7	0	162	0.005554520059376955	0.246
+8	0	162	6.333333492279053	0.246
+0	0	163	0.22591039910912514	0.246
+1	0	163	42991616.0	0.246
+2	0	163	0.001285552978515625	0.246
+3	0	163	7.2479248046875e-05	0.246
+4	0	163	6.4210524559021	0.246
+5	0	163	0.019797660410404205	0.246
+6	0	163	0.9182708263397217	0.246
+7	0	163	0.00514964060857892	0.246
+8	0	163	6.4210524559021	0.246
+0	0	164	0.22668629232794046	0.246
+1	0	164	43253760.0	0.246
+2	0	164	0.001026153564453125	0.246
+3	0	164	6.866455078125e-05	0.246
+4	0	164	3.1666667461395264	0.246
+5	0	164	-0.003370457561686635	0.246
+6	0	164	0.9127328991889954	0.246
+7	0	164	0.005454620346426964	0.246
+8	0	164	3.1666667461395264	0.246
+0	0	165	0.22746123373508453	0.246
+1	0	165	43515904.0	0.246
+2	0	165	0.00093841552734375	0.246
+3	0	165	5.340576171875e-05	0.246
+4	0	165	5.0	0.246
+5	0	165	0.026624474674463272	0.246
+6	0	165	0.9108885526657104	0.246
+7	0	165	0.004819776397198439	0.246
+8	0	165	5.0	0.246
+0	0	166	0.22823992650955915	0.246
+1	0	166	43778048.0	0.246
+2	0	166	0.000797271728515625	0.246
+3	0	166	9.918212890625e-05	0.246
+4	0	166	3.807692527770996	0.246
+5	0	166	-0.015301795676350594	0.246
+6	0	166	0.9133845567703247	0.246
+7	0	166	0.0052858940325677395	0.246
+8	0	166	3.807692527770996	0.246
+0	0	167	0.2290118196979165	0.246
+1	0	167	44040192.0	0.246
+2	0	167	0.00116729736328125	0.246
+3	0	167	8.392333984375e-05	0.246
+4	0	167	5.590909481048584	0.246
+5	0	167	0.019386839121580124	0.246
+6	0	167	0.9151788949966431	0.246
+7	0	167	0.004810716956853867	0.246
+8	0	167	5.590909481048584	0.246
+0	0	168	0.22978349309414625	0.246
+1	0	168	44302336.0	0.246
+2	0	168	0.000995635986328125	0.246
+3	0	168	9.1552734375e-05	0.246
+4	0	168	6.0416669845581055	0.246
+5	0	168	-0.0007144950795918703	0.246
+6	0	168	0.917326807975769	0.246
+7	0	168	0.005133108235895634	0.246
+8	0	168	6.0416669845581055	0.246
+0	0	169	0.23058688640594482	0.246
+1	0	169	44564480.0	0.246
+2	0	169	0.001007080078125	0.246
+3	0	169	4.1961669921875e-05	0.246
+4	0	169	3.7272727489471436	0.246
+5	0	169	0.01937028393149376	0.246
+6	0	169	0.9202166795730591	0.246
+7	0	169	0.005404653958976269	0.246
+8	0	169	3.7272727489471436	0.246
+0	0	170	0.2313661277294159	0.246
+1	0	170	44826624.0	0.246
+2	0	170	0.00102996826171875	0.246
+3	0	170	8.0108642578125e-05	0.246
+4	0	170	5.047619342803955	0.246
+5	0	170	-0.020874936133623123	0.246
+6	0	170	0.9230621457099915	0.246
+7	0	170	0.005419697146862745	0.246
+8	0	170	5.047619342803955	0.246
+0	0	171	0.23214144073426723	0.246
+1	0	171	45088768.0	0.246
+2	0	171	0.00124359130859375	0.246
+3	0	171	6.103515625e-05	0.246
+4	0	171	5.4375	0.246
+5	0	171	-0.005778716877102852	0.246
+6	0	171	0.9240602254867554	0.246
+7	0	171	0.005236233584582806	0.246
+8	0	171	5.4375	0.246
+0	0	172	0.23292461410164833	0.246
+1	0	172	45350912.0	0.246
+2	0	172	0.001178741455078125	0.246
+3	0	172	9.918212890625e-05	0.246
+4	0	172	6.038461685180664	0.246
+5	0	172	0.014310222119092941	0.246
+6	0	172	0.9225187301635742	0.246
+7	0	172	0.005697308573871851	0.246
+8	0	172	6.038461685180664	0.246
+0	0	173	0.23369393683969975	0.247
+1	0	173	45613056.0	0.247
+2	0	173	0.001194000244140625	0.247
+3	0	173	8.392333984375e-05	0.247
+4	0	173	10.0	0.247
+5	0	173	-0.015151563100516796	0.247
+6	0	173	0.922865092754364	0.247
+7	0	173	0.005449867807328701	0.247
+8	0	173	10.0	0.247
+0	0	174	0.23446961026638746	0.247
+1	0	174	45875200.0	0.247
+2	0	174	0.001010894775390625	0.247
+3	0	174	4.1961669921875e-05	0.247
+4	0	174	3.3636364936828613	0.247
+5	0	174	0.03142085298895836	0.247
+6	0	174	0.9281498193740845	0.247
+7	0	174	0.005024537909775972	0.247
+8	0	174	3.3636364936828613	0.247
+0	0	175	0.23523956257849932	0.247
+1	0	175	46137344.0	0.247
+2	0	175	0.00099945068359375	0.247
+3	0	175	7.62939453125e-05	0.247
+4	0	175	6.900000095367432	0.247
+5	0	175	-0.018006274476647377	0.247
+6	0	175	0.9286563396453857	0.247
+7	0	175	0.005037499591708183	0.247
+8	0	175	6.900000095367432	0.247
+0	0	176	0.23602300509810448	0.247
+1	0	176	46399488.0	0.247
+2	0	176	0.001018524169921875	0.247
+3	0	176	6.103515625e-05	0.247
+4	0	176	5.75	0.247
+5	0	176	0.012843294069170952	0.247
+6	0	176	0.9297714233398438	0.247
+7	0	176	0.005133883561939001	0.247
+8	0	176	5.75	0.247
+0	0	177	0.23679873812943697	0.247
+1	0	177	46661632.0	0.247
+2	0	177	0.000949859619140625	0.247
+3	0	177	7.62939453125e-05	0.247
+4	0	177	5.900000095367432	0.247
+5	0	177	-0.029681457206606865	0.247
+6	0	177	0.9308900237083435	0.247
+7	0	177	0.004848003853112459	0.247
+8	0	177	5.900000095367432	0.247
+0	0	178	0.2375767705962062	0.247
+1	0	178	46923776.0	0.247
+2	0	178	0.001129150390625	0.247
+3	0	178	0.000118255615234375	0.247
+4	0	178	6.258064270019531	0.247
+5	0	178	0.006948756519705057	0.247
+6	0	178	0.9320060014724731	0.247
+7	0	178	0.004926441237330437	0.247
+8	0	178	6.258064270019531	0.247
+0	0	179	0.23834495432674885	0.247
+1	0	179	47185920.0	0.247
+2	0	179	0.00096893310546875	0.247
+3	0	179	0.000102996826171875	0.247
+4	0	179	6.629629611968994	0.247
+5	0	179	0.00907447375357151	0.247
+6	0	179	0.9314815998077393	0.247
+7	0	179	0.00513570848852396	0.247
+8	0	179	6.629629611968994	0.247
+0	0	180	0.2391199767589569	0.247
+1	0	180	47448064.0	0.247
+2	0	180	0.00093841552734375	0.247
+3	0	180	8.7738037109375e-05	0.247
+4	0	180	7.65217399597168	0.247
+5	0	180	-0.004337410908192396	0.247
+6	0	180	0.9296470880508423	0.247
+7	0	180	0.005132707767188549	0.247
+8	0	180	7.65217399597168	0.247
+0	0	181	0.239897258579731	0.247
+1	0	181	47710208.0	0.247
+2	0	181	0.001194000244140625	0.247
+3	0	181	0.000141143798828125	0.247
+4	0	181	6.2432427406311035	0.247
+5	0	181	-0.008353827521204948	0.247
+6	0	181	0.9309847354888916	0.247
+7	0	181	0.0049392725341022015	0.247
+8	0	181	6.2432427406311035	0.247
+0	0	182	0.24067242164164782	0.247
+1	0	182	47972352.0	0.247
+2	0	182	0.001041412353515625	0.247
+3	0	182	0.000110626220703125	0.247
+4	0	182	7.620689392089844	0.247
+5	0	182	0.026438366621732712	0.247
+6	0	182	0.9302969574928284	0.247
+7	0	182	0.004759330302476883	0.247
+8	0	182	7.620689392089844	0.247
+0	0	183	0.24144449457526207	0.247
+1	0	183	48234496.0	0.247
+2	0	183	0.000988006591796875	0.247
+3	0	183	9.918212890625e-05	0.247
+4	0	183	6.42307710647583	0.247
+5	0	183	-0.0069138468243181705	0.247
+6	0	183	0.9304474592208862	0.247
+7	0	183	0.004742173478007317	0.247
+8	0	183	6.42307710647583	0.247
+0	0	184	0.24222582764923573	0.247
+1	0	184	48496640.0	0.247
+2	0	184	0.0012969970703125	0.247
+3	0	184	9.1552734375e-05	0.247
+4	0	184	8.416666984558105	0.247
+5	0	184	0.004171581938862801	0.247
+6	0	184	0.9295127391815186	0.247
+7	0	184	0.005072408355772495	0.247
+8	0	184	8.416666984558105	0.247
+0	0	185	0.24299899116158485	0.247
+1	0	185	48758784.0	0.247
+2	0	185	0.0011749267578125	0.247
+3	0	185	0.000102996826171875	0.247
+4	0	185	7.851851940155029	0.247
+5	0	185	-0.0026235561817884445	0.247
+6	0	185	0.9292826652526855	0.247
+7	0	185	0.004598093219101429	0.247
+8	0	185	7.851851940155029	0.247
+0	0	186	0.24377900268882513	0.247
+1	0	186	49020928.0	0.247
+2	0	186	0.0010528564453125	0.247
+3	0	186	9.1552734375e-05	0.247
+4	0	186	7.458333492279053	0.247
+5	0	186	0.02368500456213951	0.247
+6	0	186	0.9282257556915283	0.247
+7	0	186	0.004696427378803492	0.247
+8	0	186	7.458333492279053	0.247
+0	0	187	0.24454812612384558	0.247
+1	0	187	49283072.0	0.247
+2	0	187	0.001125335693359375	0.247
+3	0	187	4.57763671875e-05	0.247
+4	0	187	9.5	0.247
+5	0	187	-0.008058680221438408	0.247
+6	0	187	0.9277395009994507	0.247
+7	0	187	0.004672330804169178	0.247
+8	0	187	9.5	0.247
+0	0	188	0.24532381910830736	0.247
+1	0	188	49545216.0	0.247
+2	0	188	0.001125335693359375	0.247
+3	0	188	0.00011444091796875	0.247
+4	0	188	3.8333334922790527	0.247
+5	0	188	0.02112634852528572	0.247
+6	0	188	0.9269274473190308	0.247
+7	0	188	0.004839313682168722	0.247
+8	0	188	3.8333334922790527	0.247
+0	0	189	0.24723040126264095	0.263
+1	0	189	49807360.0	0.263
+2	0	189	0.0010986328125	0.263
+3	0	189	0.00012969970703125	0.263
+4	0	189	6.911764621734619	0.263
+5	0	189	-0.006370872724801302	0.263
+6	0	189	0.9276866316795349	0.263
+7	0	189	0.004594295751303434	0.263
+8	0	189	6.911764621734619	0.263
+0	0	190	0.24778938572853804	0.263
+1	0	190	50069504.0	0.263
+2	0	190	0.001056671142578125	0.263
+3	0	190	0.000102996826171875	0.263
+4	0	190	3.407407522201538	0.263
+5	0	190	0.011816300451755524	0.263
+6	0	190	0.9268194437026978	0.263
+7	0	190	0.004583996720612049	0.263
+8	0	190	3.407407522201538	0.263
+0	0	191	0.24856431875377893	0.263
+1	0	191	50331648.0	0.263
+2	0	191	0.001064300537109375	0.263
+3	0	191	0.000125885009765625	0.263
+4	0	191	6.060606002807617	0.263
+5	0	191	0.011730574071407318	0.263
+6	0	191	0.9264611005783081	0.263
+7	0	191	0.004671148490160704	0.263
+8	0	191	6.060606002807617	0.263
+0	0	192	0.2493371618911624	0.263
+1	0	192	50593792.0	0.263
+2	0	192	0.000995635986328125	0.263
+3	0	192	0.000152587890625	0.263
+4	0	192	7.200000286102295	0.263
+5	0	192	0.01654752343893051	0.263
+6	0	192	0.9247314929962158	0.263
+7	0	192	0.004978040233254433	0.263
+8	0	192	7.200000286102295	0.263
+0	0	193	0.2501096446067095	0.264
+1	0	193	50855936.0	0.264
+2	0	193	0.00103759765625	0.264
+3	0	193	9.5367431640625e-05	0.264
+4	0	193	6.799999713897705	0.264
+5	0	193	0.007924079895019531	0.264
+6	0	193	0.9267559051513672	0.264
+7	0	193	0.0045420099049806595	0.264
+8	0	193	6.799999713897705	0.264
+0	0	194	0.25088384840637445	0.264
+1	0	194	51118080.0	0.264
+2	0	194	0.00116729736328125	0.264
+3	0	194	0.000125885009765625	0.264
+4	0	194	7.5757575035095215	0.264
+5	0	194	0.0027021626010537148	0.264
+6	0	194	0.9288166761398315	0.264
+7	0	194	0.0045285397209227085	0.264
+8	0	194	7.5757575035095215	0.264
+0	0	195	0.2516582300886512	0.264
+1	0	195	51380224.0	0.264
+2	0	195	0.00115203857421875	0.264
+3	0	195	0.0001220703125	0.264
+4	0	195	7.9375	0.264
+5	0	195	0.011123385280370712	0.264
+6	0	195	0.9295693635940552	0.264
+7	0	195	0.0045376429334282875	0.264
+8	0	195	7.9375	0.264
+0	0	196	0.2524411929771304	0.264
+1	0	196	51642368.0	0.264
+2	0	196	0.001117706298828125	0.264
+3	0	196	0.000118255615234375	0.264
+4	0	196	7.806451320648193	0.264
+5	0	196	0.008646972477436066	0.264
+6	0	196	0.9295839071273804	0.264
+7	0	196	0.0046129305846989155	0.264
+8	0	196	7.806451320648193	0.264
+0	0	197	0.25320796575397253	0.264
+1	0	197	51904512.0	0.264
+2	0	197	0.00113677978515625	0.264
+3	0	197	0.000152587890625	0.264
+4	0	197	7.175000190734863	0.264
+5	0	197	0.009465301409363747	0.264
+6	0	197	0.9293838739395142	0.264
+7	0	197	0.00459276232868433	0.264
+8	0	197	7.175000190734863	0.264
+0	0	198	0.25397713854908943	0.264
+1	0	198	52166656.0	0.264
+2	0	198	0.001068115234375	0.264
+3	0	198	0.000102996826171875	0.264
+4	0	198	5.370370388031006	0.264
+5	0	198	0.007180728949606419	0.264
+6	0	198	0.9286757707595825	0.264
+7	0	198	0.004533073399215937	0.264
+8	0	198	5.370370388031006	0.264
+0	0	199	0.25475773215293884	0.264
+1	0	199	52428800.0	0.264
+2	0	199	0.001071929931640625	0.264
+3	0	199	0.00011444091796875	0.264
+4	0	199	4.866666793823242	0.264
+5	0	199	0.004618299193680286	0.264
+6	0	199	0.9284944534301758	0.264
+7	0	199	0.004377858713269234	0.264
+8	0	199	4.866666793823242	0.264
+0	0	200	0.25552884489297867	0.264
+1	0	200	52690944.0	0.264
+2	0	200	0.0011749267578125	0.264
+3	0	200	0.000118255615234375	0.264
+4	0	200	5.806451320648193	0.264
+5	0	200	0.008369075134396553	0.264
+6	0	200	0.9299023151397705	0.264
+7	0	200	0.004536677151918411	0.264
+8	0	200	5.806451320648193	0.264
+0	0	201	0.256309038028121	0.264
+1	0	201	52953088.0	0.264
+2	0	201	0.00104522705078125	0.264
+3	0	201	0.000133514404296875	0.264
+4	0	201	5.685714244842529	0.264
+5	0	201	0.00821639969944954	0.264
+6	0	201	0.9289740324020386	0.264
+7	0	201	0.004612778313457966	0.264
+8	0	201	5.685714244842529	0.264
+0	0	202	0.25708610005676746	0.264
+1	0	202	53215232.0	0.264
+2	0	202	0.001247406005859375	0.264
+3	0	202	0.00012969970703125	0.264
+4	0	202	6.441176414489746	0.264
+5	0	202	0.00791068933904171	0.264
+6	0	202	0.9295539259910583	0.264
+7	0	202	0.004697040654718876	0.264
+8	0	202	6.441176414489746	0.264
+0	0	203	0.2578702624887228	0.264
+1	0	203	53477376.0	0.264
+2	0	203	0.001041412353515625	0.264
+3	0	203	0.000125885009765625	0.264
+4	0	203	7.5757575035095215	0.264
+5	0	203	0.00812459085136652	0.264
+6	0	203	0.9289894700050354	0.264
+7	0	203	0.004628585651516914	0.264
+8	0	203	7.5757575035095215	0.264
+0	0	204	0.25864777620881796	0.264
+1	0	204	53739520.0	0.264
+2	0	204	0.001110076904296875	0.264
+3	0	204	9.1552734375e-05	0.264
+4	0	204	6.208333492279053	0.264
+5	0	204	0.004034573212265968	0.264
+6	0	204	0.9294774532318115	0.264
+7	0	204	0.004484383389353752	0.264
+8	0	204	6.208333492279053	0.264
+0	0	205	0.25943082850426435	0.264
+1	0	205	54001664.0	0.264
+2	0	205	0.001129150390625	0.264
+3	0	205	0.0001373291015625	0.264
+4	0	205	6.75	0.264
+5	0	205	0.00842246413230896	0.264
+6	0	205	0.9293595552444458	0.264
+7	0	205	0.004933535121381283	0.264
+8	0	205	6.75	0.264
+0	0	206	0.26020611077547073	0.264
+1	0	206	54263808.0	0.264
+2	0	206	0.001163482666015625	0.264
+3	0	206	0.000148773193359375	0.264
+4	0	206	9.128205299377441	0.264
+5	0	206	0.0017684311605989933	0.264
+6	0	206	0.9276483058929443	0.264
+7	0	206	0.004961665719747543	0.264
+8	0	206	9.128205299377441	0.264
+0	0	207	0.2609831942245364	0.264
+1	0	207	54525952.0	0.264
+2	0	207	0.00115966796875	0.264
+3	0	207	0.00014495849609375	0.264
+4	0	207	6.4210524559021	0.264
+5	0	207	0.003734838217496872	0.264
+6	0	207	0.9292953610420227	0.264
+7	0	207	0.004507704637944698	0.264
+8	0	207	6.4210524559021	0.264
+0	0	208	0.2617532070726156	0.264
+1	0	208	54788096.0	0.264
+2	0	208	0.001041412353515625	0.264
+3	0	208	0.000102996826171875	0.264
+4	0	208	5.740740776062012	0.264
+5	0	208	0.00848643109202385	0.264
+6	0	208	0.9281795024871826	0.264
+7	0	208	0.0048545245081186295	0.264
+8	0	208	5.740740776062012	0.264
+0	0	209	0.2625293303281069	0.264
+1	0	209	55050240.0	0.264
+2	0	209	0.00101470947265625	0.264
+3	0	209	0.000102996826171875	0.264
+4	0	209	6.592592716217041	0.264
+5	0	209	0.004910479299724102	0.264
+6	0	209	0.9276277422904968	0.264
+7	0	209	0.004788665566593409	0.264
+8	0	209	6.592592716217041	0.264
