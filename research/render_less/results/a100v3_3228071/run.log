@@ -1,0 +1,42 @@
+[2026-12-13T03:50:54Z] build start
+[2026-12-13T03:51:10Z] build ok in 16s
+[2026-12-13T03:51:10Z] parity suite
+float obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+bf16(native-train) obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+dirty==full render: 0/1280000 frames differ (first at -1)
+RESULT: PASS
+bench[stock]: obs_bytes=472  puf_step=186.6 ns/agent-step (frameskip 3)  obs_write_only=62.4 ns  => sim~124.2 ns
+bench[pixels-full]: obs_bytes=5280  puf_step=21017.6 ns/agent-step (frameskip 3)  obs_write_only=19481.8 ns  => sim~1535.9 ns
+bench[pixels-dirty]: obs_bytes=5280  puf_step=2711.8 ns/agent-step (frameskip 3)  full_render_only=19474.2 ns
+[2026-12-13T03:53:35Z] encoder check/bench
+check[v2,fp32] B=16 max|err|/max|ref|: out 1.04e-06  dW1 2.57e-07  dW2 2.28e-07  dProj 1.74e-07  (tol 1e-04)
+RESULT: PASS
+check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+RESULT: PASS
+check[v1,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 1.26e-03  dW2 0.00e+00  dProj 2.24e-05  (tol 2e-02)
+RESULT: PASS
+bench[v1,bf16] rollout fwd B=4096: 4.998 ms (1220.1 ns/sample) | train fwd B=65536: 46.798 ms | train fwd+bwd B=65536: 91.261 ms (1392.5 ns/sample)
+bench[v2,bf16] rollout fwd B=4096: 0.794 ms (193.7 ns/sample) | train fwd B=65536: 12.953 ms | train fwd+bwd B=65536: 24.505 ms (373.9 ns/sample)
+[2026-12-13T03:54:08Z] train stock-async-s73 (steps=55000000 async=1 seed=73)
+stock-async-s73 rc=0 wall_s=17.9
+[2026-12-13T03:54:26Z] train pixels-async-s73 (steps=200000000 async=1 seed=73)
+pixels-async-s73 rc=0 wall_s=282.8
+[2026-12-13T03:59:09Z] train stock-async-s74 (steps=55000000 async=1 seed=74)
+stock-async-s74 rc=0 wall_s=15.6
+[2026-12-13T03:59:24Z] train pixels-async-s74 (steps=200000000 async=1 seed=74)
+pixels-async-s74 rc=0 wall_s=301.2
+[2026-12-13T04:04:25Z] train stock-sync-s73 (steps=20000000 async=0 seed=73)
+stock-sync-s73 rc=0 wall_s=7.9
+[2026-12-13T04:04:33Z] train pixels-sync-s73 (steps=20000000 async=0 seed=73)
+pixels-sync-s73 rc=0 wall_s=58.7
+[2026-12-13T04:05:32Z] train pixelsfull-sync-s73 (steps=20000000 async=0 seed=73)
+pixelsfull-sync-s73 rc=0 wall_s=138.8
+[2026-12-13T04:07:51Z] train pixels-sync-th4-s73 (steps=10000000 async=0 seed=73)
+pixels-sync-th4-s73 rc=0 wall_s=33.2
+[2026-12-13T04:08:24Z] train pixels-sync-th8-s73 (steps=10000000 async=0 seed=73)
+pixels-sync-th8-s73 rc=0 wall_s=32.0
+[2026-12-13T04:08:56Z] train pixels-sync-th15-s73 (steps=10000000 async=0 seed=73)
+pixels-sync-th15-s73 rc=0 wall_s=33.3
+[2026-12-13T04:09:29Z] nsys pixels async=0
+[2026-12-13T04:09:54Z] nsys pixels async=1
+[2026-12-13T04:10:14Z] done

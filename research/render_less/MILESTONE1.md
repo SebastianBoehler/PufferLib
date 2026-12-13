@@ -1,9 +1,80 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
-Status: smoke run done on an RTX 2080 Ti. The A100 reference run (job 3226852)
-and a 2080 Ti seed replication (job 3226853) are queued on Galvani. The numbers
-below are from **one seed on a fp32 consumer GPU**: use them for orientation,
-not as results.
+Status (2026-12-13): **current baseline = A100 job 3228071** (fixed encoder,
+v2 kernels, dirty-region rendering), next section. Everything below it is
+history: the smoke run (2080 Ti) and the first A100 run used an encoder that
+could not see the paddle, so their scores are invalid; their timings explain
+what was fixed. The 2080 Ti seed replication (job 3226853) is still queued with
+the current code.
+
+## Current baseline: A100 job 3228071
+
+A100-PCIE-40GB (PCIe gen4 x16), bf16, AMD EPYC 7302 (16 CPUs, 8 cores × 2 HT,
+a different and slower-CPU node than job 3226852: the stock state-obs runs
+reach 5.0–6.1M steps/s here vs 8.4–9.6M there, so compare throughput within
+this job only). Commit `b533e9cf`, stock `breakout.ini` hyperparameters,
+4096 agents, minibatch 65536. Gates passed on the node: parity suite
+(dirty == full on 1,280,000 frames) and encoder check (v2 bf16 equals the
+rounding-aware reference exactly; fp32 within 1e-6; all probe pixels reach the
+network). Logs, curves, nsys: `results/a100v3_3228071/`.
+
+![A100 v3 curves](results/a100v3_3228071/curves.png)
+
+(The rightmost dashed orange curve is `pixelsfull-sync`; same scores as
+`pixels-sync`, later in wall time.)
+
+| run | steps | wall s | steps/s | score ≥ 400 | score ≥ 800 | final train score |
+|---|---:|---:|---:|---:|---:|---:|
+| stock, async (2 seeds) | 55M | 9.4–11.9 | 5.0–6.1M | 7.0–9.9 s | 8.9–11.7 s / 52–54M | 835–848 |
+| **pixels, async (2 seeds)** | 200M | 260–271 | 739–771k | 18.2–25.5 s / 15–22M | **68–103 s / 57–70M** | **862–864** (max 864) |
+| pixels, sync, dirty render | 20M | 32.7 | 617k | 23.5 s / 14.3M | never (20M) | 488.5 |
+| pixels, sync, full render | 20M | 77.3 | 260k | 58.7 s / 14.3M | never (20M) | 488.5 |
+
+- **The pixel baseline now learns Breakout.** Both seeds reach ≥ 862 of 864.
+  Per agent step it learns *faster* than the state-obs reference early on
+  (score 400 at 15–22M steps vs 41–43M), with hyperparameters tuned for state
+  obs. In wall time it is 7–9× slower to score 800 (68–103 s vs 9–12 s).
+- **Dirty-region rendering: 2.36× less wall time, identical learning.** Same
+  node, seed and code except `-DBPX_FULL_RENDER`: 20M serial steps take 32.7 s
+  instead of 77.3 s, and the two runs log the same scores at the same steps
+  (the frames are byte-identical, so training is too). Time to score 400:
+  23.5 s vs 58.7 s.
+- **Env threads no longer matter:** 4 / 8 / 15 threads give 556k / 632k / 529k
+  steps/s (10M serial, one seed each).
+- **Proposed target score for the follow-up comparisons: 800** (93% of max;
+  both seeds reach it, the noisy plateau region starts above it). To be fixed
+  before any arm runs, with more seeds.
+
+### Where the time goes now (serial run, 1.63 µs per agent step)
+
+| stage | share | µs/step | before (job 3226852, v1 + full render) |
+|---|---:|---:|---:|
+| CPU env (sim + dirty render) | 22% | 0.36 | 35% (1.48 µs) |
+| policy inference | 14% | 0.24 | 14% (0.60 µs) |
+| **host→device copy** | **29%** | **0.48** | 10% (0.41 µs) |
+| PPO update | 33% | 0.53 | 40% (1.71 µs) |
+
+- GPU kernel time for an 8M-step capture fell from 19.2 s to 6.5 s. The
+  encoder's data-movement kernels are now 40% of kernel time (was 70%) and the
+  GEMMs 46%.
+- **The observation copy is now the largest rollout cost**: 4096 × 5,280 B per
+  step, 3.8 s of H2D in the 8M-step capture (~11 GB/s). It did not get slower;
+  everything around it got faster.
+
+### What this means for "render less"
+
+Rendering is no longer where the time goes: dirty-region rendering already
+removed most of it without changing a single observation byte. A direct-crop
+renderer can therefore save little *render* time. What crops and lower
+resolutions can still save is **bytes copied to the GPU and encoder work**,
+the two largest remaining costs. Next levers, cheapest first:
+
+1. **Dirty-tile transfer** (keep a persistent device-side frame and upload only
+   changed windows; the dirty renderer already knows them). Byte-identical
+   observations, so a pure systems win, like dirty rendering.
+2. Fused implicit-GEMM convs (no im2col buffers) for the encoder.
+3. Then the observation-changing arms (low-res, crop + periphery) at an equal
+   pixel budget, against target 800, charging all extra passes to each arm.
 
 ## Correction (2026-12-13): the smoke-run encoder could not see the paddle
 
