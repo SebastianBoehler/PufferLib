@@ -100,6 +100,14 @@ struct Env {
     unsigned char hit_brick;
     int continuous;
     unsigned int rng;
+#ifdef BREAKOUT_PIXELS
+    // Dirty-region render cache (breakout_pixels.h): the state the frame at
+    // bpx_dst currently shows. Zeroed env => first render is a full render.
+    unsigned char* bpx_dst;
+    int bpx_valid;
+    float bpx_ball[4], bpx_pad[4];
+    unsigned char bpx_alive[256];
+#endif
 };
 
 void init(Breakout* env);
@@ -186,7 +194,7 @@ void add_log(Breakout* env) {
 #ifdef BREAKOUT_PIXELS
 #include "breakout_pixels.h"
 void compute_observations(Breakout* env) {
-    bpx_render(env, env->agents[0].observations);
+    bpx_render_dirty(env, env->agents[0].observations);
 }
 #else
 void compute_observations(Breakout* env) {

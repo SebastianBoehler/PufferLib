@@ -3,7 +3,8 @@
 #   1. stock build unchanged: preprocessed breakout.h identical to the pinned commit
 #   2. sim parity: pixel build replays the stock build's scripted action trace
 #   3. frame checks: coverage, layout, resets, crop==direct window, reference
-#   4. single-thread microbench: stock vs pixel puf_step, render alone
+#   4. single-thread microbench: stock vs pixel puf_step (full and dirty-region
+#      rendering), full render alone
 # Usage: research/render_less/tests/run_parity.sh [OUT_DIR]   (run from repo root)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
@@ -61,11 +62,14 @@ $CC "${OPT[@]}" "${INC[@]}" research/render_less/tests/parity.c $RL/lib/librayli
     -o "$OUT/build/parity_stock"
 $CC "${OPT[@]}" "${INC[@]}" -DBREAKOUT_PIXELS research/render_less/tests/parity.c \
     $RL/lib/libraylib.a "${LD[@]}" -lm -o "$OUT/build/parity_pixels"
+$CC "${OPT[@]}" "${INC[@]}" -DBREAKOUT_PIXELS -DBPX_FULL_RENDER research/render_less/tests/parity.c \
+    $RL/lib/libraylib.a "${LD[@]}" -lm -o "$OUT/build/parity_pixels_full"
 "$OUT/build/parity_stock" record "$OUT/build/trace.bin"
 "$OUT/build/parity_pixels" replay "$OUT/build/trace.bin" "$OUT/frames"
 echo
 echo "## 4. single-thread microbench (256 envs x 4000 steps after 200 warm-up)"
 "$OUT/build/parity_stock" bench
+"$OUT/build/parity_pixels_full" bench
 "$OUT/build/parity_pixels" bench
 } 2>&1 | tee "$OUT/parity.log"
 rm -f "$OUT/build/trace.bin"

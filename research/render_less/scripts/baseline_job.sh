@@ -9,7 +9,8 @@
 #
 # Steps (all on the same GPU/CPU allocation):
 #   0. hardware/software record
-#   1. build stock (state obs) and pixel binaries from the same tree
+#   1. build stock (state obs) and pixel binaries (dirty-region and always-full
+#      renderer) from the same tree
 #   2. CPU parity suite (sim parity, frame checks, microbench) on this node
 #   3. training: stock state-obs reference, pixel baseline (async=1, stock hypers)
 #   4. serial (async=0) runs of both, for a non-overlapping time breakdown
@@ -74,10 +75,12 @@ log "build start"
 t0=$(date +%s)
 build stock & p1=$!
 build pixels -DBREAKOUT_PIXELS & p2=$!
+build pixels_full -DBREAKOUT_PIXELS -DBPX_FULL_RENDER & p3=$!
 wait $p1 || { log "stock build FAILED"; tail -30 "$OUT/build_stock.log"; exit 1; }
 wait $p2 || { log "pixel build FAILED"; tail -30 "$OUT/build_pixels.log"; exit 1; }
+wait $p3 || { log "pixel full-render build FAILED"; tail -30 "$OUT/build_pixels_full.log"; exit 1; }
 log "build ok in $(( $(date +%s) - t0 ))s"
-sha256sum puffer_stock puffer_pixels > "$OUT/build-sha256.txt"
+sha256sum puffer_stock puffer_pixels puffer_pixels_full > "$OUT/build-sha256.txt"
 
 # 2. CPU parity on this node
 log "parity suite"
@@ -140,6 +143,9 @@ done
 first=$(echo $SEEDS | awk '{print $1}')
 [ "${STOCK_RUNS:-1}" = 1 ] && train puffer_stock "stock-sync-s$first" 20000000 0 "$first"
 train puffer_pixels "pixels-sync-s$first" 20000000 0 "$first"
+# Same run with the always-full renderer (byte-identical frames): isolates the
+# wall-time effect of dirty-region rendering.
+train puffer_pixels_full "pixelsfull-sync-s$first" 20000000 0 "$first"
 # CPU sensitivity: env workers vs. wall time (serial mode, short).
 for th in ${THREAD_SWEEP-4 8 15}; do
     train puffer_pixels "pixels-sync-th$th-s$first" 10000000 0 "$first" --vec.num_threads="$th"

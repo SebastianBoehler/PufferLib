@@ -32,6 +32,7 @@ run() {  # label cap name src flags...
     run 80 enc_v2_fp32_sm80 "$ENC" -DBREAKOUT_PIXELS -DPRECISION_FLOAT
     run 80 enc_v1_sm80 "$ENC" -DBREAKOUT_PIXELS "${V1[@]}"
     run 75 pixels_sm75 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DPRECISION_FLOAT
+    run 80 pixels_full_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT -DBREAKOUT_PIXELS -DBPX_FULL_RENDER
     run 80 stock_sm80 src/pufferl.cu -DPUFFERLIB_BUILD_MAIN -DPUFFER_BREAKOUT
     echo "RESULT: $([ $fail = 0 ] && echo PASS || echo FAIL)"
 } 2>&1 | tee "$OUT/compile_check.log"

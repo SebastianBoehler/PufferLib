@@ -6,7 +6,9 @@
 //           matches bit for bit, then checks the frame (coverage, layout, resets,
 //           reference supersampler, crop == direct-window render).
 // Also a single-thread microbenchmark of puf_step (sim + obs write), and, in
-// the pixel build, of the render alone.
+// the pixel build, of the full render alone. The pixel build renders
+// incrementally (dirty regions) unless built with -DBPX_FULL_RENDER; replay
+// checks every step's incremental frame against a stateless full render.
 //
 // Usage: parity record <trace> | parity replay <trace> <frame_dir> | parity bench
 #include <stdint.h>
@@ -211,6 +213,7 @@ static int replay(const char* path, const char* frame_dir) {
     long state_mismatch = 0, first_bad = -1, reset_checked = 0, reset_bad = 0;
     long cover_bad = 0, layout_checked = 0, layout_bad = 0;
     long crop_checked = 0, crop_bad = 0;
+    long dirty_checked = 0, dirty_bad = 0, dirty_first_bad = -1;
     long ref_frames = 0, ref_px_diff1 = 0, ref_px_diff8 = 0;
     double ref_abs_sum = 0;
     int ref_max = 0;
@@ -238,6 +241,14 @@ static int replay(const char* path, const char* frame_dir) {
             if (memcmp(&got, &want, sizeof(got)) != 0) {
                 if (first_bad < 0) first_bad = (long)t * NUM_ENVS + i;
                 state_mismatch++;
+            }
+            // 0) every step: the incrementally (dirty-region) updated obs equals
+            // a stateless full render of the same state, byte for byte.
+            bpx_render(e, a);
+            dirty_checked++;
+            if (memcmp(a, s[i].obs, OBS_SIZE) != 0) {
+                if (dirty_first_bad < 0) dirty_first_bad = (long)t * NUM_ENVS + i;
+                dirty_bad++;
             }
             if (s[i].terminal > 0) {
                 // Stock Breakout resets inside the frameskip loop and keeps
@@ -334,6 +345,13 @@ static int replay(const char* path, const char* frame_dir) {
         state_mismatch, (long)NUM_ENVS * NUM_STEPS, first_bad);
     printf("initial frames: %ld/%d differ from the reference post-reset frame\n",
         init_bad, NUM_ENVS);
+#ifdef BPX_FULL_RENDER
+    printf("dirty==full render: n/a (BPX_FULL_RENDER build), %ld/%ld frames differ\n",
+        dirty_bad, dirty_checked);
+#else
+    printf("dirty==full render: %ld/%ld frames differ (first at %ld)\n",
+        dirty_bad, dirty_checked, dirty_first_bad);
+#endif
     printf("terminal->reset: %ld/%ld fail (state reset + brick band == reset frame)\n",
         reset_bad, reset_checked);
     printf("write coverage: %ld sampled frames depend on prior buffer contents\n", cover_bad);
@@ -350,7 +368,7 @@ static int replay(const char* path, const char* frame_dir) {
     int ref_ok = ref_frames > 0 && ref_max <= 3 && ref_mean < 0.05;
     printf("reference tolerance (max<=3, mean<0.05): %s\n", ref_ok ? "ok" : "FAIL");
     int ok = state_mismatch == 0 && init_bad == 0 && reset_bad == 0 && cover_bad == 0
-        && layout_bad == 0 && crop_bad == 0 && ref_ok;
+        && layout_bad == 0 && crop_bad == 0 && ref_ok && dirty_bad == 0;
     printf("RESULT: %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 2;
 }
@@ -378,7 +396,11 @@ static int bench(void) {
     double dt = now_s() - t0;
     double ns_step = dt * 1e9 / ((double)n * steps);
 #ifdef BREAKOUT_PIXELS
-    const char* mode = "pixels";
+#ifdef BPX_FULL_RENDER
+    const char* mode = "pixels-full";
+#else
+    const char* mode = "pixels-dirty";
+#endif
     double t1 = now_s();
     for (int t = 0; t < steps; t++)
         for (int i = 0; i < n; i++) bpx_render(&s[i].env, s[i].obs);
@@ -390,9 +412,17 @@ static int bench(void) {
         for (int i = 0; i < n; i++) compute_observations(&s[i].env);
     double ns_render = (now_s() - t1) * 1e9 / ((double)n * steps);
 #endif
+#if defined(BREAKOUT_PIXELS) && !defined(BPX_FULL_RENDER)
+    // puf_step renders incrementally here; the timed loop above is a full
+    // render, so sim + dirty render = puf_step (compare with pixels-full).
+    printf("bench[%s]: obs_bytes=%zu  puf_step=%.1f ns/agent-step (frameskip %d)  "
+        "full_render_only=%.1f ns\n", mode, OBS_SIZE * sizeof(obs_t),
+        ns_step, s[0].env.frameskip, ns_render);
+#else
     printf("bench[%s]: obs_bytes=%zu  puf_step=%.1f ns/agent-step (frameskip %d)  "
         "obs_write_only=%.1f ns  => sim~%.1f ns\n", mode, OBS_SIZE * sizeof(obs_t),
         ns_step, s[0].env.frameskip, ns_render, ns_step - ns_render);
+#endif
     return 0;
 }
 
