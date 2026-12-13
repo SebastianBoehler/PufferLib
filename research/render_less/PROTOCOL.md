@@ -255,6 +255,17 @@ ours are not comparable as published. Two steps:
    build's states, rewards and frames match FlashRL's own CPU build of the
    header on a replayed random trace.
 
+**Breakout screen result (job 3229867, seeds 2-4, recorded before the
+confirmation runs).** Every candidate reached 800 on 3/3 seeds at 55M; at
+35.5M none did (best 2/3). Medians at 55M: stockcu-c1 1.30 s, c2 1.46 s,
+c3 1.07 s; pixelscu16-c1 2.77 s, c2 3.18 s, c3 2.89 s. Picks:
+`stockcu-c3` and `pixelscu16-c1`, horizon 55M. They run on seeds 73-77 at
+both horizons, async 0, and, because both Breakout arms' steps/s rose with
+async 1 in the profile (jobs 3229808/3229809), again with async 1 as their own
+rows. These runs use the default W2^T smem stage in the fused backward
+(commit 29d7c4cf); its gradients match the screen's kernel bit for bit in the
+encoder gate, so only the pixel arm's speed changes.
+
 ## Amendment 11 (2026-12-14, Atari Pong tuning for the FlashRL head-to-head, before the sweeps)
 
 Smoke job 3229838: our GPU build of FlashRL's Atari Pong header is
