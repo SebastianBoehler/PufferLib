@@ -1,7 +1,9 @@
 # Milestone 1: dense pixel baseline, run log and profile
 
 Status (2026-12-13): **best matched result: next section** (jobs 3228258,
-3228331, 3228337); Pong as the second task after it. First matched comparison was A100 job 3228258, under
+3228331, 3228337, tuned: 3228506); Pong as the second task after it.
+Best pixel policy so far: **5.0 s vs 1.8 s for stock (2.8×)**, after a
+Protein sweep of the pixel arm's hyperparameters. First matched comparison was A100 job 3228258, under
 [PROTOCOL.md](PROTOCOL.md): time to eval score ≥ 800 on held-out episodes,
 matched LR horizons, 5 paired seeds, GPU env for every arm. Older sections
 below use training-dashboard crossings and unmatched horizons; they are
@@ -28,8 +30,23 @@ medians: `results/*ttt*/ttt.md`.
 | patch 8×8, scale 6 | 55×96 | 0.13M | 3.3M | 200M | 3/5 | 37.7 s | 120.6M |
 | patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 100M | 3/5 | 16.7 s | 76.0M |
 | patch 8×8, scale 8 | 42×72 | 0.07M | 5.1M | 200M | 5/5 | 22.8 s | 115.3M |
+| stock, swept config | – | – | 33M | 70M | 3/5 | 1.8 s | 52.4M |
+| **CNN, scale 12, swept config** | 28×48 | 0.17M | 4.3M | 35M | 5/5 | **5.0 s** | 21.0M |
 
-- **Best pixel policy: 12.8 s, 7× stock** (CNN on a 28×48 frame), down from
+Swept rows: job 3228506 (A100, same protocol, horizon grid plus each pick's
+own horizon; amendment 3). The pixel arm's picked config (lr 0.027,
+gae_lambda 0.95, gamma 0.97, replay_ratio 1.6, minibatch 65536,
+`configs/pixelscu12-tuned.args`) reaches 800 on all 5 held-out seeds in
+4.3-5.6 s at every horizon tried (median 5.0-6.2 s), at the same 4.3M steps/s:
+the gain is sample efficiency, 21M steps instead of 51M, now fewer than
+stock's 52M. Stock's pick (1.5 s on its one sweep seed) did not transfer: 3/5
+at best, so stock's best stays its default config at 1.8 s. The selection rule
+(fastest single-seed trial over 820) is noisy; it worked for pixels, not for
+stock, and stock may have a faster config the sweep did not find.
+
+- **Best pixel policy: 5.0 s, 2.8× stock, after the sweep** (12.8 s, 7×, at
+  stock's hyperparameters). The rest of this list is about untuned arms.
+- Untuned: **12.8 s, 7× stock** (CNN on a 28×48 frame), down from
   28.7 s for the default 55×96 frame. Rendering fewer pixels is what helped,
   but only once the horizon matched the lower sample efficiency at 28×48.
 - **The cheap patch encoder doesn't win here.** FlashRL-style patch geometry
@@ -39,10 +56,8 @@ medians: `results/*ttt*/ttt.md`.
   their cost on this task at stock hyperparameters.
 - Steps to target: pixel CNNs need as few steps as stock (31–51M vs 52M). The
   remaining gap is throughput: 4.5M vs 29M steps/s at scale 12.
-- Hyperparameters here are stock's. Protein sweep (job 3228394, amendment 3):
-  fastest trial with training score ≥ 820 is 1.5 s for stock and 8.2 s for
-  scale 12 (one seed, training score). The held-out 5-seed test of both picks
-  is job 3228506.
+- Untuned rows use stock's hyperparameters. Sweep: job 3228394 (150 trials
+  per arm); held-out test of the picks: job 3228506 (rows above).
 
 ## Second task: Pong (jobs 3228407, 3228424; PROTOCOL.md amendment 4)
 
