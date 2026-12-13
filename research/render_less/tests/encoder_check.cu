@@ -245,12 +245,15 @@ static int check() {
     fails += nz < B * HID / 8;
 
     // Coverage: a single-pixel change anywhere in the frame must reach mm1.
-    // Probe the four corners, the paddle rows (52-53) and the right edge.
+    // Probe the four corners, the paddle rows (source y 312-319, the rows the
+    // first encoder missed) and the right and bottom edges, at any BPX_SCALE.
     int probes[][2] = {{0, 0}, {0, BPX_W - 1}, {BPX_H - 1, 0}, {BPX_H - 1, BPX_W - 1},
-                       {52, 48}, {53, 10}, {30, BPX_W - 1}, {54, 93}};
+                       {312 / BPX_SCALE, BPX_W / 2}, {319 / BPX_SCALE, BPX_W / 10},
+                       {BPX_H / 2, BPX_W - 1}, {BPX_H - 1, BPX_W - 3}};
     long n1 = (long)B * BPXE_C1_SPATIAL * BPXE_C1_OC;
     int unseen = 0;
     for (auto& pr : probes) {
+        assert(pr[0] >= 0 && pr[0] < BPX_H && pr[1] >= 0 && pr[1] < BPX_W);
         std::vector<float> x0(F, 19.0f), xp(F, 19.0f);
         xp[pr[0] * BPX_W + pr[1]] = 255.0f;
         double diff = 0;
