@@ -100,8 +100,14 @@ static double relerr(const std::vector<double>& got, const std::vector<double>& 
     return den > 0 ? num / den : num;
 }
 
+static double cosine(const std::vector<double>& a, const std::vector<double>& b) {
+    double ab = 0, aa = 0, bb = 0;
+    for (size_t i = 0; i < a.size(); i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+    return (aa > 0 && bb > 0) ? ab / sqrt(aa * bb) : (aa == bb ? 1.0 : 0.0);
+}
+
 static int check() {
-    const int B = 6;
+    const int B = 16;
     Enc E;
     enc_create(&E, B, 1234);
     const int F = BPX_W * BPX_H;
@@ -137,10 +143,15 @@ static int check() {
     std::vector<double> dW2 = d2h(E.a->conv2_wgrad.data, OC2 * 256);
     std::vector<double> dP = d2h(E.a->proj_wgrad.data, (long)HID * BPXE_FLAT);
 
-    // CPU reference, double precision, on the same (rounded) inputs/weights.
+    // CPU reference in double precision on the same (rounded) inputs and
+    // weights, rounding to precision_t wherever the GPU stores a value: the
+    // scaled input (im2col), each GEMM output, and the col2im sum. Accumulation
+    // inside each sum is exact here vs fp32 on the GPU. Applies to v1 and v2.
+    auto rp = [](double v) { return (double)to_float(from_float((float)v)); };
     std::vector<double> a1(B * OH1 * OW1 * OC1), a2(B * BPXE_FLAT), yr(B * HID);
     auto X = [&](int b, int r, int c) {
-        return (r < BPX_H && c < BPX_W) ? xin[(long)b * F + r * BPX_W + c] / 255.0 : 0.0;
+        if (r >= BPX_H || c >= BPX_W) return 0.0;
+        return rp((float)xin[(long)b * F + r * BPX_W + c] * (1.0f / 255.0f));
     };
     auto A1 = [&](int b, int r, int c, int k) -> double& {
         return a1[((b * OH1 + r) * OW1 + c) * OC1 + k];
@@ -153,7 +164,7 @@ static int check() {
                     for (int kh = 0; kh < 8; kh++)
                         for (int kw = 0; kw < 8; kw++)
                             s += W1[oc * 64 + kh * 8 + kw] * X(b, oh * 4 + kh, ow * 4 + kw);
-                    A1(b, oh, ow, oc) = fmax(0.0, s);
+                    A1(b, oh, ow, oc) = fmax(0.0, rp(s));
                 }
     for (int b = 0; b < B; b++)
         for (int oh = 0; oh < OH2; oh++)
@@ -165,17 +176,18 @@ static int check() {
                             for (int ic = 0; ic < OC1; ic++)
                                 s += W2[oc * 256 + c2col(kh, kw, ic)]
                                     * A1(b, oh * 2 + kh, ow * 2 + kw, ic);
-                    a2[(long)b * BPXE_FLAT + flatidx(oh, ow, oc)] = fmax(0.0, s);
+                    a2[(long)b * BPXE_FLAT + flatidx(oh, ow, oc)] = fmax(0.0, rp(s));
                 }
     for (int b = 0; b < B; b++)
         for (int h = 0; h < HID; h++) {
             double s = 0;
             for (int f = 0; f < BPXE_FLAT; f++) s += P[(long)h * BPXE_FLAT + f] * a2[(long)b * BPXE_FLAT + f];
-            yr[b * HID + h] = fmax(0.0, s);
+            yr[b * HID + h] = fmax(0.0, rp(s));
         }
     // backward
     std::vector<double> go(B * HID), dPr((long)HID * BPXE_FLAT, 0), ga2(B * BPXE_FLAT, 0);
-    std::vector<double> dW2r(OC2 * 256, 0), ga1(a1.size(), 0), dW1r(OC1 * 64, 0);
+    std::vector<double> dW2r(OC2 * 256, 0), dW1r(OC1 * 64, 0);
+    std::vector<double> gcol2((long)B * OH2 * OW2 * 256, 0), ga1(a1.size(), 0);
     for (int i = 0; i < B * HID; i++) go[i] = yr[i] > 0 ? gin[i] : 0.0;
     for (int b = 0; b < B; b++)
         for (int h = 0; h < HID; h++)
@@ -183,23 +195,38 @@ static int check() {
                 dPr[(long)h * BPXE_FLAT + f] += go[b * HID + h] * a2[(long)b * BPXE_FLAT + f];
                 ga2[(long)b * BPXE_FLAT + f] += go[b * HID + h] * P[(long)h * BPXE_FLAT + f];
             }
-    for (int i = 0; i < B * BPXE_FLAT; i++) if (a2[i] <= 0) ga2[i] = 0;
+    for (auto& v : dPr) v = rp(v);
+    for (int i = 0; i < B * BPXE_FLAT; i++) ga2[i] = a2[i] > 0 ? rp(ga2[i]) : 0.0;
+    // gcol2[b, (oh, ow), col] = sum_oc ga2 * W2[oc, col]; dW2 = sum ga2 * col2
     for (int b = 0; b < B; b++)
         for (int oh = 0; oh < OH2; oh++)
             for (int ow = 0; ow < OW2; ow++)
                 for (int oc = 0; oc < OC2; oc++) {
                     double gv = ga2[(long)b * BPXE_FLAT + flatidx(oh, ow, oc)];
                     if (gv == 0) continue;
+                    double* gc = &gcol2[((long)b * OH2 * OW2 + oh * OW2 + ow) * 256];
                     for (int kh = 0; kh < 4; kh++)
                         for (int kw = 0; kw < 4; kw++)
                             for (int ic = 0; ic < OC1; ic++) {
                                 int col = c2col(kh, kw, ic);
                                 dW2r[oc * 256 + col] += gv * A1(b, oh * 2 + kh, ow * 2 + kw, ic);
-                                ga1[((b * OH1 + oh * 2 + kh) * OW1 + ow * 2 + kw) * OC1 + ic]
-                                    += gv * W2[oc * 256 + col];
+                                gc[col] += gv * W2[oc * 256 + col];
                             }
                 }
-    for (size_t i = 0; i < a1.size(); i++) if (a1[i] <= 0) ga1[i] = 0;
+    for (auto& v : dW2r) v = rp(v);
+    for (auto& v : gcol2) v = rp(v);
+    // col2im (sum over covering windows, rounded once), then conv1 ReLU mask
+    for (int b = 0; b < B; b++)
+        for (int oh = 0; oh < OH2; oh++)
+            for (int ow = 0; ow < OW2; ow++) {
+                const double* gc = &gcol2[((long)b * OH2 * OW2 + oh * OW2 + ow) * 256];
+                for (int kh = 0; kh < 4; kh++)
+                    for (int kw = 0; kw < 4; kw++)
+                        for (int ic = 0; ic < OC1; ic++)
+                            ga1[((b * OH1 + oh * 2 + kh) * OW1 + ow * 2 + kw) * OC1 + ic]
+                                += gc[c2col(kh, kw, ic)];
+            }
+    for (size_t i = 0; i < a1.size(); i++) ga1[i] = a1[i] > 0 ? rp(ga1[i]) : 0.0;
     for (int b = 0; b < B; b++)
         for (int oh = 0; oh < OH1; oh++)
             for (int ow = 0; ow < OW1; ow++)
@@ -210,13 +237,18 @@ static int check() {
                         for (int kw = 0; kw < 8; kw++)
                             dW1r[oc * 64 + kh * 8 + kw] += gv * X(b, oh * 4 + kh, ow * 4 + kw);
                 }
+    for (auto& v : dW1r) v = rp(v);
 
 #ifdef PRECISION_FLOAT
-    const double tol = 1e-4;
+    const double tol = 1e-4, cos_min = 0.999999;
 #else
-    const double tol = 3e-2;  // bf16 activations/weights, fp32 accumulate
+    // Remaining bf16 differences: a stored value can round one ulp (2^-8)
+    // differently when fp32 accumulation order differs, and that can flip a
+    // ReLU near zero.
+    const double tol = 2e-2, cos_min = 0.999;
 #endif
     double e_y = relerr(y, yr), e1 = relerr(dW1, dW1r), e2 = relerr(dW2, dW2r), ep = relerr(dP, dPr);
+    double c_y = cosine(y, yr), c1 = cosine(dW1, dW1r), c2 = cosine(dW2, dW2r), cp = cosine(dP, dPr);
     int fails = 0;
     printf("check[%s,%s] B=%d max|err|/max|ref|: out %.2e  dW1 %.2e  dW2 %.2e  dProj %.2e  (tol %.0e)\n",
 #ifdef BPX_LAYOUT_V1
@@ -225,7 +257,10 @@ static int check() {
         "v2",
 #endif
         USE_BF16 ? "bf16" : "fp32", B, e_y, e1, e2, ep, tol);
+    printf("check: cosine(GPU, ref): out %.7f  dW1 %.7f  dW2 %.7f  dProj %.7f  (min %g)\n",
+        c_y, c1, c2, cp, cos_min);
     for (double e : {e_y, e1, e2, ep}) fails += !(e < tol);
+    for (double c : {c_y, c1, c2, cp}) fails += !(c > cos_min);
     // Sanity: reference outputs are not all zero (dead ReLUs would hide bugs).
     int nz = 0;
     for (double v : yr) nz += v > 0;
