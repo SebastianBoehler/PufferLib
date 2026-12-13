@@ -1,0 +1,17 @@
+# Overflow check (not a tuned arm): pongpxcu16-c3 at 8192 agents x 256 horizon,
+# T*B*obs = 2.68e9 > 2^31: the size at which sweep trials scored -21 before the transpose fix.
+--policy.hidden_size=64
+--policy.num_layers=1.9780252
+--train.clip_coef=0.415218145
+--train.ent_coef=0.000425414066
+--train.gae_lambda=0.995000005
+--train.gamma=0.930030644
+--train.learning_rate=0.0476478823
+--train.max_grad_norm=0.100000001
+--train.minibatch_size=16384
+--train.momentum=0.5
+--train.replay_ratio=4
+--train.vf_clip_coef=5
+--train.vf_coef=5
+--train.horizon=256
+--vec.total_agents=8192
