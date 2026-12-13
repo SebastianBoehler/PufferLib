@@ -1,0 +1,112 @@
+[2026-12-13T18:42:17Z] build start
+[2026-12-13T18:42:25Z] build ok
+pongcu-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongcu-c3: ## 2. sim parity and frame checks
+pongcu-c3: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongcu-c3: RESULT: PASS
+pongcu-c3: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongcu-c3: gpu==cpu obs: 0/1280000 obs differ from the CPU float obs rounded to bf16
+pongcu-c3: gpu==cpu logs: 0/64 envs differ
+pongcu-c3: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongcu-c3: RESULT: PASS
+pongcu-c3: bench: 1024 envs, 15.04 us/step, 14.68 ns/env-step (obs 8 bf16)
+pongcu-c3: bench: 4096 envs, 15.24 us/step, 3.72 ns/env-step (obs 8 bf16)
+pongpxcu16-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16-c3: ## 2. sim parity and frame checks
+pongpxcu16-c3: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongpxcu16-c3: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16-c3: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16-c3: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16-c3: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongpxcu16-c3: gpu==cpu frames: 0/1280064 frames differ, 0 non-integer or out-of-range values (34x40, PPX_SCALE 16)
+pongpxcu16-c3: gpu==cpu logs: 0/64 envs differ
+pongpxcu16-c3: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: bench: 1024 envs, 28.56 us/step, 27.89 ns/env-step (obs 1360 bf16)
+pongpxcu16-c3: bench: 4096 envs, 53.11 us/step, 12.97 ns/env-step (obs 1360 bf16)
+pongpxcu16-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16-c3: ## 2. sim parity and frame checks
+pongpxcu16-c3: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16-c3: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16-c3: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16-c3: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpxcu16-c3: bench[stock]: obs_bytes=32  puf_step=172.3 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+pongpxcu16-c3: bench[pixels]: obs_bytes=1360  puf_step=501.2 ns/agent-step (frameskip 8)  obs_write_only=338.5 ns
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: check: repeat forward+backward bit-identical
+pongpxcu16-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16-c3: check: 258/512 reference outputs > 0
+pongpxcu16-c3: check: repeat forward+backward bit-identical
+pongpxcu16-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16-c3: check: 284/544 reference outputs > 0
+pongpxcu16-c3: RESULT: PASS
+[2026-12-13T18:43:31Z] pongcu-c3: total_agents=1024 horizon=32 checkpoint every 4 epochs
+[2026-12-13T18:43:31Z] pongpxcu16-c3: total_agents=2048 horizon=128 checkpoint every 1 epochs
+[2026-12-13T18:43:31Z] train pongcu-c3-h5M-s73
+pongcu-c3-h5M-s73 rc=0 wall_s=1.4
+[2026-12-13T18:43:32Z] train pongpxcu16-c3-h5M-s73
+pongpxcu16-c3-h5M-s73 rc=0 wall_s=2.9
+[2026-12-13T18:43:35Z] train pongcu-c3-h10M-s73
+pongcu-c3-h10M-s73 rc=0 wall_s=1.7
+[2026-12-13T18:43:37Z] train pongpxcu16-c3-h10M-s73
+pongpxcu16-c3-h10M-s73 rc=0 wall_s=5.2
+[2026-12-13T18:43:42Z] train pongcu-c3-h5M-s74
+pongcu-c3-h5M-s74 rc=0 wall_s=1.7
+[2026-12-13T18:43:44Z] train pongpxcu16-c3-h5M-s74
+pongpxcu16-c3-h5M-s74 rc=0 wall_s=3.4
+[2026-12-13T18:43:47Z] train pongcu-c3-h10M-s74
+pongcu-c3-h10M-s74 rc=0 wall_s=1.6
+[2026-12-13T18:43:49Z] train pongpxcu16-c3-h10M-s74
+pongpxcu16-c3-h10M-s74 rc=0 wall_s=5.0
+[2026-12-13T18:43:54Z] train pongcu-c3-h5M-s75
+pongcu-c3-h5M-s75 rc=0 wall_s=1.3
+[2026-12-13T18:43:55Z] train pongpxcu16-c3-h5M-s75
+pongpxcu16-c3-h5M-s75 rc=0 wall_s=2.9
+[2026-12-13T18:43:58Z] train pongcu-c3-h10M-s75
+pongcu-c3-h10M-s75 rc=0 wall_s=1.7
+[2026-12-13T18:44:00Z] train pongpxcu16-c3-h10M-s75
+pongpxcu16-c3-h10M-s75 rc=0 wall_s=4.7
+[2026-12-13T18:44:04Z] train pongcu-c3-h5M-s76
+pongcu-c3-h5M-s76 rc=0 wall_s=1.2
+[2026-12-13T18:44:06Z] train pongpxcu16-c3-h5M-s76
+pongpxcu16-c3-h5M-s76 rc=0 wall_s=2.9
+[2026-12-13T18:44:08Z] train pongcu-c3-h10M-s76
+pongcu-c3-h10M-s76 rc=0 wall_s=2.0
+[2026-12-13T18:44:10Z] train pongpxcu16-c3-h10M-s76
+pongpxcu16-c3-h10M-s76 rc=0 wall_s=4.7
+[2026-12-13T18:44:15Z] train pongcu-c3-h5M-s77
+pongcu-c3-h5M-s77 rc=0 wall_s=1.4
+[2026-12-13T18:44:17Z] train pongpxcu16-c3-h5M-s77
+pongpxcu16-c3-h5M-s77 rc=0 wall_s=3.1
+[2026-12-13T18:44:20Z] train pongcu-c3-h10M-s77
+pongcu-c3-h10M-s77 rc=0 wall_s=1.7
+[2026-12-13T18:44:21Z] train pongpxcu16-c3-h10M-s77
+pongpxcu16-c3-h10M-s77 rc=0 wall_s=4.8
+[2026-12-13T18:44:26Z] eval pongcu-c3-h5M-s73 (38 checkpoints)
+[2026-12-13T18:44:31Z] eval pongpxcu16-c3-h5M-s73 (19 checkpoints)
+[2026-12-13T18:44:39Z] eval pongcu-c3-h10M-s73 (77 checkpoints)
+[2026-12-13T18:44:56Z] eval pongpxcu16-c3-h10M-s73 (38 checkpoints)
+[2026-12-13T18:45:03Z] eval pongcu-c3-h5M-s74 (38 checkpoints)
+[2026-12-13T18:45:15Z] eval pongpxcu16-c3-h5M-s74 (19 checkpoints)
+[2026-12-13T18:45:23Z] eval pongcu-c3-h10M-s74 (77 checkpoints)
+[2026-12-13T18:45:36Z] eval pongpxcu16-c3-h10M-s74 (38 checkpoints)
+[2026-12-13T18:45:45Z] eval pongcu-c3-h5M-s75 (38 checkpoints)
+[2026-12-13T18:45:56Z] eval pongpxcu16-c3-h5M-s75 (19 checkpoints)
+[2026-12-13T18:46:02Z] eval pongcu-c3-h10M-s75 (77 checkpoints)
+[2026-12-13T18:46:17Z] eval pongpxcu16-c3-h10M-s75 (38 checkpoints)
+[2026-12-13T18:46:28Z] eval pongcu-c3-h5M-s76 (38 checkpoints)
+[2026-12-13T18:46:32Z] eval pongpxcu16-c3-h5M-s76 (19 checkpoints)
+[2026-12-13T18:46:41Z] eval pongcu-c3-h10M-s76 (77 checkpoints)
+[2026-12-13T18:46:55Z] eval pongpxcu16-c3-h10M-s76 (38 checkpoints)
+[2026-12-13T18:47:05Z] eval pongcu-c3-h5M-s77 (38 checkpoints)
+[2026-12-13T18:47:17Z] eval pongpxcu16-c3-h5M-s77 (19 checkpoints)
+[2026-12-13T18:47:27Z] eval pongcu-c3-h10M-s77 (77 checkpoints)
+[2026-12-13T18:47:37Z] eval pongpxcu16-c3-h10M-s77 (38 checkpoints)
+[2026-12-13T18:47:47Z] done (failed=0)
