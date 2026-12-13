@@ -1,0 +1,48 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:   0%   VRAM:   0.7/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env            breakout    Evaluate        0ms   0%    Losses      -0.024    │
+│ Params            16.2K      Model         0ms   0%    policy      -0.031    │
+│ Steps            131.1K      Env           0ms   0%    value        0.003    │
+│ SPS               21.1M      Copy          0ms   0%    entropy      1.036    │
+│ Epoch                 1    Train           3ms 100%    old_kl      -0.000    │
+│ Uptime              6ms      Model         2ms  94%    kl           0.000    │
+│ To go             936ms      Misc          0ms   5%    clipfrac     0.000    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  79%   VRAM:   0.7/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env            breakout    Evaluate      275ms  50%    Losses       0.063    │
+│ Params            16.2K      Model         0ms   0%    policy      -0.000    │
+│ Steps             14.0M      Env           0ms   0%    value        0.019    │
+│ SPS               23.0M      Copy          0ms   0%    entropy      0.774    │
+│ Epoch               107    Train         267ms  49%    old_kl       0.054    │
+│ Uptime            611ms      Model       253ms  46%    kl           0.054    │
+│ To go             257ms      Misc         14ms   2%    clipfrac     0.023    │
+│                                                                              │
+│ perf                          0.017   score                        14.617    │
+│ episode_return               14.617   episode_length             1371.852    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  43%   VRAM:   0.7/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env            breakout    Evaluate      122ms  51%    Losses       0.146    │
+│ Params            16.2K      Model         0ms   0%    policy       0.003    │
+│ Steps             19.9M      Env           0ms   0%    value        0.042    │
+│ SPS               16.4M      Copy          0ms   0%    entropy      0.638    │
+│ Epoch               152    Train         113ms  48%    old_kl       0.014    │
+│ Uptime            971ms      Model       107ms  45%    kl           0.014    │
+│ To go               0ms      Misc          6ms   2%    clipfrac     0.005    │
+│                                                                              │
+│ perf                          0.370   score                       320.100    │
+│ episode_return              320.100   episode_length             6654.762    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/scratch_local/gfh527-3228560/tmp/nsys-report-c4e4.qdstrm'
+Press Ctrl-C to stop symbol files downloading
+[1/1] [0%                          ] stockcu.nsys-repProcessing events...
+[1/1] [0%                          ] stockcu.nsys-rep[1/1] [0%                          ] stockcu.nsys-rep[1/1] [6%                          ] stockcu.nsys-rep[1/1] [9%                          ] stockcu.nsys-rep[1/1] [10%                         ] stockcu.nsys-rep[1/1] [=15%                        ] stockcu.nsys-rep[1/1] [==20%                       ] stockcu.nsys-rep[1/1] [====26%                     ] stockcu.nsys-rep[1/1] [=====31%                    ] stockcu.nsys-rep[1/1] [=======37%                  ] stockcu.nsys-rep[1/1] [========42%                 ] stockcu.nsys-rep[1/1] [==========48%               ] stockcu.nsys-rep[1/1] [===========53%              ] stockcu.nsys-rep[1/1] [============55%             ] stockcu.nsys-rep[1/1] [========================100%] stockcu.nsys-rep[1/1] [========================100%] stockcu.nsys-rep
+Generated:
+	/mnt/lustre/work/gehler/gfh527/render-less/profile-8bf5d698de2d-20261213T104949Z/results/nsys/stockcu.nsys-rep
