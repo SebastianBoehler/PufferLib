@@ -211,3 +211,10 @@ tuned the same way, as Breakout was in amendment 3:
 - **Result.** The pick runs on seeds 73-77 at horizons 5M and 10M, as in
   amendment 8, with the same step spacing. Untuned (job 3229414) and tuned rows are both reported. If an
   arm has no passing trial, that is reported and it keeps its untuned row.
+
+Screen result (job 3229612, seeds 2-4, recorded before the confirmation run):
+`pongcu-c3` at 5M (3/3, median 0.17 s) and `pongpxcu16-c3` at 10M (3/3,
+median 0.85 s). The sweep's fastest pixel trial (`-c1`) reached on 0/3 seeds at
+5M and 2/3 at 10M. The confirmation job also reruns the untuned `pongcu` and
+`pongpxcu16` on the same node as a control; the registered untuned row stays
+job 3229414's (same checkpoint spacing, 131k steps).

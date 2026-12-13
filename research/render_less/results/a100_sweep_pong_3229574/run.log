@@ -1,0 +1,55 @@
+[2026-12-13T16:44:08Z] build start
+[2026-12-13T16:44:17Z] build ok
+pongcu: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongcu: ## 2. sim parity and frame checks
+pongcu: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongcu: RESULT: PASS
+pongcu: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongcu: gpu==cpu obs: 0/1280000 obs differ from the CPU float obs rounded to bf16
+pongcu: gpu==cpu logs: 0/64 envs differ
+pongcu: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongcu: RESULT: PASS
+pongcu: bench: 1024 envs, 15.36 us/step, 15.00 ns/env-step (obs 8 bf16)
+pongcu: bench: 4096 envs, 15.06 us/step, 3.68 ns/env-step (obs 8 bf16)
+pongpxcu16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16: ## 2. sim parity and frame checks
+pongpxcu16: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongpxcu16: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16: RESULT: PASS
+pongpxcu16: RESULT: PASS
+pongpxcu16: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongpxcu16: gpu==cpu frames: 0/1280064 frames differ, 0 non-integer or out-of-range values (34x40, PPX_SCALE 16)
+pongpxcu16: gpu==cpu logs: 0/64 envs differ
+pongpxcu16: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongpxcu16: RESULT: PASS
+pongpxcu16: bench: 1024 envs, 27.54 us/step, 26.89 ns/env-step (obs 1360 bf16)
+pongpxcu16: bench: 4096 envs, 49.91 us/step, 12.19 ns/env-step (obs 1360 bf16)
+pongpxcu16: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16: ## 2. sim parity and frame checks
+pongpxcu16: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16: RESULT: PASS
+pongpxcu16: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpxcu16: bench[stock]: obs_bytes=32  puf_step=174.6 ns/agent-step (frameskip 8)  obs_write_only=8.7 ns
+pongpxcu16: bench[pixels]: obs_bytes=1360  puf_step=505.8 ns/agent-step (frameskip 8)  obs_write_only=348.2 ns
+pongpxcu16: RESULT: PASS
+pongpxcu16: check: repeat forward+backward bit-identical
+pongpxcu16: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16: check: 258/512 reference outputs > 0
+pongpxcu16: check: repeat forward+backward bit-identical
+pongpxcu16: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpxcu16: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16: check: 284/544 reference outputs > 0
+pongpxcu16: RESULT: PASS
+[2026-12-13T16:45:23Z] sweep space (pong): [sweep.policy.hidden_size] [sweep.policy.num_layers] [sweep.train.clip_coef] [sweep.train.ent_coef] [sweep.train.gae_lambda] [sweep.train.gamma] [sweep.train.horizon] [sweep.train.learning_rate] [sweep.train.max_grad_norm] [sweep.train.minibatch_size] [sweep.train.momentum] [sweep.train.replay_ratio] [sweep.train.total_timesteps] [sweep.train.vf_clip_coef] [sweep.train.vf_coef] [sweep.vec.total_agents] 
+[2026-12-13T16:45:23Z] sweep pongcu (runs=150 max_cost=3)
+[2026-12-13T16:51:53Z] sweep pongcu rc=0 runs=150
+[2026-12-13T16:51:53Z] sweep pongpxcu16 (runs=150 max_cost=10)
+[2026-12-13T17:05:36Z] sweep pongpxcu16 rc=0 runs=150
+[2026-12-13T17:05:37Z] done
