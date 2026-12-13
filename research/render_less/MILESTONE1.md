@@ -44,16 +44,20 @@ games. Our runs are scored with both metrics.
 
 | trainer, obs | its metric (train mean ≥ 16) | held-out eval ≥ 16 | steps/s |
 |---|---:|---:|---:|
-| FlashRL, pixels (PatchEmbed 8×8, `run_flashrl.py`) | **1.25 s** (10/16 seeds end ≥ 16) | – | ~56M |
+| FlashRL, pixels (fixed 8×8 DCT patches, `run_flashrl.py`) | **1.25 s** (10/16 seeds end ≥ 16) | – | ~56M |
 | FlashRL, RAM (`CONFIGS['ram']`) | never (final 6.3 points, 0/16); beats the bot at 0.11 s | – | ~370M |
 | PufferLib tuned, RAM `apongcu-c2` | 1.60 s (5/5) | 1.22 s (5/5) | 13.9M |
 | PufferLib tuned, pixels `apongpxcu4-c1` | 11.77 s (5/5) | 9.60 s (5/5) | 2.1M |
 
 FlashRL learns Pong from pixels 7.7× faster than our pixel arm (9.4× on its own metric), and
 faster than our RAM arm. Its trainer runs ~27× more pixel steps per second.
-Its pixel net is a learned 8×8 patch embedding (30 patches × 8 = 240
-features) into an MLP; ours is a 2-layer CNN. Our `-DBPXE_PATCH` arm
-(patch embedding) is the matching encoder to try next on this task. The RAM
+Its pixel features are a *fixed* 8×8 DCT basis (8 coefficients per patch,
+30 patches = 240 features, `flashrl/models.py` `dct_basis`, no parameters),
+computed sparsely from a precomputed background plus the cells around ball
+and paddles, into a 128×2 MLP with no recurrence; nothing is backpropagated
+into the pixels. Ours renders every pixel and trains a 2-layer CNN. Our
+`-DBPXE_PATCH` arm is a *learned*, padded (35 patches), ReLU patch encoder, a
+different architecture. The RAM
 config's "0.09 s" in FlashRL's source matches its beat-the-bot time (ours
 0.11 s on the A100), not 16 points. FlashRL's own `train.py -c ram`
 (job 3229986, seeds 1-3) agrees with our runner: final 6.6 / 12.9 / 3.9.
