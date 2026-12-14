@@ -1,0 +1,77 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:   0%   VRAM:   0.6/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env          atari_pong    Evaluate        0ms   0%    Losses       1.079    │
+│ Params             6.5K      Model         0ms   0%    policy       0.367    │
+│ Steps            262.1K      Env           0ms   0%    value        0.178    │
+│ SPS                9.0M      Copy          0ms   0%    entropy      1.037    │
+│ Epoch                 1    Train           7ms 100%    old_kl       0.001    │
+│ Uptime             29ms      Model         7ms  98%    kl           0.001    │
+│ To go          2s 183ms      Misc          0ms   1%    clipfrac     0.000    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  76%   VRAM:   0.6/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env          atari_pong    Evaluate      414ms  73%    Losses       0.286    │
+│ Params             6.5K      Model         0ms   0%    policy      -0.003    │
+│ Steps              6.6M      Env           0ms   0%    value        0.072    │
+│ SPS               10.2M      Copy          0ms   0%    entropy      0.896    │
+│ Epoch                25    Train         151ms  26%    old_kl       0.010    │
+│ Uptime            648ms      Model       149ms  26%    kl           0.010    │
+│ To go          1s 314ms      Misc          2ms   0%    clipfrac     0.020    │
+│                                                                              │
+│ perf                          0.000   score                       -19.944    │
+│ episode_return              -19.944   episode_length             1209.770    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  75%   VRAM:   0.6/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env          atari_pong    Evaluate      423ms  73%    Losses       0.093    │
+│ Params             6.5K      Model         0ms   0%    policy       0.000    │
+│ Steps             13.1M      Env           0ms   0%    value        0.023    │
+│ SPS               10.5M      Copy          0ms   0%    entropy      0.583    │
+│ Epoch                50    Train         151ms  26%    old_kl       0.007    │
+│ Uptime         1s 271ms      Model       149ms  25%    kl           0.007    │
+│ To go             649ms      Misc          2ms   0%    clipfrac     0.015    │
+│                                                                              │
+│ perf                          0.576   score                        -0.105    │
+│ episode_return               -0.105   episode_length             6730.833    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU:  77%   VRAM:   0.6/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env          atari_pong    Evaluate      418ms  73%    Losses       0.075    │
+│ Params             6.5K      Model         0ms   0%    policy      -0.000    │
+│ Steps             19.7M      Env           0ms   0%    value        0.019    │
+│ SPS               10.6M      Copy          0ms   0%    entropy      0.548    │
+│ Epoch                75    Train         151ms  26%    old_kl       0.001    │
+│ Uptime         1s 887ms      Model       149ms  26%    kl           0.001    │
+│ To go              25ms      Misc          2ms   0%    clipfrac     0.002    │
+│                                                                              │
+│ perf                          0.978   score                        13.415    │
+│ episode_return               13.415   episode_length             7874.811    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=19922944 uptime=1.916719
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0           🐡     GPU:  77%   VRAM:   0.6/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env          atari_pong    Evaluate       16ms  72%    Losses       0.084    │
+│ Params             6.5K      Model         0ms   0%    policy       0.008    │
+│ Steps             19.9M      Env           0ms   0%    value        0.019    │
+│ SPS                8.8M      Copy          0ms   0%    entropy      0.554    │
+│ Epoch                76    Train           6ms  27%    old_kl       0.000    │
+│ Uptime         1s 917ms      Model         6ms  26%    kl           0.000    │
+│ To go               0ms      Misc          0ms   0%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          1.000   score                        17.262    │
+│ episode_return               17.262   episode_length             6914.667    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/scratch_local/gfh527-3230547/tmp/nsys-report-53cc.qdstrm'
+Press Ctrl-C to stop symbol files downloading
+[1/1] [0%                          ] apongcu-c2.nsys-repProcessing events...
+[1/1] [0%                          ] apongcu-c2.nsys-rep[1/1] [6%                          ] apongcu-c2.nsys-rep[1/1] [0%                          ] apongcu-c2.nsys-rep[1/1] [6%                          ] apongcu-c2.nsys-rep[1/1] [9%                          ] apongcu-c2.nsys-rep[1/1] [11%                         ] apongcu-c2.nsys-rep[1/1] [13%                         ] apongcu-c2.nsys-rep[1/1] [=16%                        ] apongcu-c2.nsys-rep[1/1] [==18%                       ] apongcu-c2.nsys-rep[1/1] [==20%                       ] apongcu-c2.nsys-rep[1/1] [===23%                      ] apongcu-c2.nsys-rep[1/1] [====25%                     ] apongcu-c2.nsys-rep[1/1] [====27%                     ] apongcu-c2.nsys-rep[1/1] [=====30%                    ] apongcu-c2.nsys-rep[1/1] [=====32%                    ] apongcu-c2.nsys-rep[1/1] [======35%                   ] apongcu-c2.nsys-rep[1/1] [=======37%                  ] apongcu-c2.nsys-rep[1/1] [=======39%                  ] apongcu-c2.nsys-rep[1/1] [========42%                 ] apongcu-c2.nsys-rep[1/1] [=========44%                ] apongcu-c2.nsys-rep[1/1] [=========46%                ] apongcu-c2.nsys-rep[1/1] [==========49%               ] apongcu-c2.nsys-rep[1/1] [===========51%              ] apongcu-c2.nsys-rep[1/1] [========================100%] apongcu-c2.nsys-rep[1/1] [========================100%] apongcu-c2.nsys-rep
+Generated:
+	/mnt/lustre/work/gehler/gfh527/render-less/m1-profile-sparsity-e1cf22e382b0-20261214T020302Z/results/nsys/apongcu-c2.nsys-rep

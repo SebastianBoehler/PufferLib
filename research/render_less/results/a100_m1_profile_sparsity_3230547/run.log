@@ -1,0 +1,106 @@
+[2026-12-14T02:04:22Z] build start
+[2026-12-14T02:04:33Z] build ok
+pixelscu16-c1: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu16-c1: bench: render kernel 0.082 ms per call at 4096 envs (20.0 ns/env); step+render 0.099 ms (24.2 ns/env)
+pixelscu16-c1: RESULT: PASS
+pixelscu16-c1: check: repeat forward+backward bit-identical
+pixelscu16-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-c1: check: 235/512 reference outputs > 0
+pixelscu16-c1: check: repeat forward+backward bit-identical
+pixelscu16-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-c1: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-c1: check: 274/544 reference outputs > 0
+pixelscu16-c1: RESULT: PASS
+pongpxcu16-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16-c3: ## 2. sim parity and frame checks
+pongpxcu16-c3: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongpxcu16-c3: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16-c3: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16-c3: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16-c3: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongpxcu16-c3: gpu==cpu frames: 0/1280064 frames differ, 0 non-integer or out-of-range values (34x40, PPX_SCALE 16)
+pongpxcu16-c3: gpu==cpu logs: 0/64 envs differ
+pongpxcu16-c3: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: bench: 1024 envs, 26.43 us/step, 25.81 ns/env-step (obs 1360 bf16)
+pongpxcu16-c3: bench: 4096 envs, 50.44 us/step, 12.31 ns/env-step (obs 1360 bf16)
+pongpxcu16-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongpxcu16-c3: ## 2. sim parity and frame checks
+pongpxcu16-c3: sim parity: 0/1280000 step records differ (first at -1)
+pongpxcu16-c3: interiors: 0/13156 paddle/ball interior pixels wrong
+pongpxcu16-c3: vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+pongpxcu16-c3: reference tolerance (max<=3, mean<0.05): ok
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: ## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+pongpxcu16-c3: bench[stock]: obs_bytes=32  puf_step=175.5 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+pongpxcu16-c3: bench[pixels]: obs_bytes=1360  puf_step=507.8 ns/agent-step (frameskip 8)  obs_write_only=350.5 ns
+pongpxcu16-c3: RESULT: PASS
+pongpxcu16-c3: check: repeat forward+backward bit-identical
+pongpxcu16-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16-c3: check: 258/512 reference outputs > 0
+pongpxcu16-c3: check: repeat forward+backward bit-identical
+pongpxcu16-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pongpxcu16-c3: check: 284/544 reference outputs > 0
+pongpxcu16-c3: RESULT: PASS
+apongpxcu4-c1: gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+apongpxcu4-c1: gpu==host obs: 0/505856000 values differ, max |d| 0.0000 (OBS_SIZE 2080, pixels)
+apongpxcu4-c1: gpu==host logs: 0/64 differ
+apongpxcu4-c1: coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+apongpxcu4-c1: RESULT: PASS
+apongpxcu4-c1: bench: 1024 envs, 136.74 us/step, 133.53 ns/env-step (obs 2080 bf16)
+apongpxcu4-c1: bench: 4096 envs, 282.72 us/step, 69.02 ns/env-step (obs 2080 bf16)
+apongpxcu4-c1: check: repeat forward+backward bit-identical
+apongpxcu4-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+apongpxcu4-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4-c1: check: 250/512 reference outputs > 0
+apongpxcu4-c1: check: repeat forward+backward bit-identical
+apongpxcu4-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 8.87e-04  dW1 0.00e+00  dW2 5.46e-05  dProj 4.60e-04  (tol 2e-02)
+apongpxcu4-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4-c1: check: 264/544 reference outputs > 0
+apongpxcu4-c1: RESULT: PASS
+pongcu-c3: stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+pongcu-c3: ## 2. sim parity and frame checks
+pongcu-c3: record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+pongcu-c3: RESULT: PASS
+pongcu-c3: gpu==cpu sim: 0/1280000 step records differ (first at -1, field )
+pongcu-c3: gpu==cpu obs: 0/1280000 obs differ from the CPU float obs rounded to bf16
+pongcu-c3: gpu==cpu logs: 0/64 envs differ
+pongcu-c3: coverage: points won 10008, lost 77566, episodes 4104, steps at |vy| max 12
+pongcu-c3: RESULT: PASS
+pongcu-c3: bench: 1024 envs, 15.33 us/step, 14.97 ns/env-step (obs 8 bf16)
+pongcu-c3: bench: 4096 envs, 15.66 us/step, 3.82 ns/env-step (obs 8 bf16)
+apongcu-c2: gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+apongcu-c2: gpu==host obs: 0/1945600 values differ, max |d| 0.0000 (OBS_SIZE 8, RAM)
+apongcu-c2: gpu==host logs: 0/64 differ
+apongcu-c2: coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+apongcu-c2: RESULT: PASS
+apongcu-c2: bench: 1024 envs, 26.93 us/step, 26.30 ns/env-step (obs 8 bf16)
+apongcu-c2: bench: 4096 envs, 27.09 us/step, 6.61 ns/env-step (obs 8 bf16)
+[2026-12-14T02:07:01Z] nsys pixelscu16-c1
+[2026-12-14T02:07:20Z] nsys pongpxcu16-c3
+[2026-12-14T02:08:19Z] nsys apongpxcu4-c1
+[2026-12-14T02:09:42Z] nsys stockcu-c3
+[2026-12-14T02:09:55Z] nsys pongcu-c3
+[2026-12-14T02:10:41Z] nsys apongcu-c2
+pixelscu16-c1: bench[v2,bf16] rollout fwd B=4096: 0.068 ms (16.5 ns/sample) | train fwd B=32768: 0.315 ms | train fwd+bwd B=32768: 0.952 ms (29.1 ns/sample)
+pongpxcu16-c3: bench[v2,bf16] rollout fwd B=2048: 0.070 ms (34.4 ns/sample) | train fwd B=16384: 0.301 ms | train fwd+bwd B=16384: 0.903 ms (55.1 ns/sample)
+apongpxcu4-c1: bench[v2,bf16] rollout fwd B=512: 0.067 ms (131.7 ns/sample) | train fwd B=4096: 0.207 ms | train fwd+bwd B=4096: 0.530 ms (129.4 ns/sample)
+[2026-12-14T02:11:10Z] sparsity pixelscu16-c1: 55000000 steps, dump every 16 epochs, 128 agents
+pixelscu16-c1: background from 27648 frames, 237 distinct values
+pixelscu16-c1: bg   all epochs: px 0.1136  c1 0.4780  c2 0.8406 (c2 p90 1.0000) | last epoch 416: px 0.1107 c1 0.4739 c2 0.8335
+pixelscu16-c1: prev all epochs: px 0.0210  c1 0.1753  c2 0.6687 (c2 p90 1.0000) | last epoch 416: px 0.0213 c1 0.1761 c2 0.6689
+[2026-12-14T02:11:23Z] sparsity pongpxcu16-c3: 10000000 steps, dump every 2 epochs, 64 agents
+pongpxcu16-c3: background from 9728 frames, 111 distinct values
+pongpxcu16-c3: bg   all epochs: px 0.0223  c1 0.1308  c2 0.5703 (c2 p90 0.7500) | last epoch 36: px 0.0222 c1 0.1291 c2 0.5603
+pongpxcu16-c3: prev all epochs: px 0.0297  c1 0.1671  c2 0.6033 (c2 p90 0.8333) | last epoch 36: px 0.0317 c1 0.1701 c2 0.6068
+[2026-12-14T02:11:37Z] sparsity apongpxcu4-c1: 80000000 steps, dump every 200 epochs, 128 agents
+apongpxcu4-c1: background from 25600 frames, 44 distinct values
+apongpxcu4-c1: bg   all epochs: px 0.0123  c1 0.1704  c2 0.5769 (c2 p90 0.7490) | last epoch 4800: px 0.0121 c1 0.1666 c2 0.5655
+apongpxcu4-c1: prev all epochs: px 0.0061  c1 0.1267  c2 0.4712 (c2 p90 0.6480) | last epoch 4800: px 0.0063 c1 0.1297 c2 0.4786
+[2026-12-14T02:12:23Z] done

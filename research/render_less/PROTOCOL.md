@@ -343,3 +343,26 @@ puts the A100 break-even at ~30-50% active conv1 windows with packed blocks (~15
 per-window gathers). It also shows that the interdisciplinary memo's 78-92% figures are for
 sparse weights. The 25% threshold above is unchanged and stays conservative under both
 estimates.
+
+**M1 result (job 3230547).** All gates passed; the sparsity runs trained normally (final
+training return: Breakout 863, Ocean Pong 21.0, Atari Pong 19.8).
+
+| pixel arm | encoder share of kernel time | conv1 active vs background (mean, p90) | conv2 active vs background | conv1 active vs previous frame |
+|---|---:|---:|---:|---:|
+| `pixelscu16-c1` Breakout | 36.4% | 47.8%, 52% | 84% | 17.5% |
+| `pongpxcu16-c3` Ocean Pong | 41.4% | 13.1%, 15% | 57% | 16.7% |
+| `apongpxcu4-c1` Atari Pong | 26.8% | 17.0%, 21% | 58% | 12.7% |
+
+Kernel ms per 20M steps, pixel arm vs its state twin: Breakout 1824 vs 518 (encoder convs
+664, render 241, matmuls +268); Ocean Pong 6666 vs 2411 (encoder 2761, matmuls +753, MinGRU
++449); Atari Pong 8873 vs 1449 (encoder 2376, env incl. dense render +2180, matmuls +1944).
+Matmuls include the pixel encoder's projection, and they reflect the arms' different tuned batch
+and update settings.
+
+By the pre-registered rule, design B qualifies on Ocean Pong and Atari Pong (conv1 <= 25%)
+and not on Breakout (48%: broken bricks make frames drift from the shared background). The
+profile caps what B can buy, though. Even a free conv stack leaves pixels 2.2x (Breakout),
+1.6x (Ocean Pong) and 4.5x (Atari) behind state in kernel time. Here is a rough estimate
+(analytical, not measured): conv2 stays ~57% active, and SIGE suggests a fixed overhead of
+~30% of dense. With those, exact sparsity would cut encoder time by ~40%, which is ~1.1-1.2x
+end to end.

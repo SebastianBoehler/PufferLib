@@ -1,0 +1,7 @@
+gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+gpu==host obs: 0/505856000 values differ, max |d| 0.0000 (OBS_SIZE 2080, pixels)
+gpu==host logs: 0/64 differ
+coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+RESULT: PASS
+bench: 1024 envs, 136.74 us/step, 133.53 ns/env-step (obs 2080 bf16)
+bench: 4096 envs, 282.72 us/step, 69.02 ns/env-step (obs 2080 bf16)
