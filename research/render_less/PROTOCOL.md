@@ -316,3 +316,24 @@ confirmation runs).**
   0.11 s but ends at 6.3 points (0/16 reach 13 or 16); FlashRL's own
   `train.py -c ram` on seeds 1-3 agrees (final 6.6 / 12.9 / 3.9). Its
   source's "0.09 s" is therefore a beat-the-bot time, not 16 points.
+
+## Measurement M1 (2026-12-14, before the run): current profile and change sparsity
+
+Not a comparison and no claim. It decides which encoder design is worth building
+(explainers/encoders_101.html, section 8).
+
+- **Profile:** nsys kernel summaries for the six tuned arms (`pixelscu16-c1`,
+  `pongpxcu16-c3`, `apongpxcu4-c1`, `stockcu-c3`, `pongcu-c3`, `apongcu-c2`) with
+  the current fused kernels, 20M steps, seed 73, plus the encoder bench at each arm's
+  shapes. Replaces the pre-ldmatrix profile (job 3229808) as the reference split.
+- **Change sparsity:** each pixel arm trains once (seed 73, its confirmed horizon:
+  55M / 10M / 80M) with `PUF_OBS_DUMP` (opt-in, outside the CUDA graph, async 0;
+  this run is not timed). `scripts/obs_sparsity.py` reports, per dumped epoch, the
+  fraction of pixels, conv1 windows (8x8/4) and conv2 outputs (4x4/2) that differ
+  from (a) the per-pixel mode over the dump (shared background) and (b) the same
+  agent's previous frame, skipping transitions next to a terminal.
+- **How it will be used:** an exact sparse encoder (design B) can at most save the
+  inactive share of conv1 and conv2 work. Design B is worth building on a task only if
+  the mean active conv1 fraction vs the background is at most 25% there (the
+  interdisciplinary memo's estimate of where batched packing pays, unmeasured).
+  Below 50%, it is noted as marginal. Designs G and A do not depend on this number.

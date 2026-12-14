@@ -2982,6 +2982,49 @@ EvalResult run_eval(Ini* ini, TrainContext* ctx, int mode, int verbose,
     return r;
 }
 
+// research/render_less: PUF_OBS_DUMP=<file> appends the observations and terminals
+// of the first PUF_OBS_DUMP_AGENTS agents (default 256) every PUF_OBS_DUMP_EVERY-th
+// epoch (default 8, async 0 only) as raw precision_t, for offline change-sparsity
+// stats (scripts/obs_sparsity.py). Off unless set; runs outside the CUDA graph.
+static void obs_dump(PuffeRL* pufferl, long epoch) {
+    const char* path = getenv("PUF_OBS_DUMP");
+    if (path == NULL) {
+        return;
+    }
+    long every = getenv("PUF_OBS_DUMP_EVERY") ? atol(getenv("PUF_OBS_DUMP_EVERY")) : 8;
+    if (every <= 0 || epoch % every != 0) {
+        return;
+    }
+    RolloutBuf* r = &pufferl->rollouts;
+    long T = r->observations.shape[0], B = r->observations.shape[1];
+    long D = r->observations.shape[2];
+    long A = getenv("PUF_OBS_DUMP_AGENTS") ? atol(getenv("PUF_OBS_DUMP_AGENTS")) : 256;
+    A = A < B ? A : B;
+    size_t es = sizeof(precision_t);
+    precision_t* obs = (precision_t*)malloc((size_t)T * A * D * es);
+    precision_t* term = (precision_t*)malloc((size_t)T * A * es);
+    cudaDeviceSynchronize();
+    cudaMemcpy2D(obs, A * D * es, r->observations.data, B * D * es, A * D * es, T,
+        cudaMemcpyDeviceToHost);
+    cudaMemcpy2D(term, A * es, r->terminals.data, B * es, A * es, T,
+        cudaMemcpyDeviceToHost);
+    cudaError_t err = cudaGetLastError();
+    FILE* f = fopen(path, "ab");
+    if (f != NULL && err == cudaSuccess) {
+        int64_t hdr[7] = {0x4455504f, epoch, pufferl->global_step, T, A, D, (int64_t)es};
+        fwrite(hdr, sizeof(hdr), 1, f);
+        fwrite(obs, es, (size_t)T * A * D, f);
+        fwrite(term, es, (size_t)T * A, f);
+    } else {
+        fprintf(stderr, "PUF_OBS_DUMP failed: %s\n", cudaGetErrorString(err));
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    free(obs);
+    free(term);
+}
+
 TrainResult run_train(Ini* ini, TrainContext* ctx) {
     int use_selfplay = puf_ini_get(ini, "selfplay", "enabled");
     if (!use_selfplay) {
@@ -3102,6 +3145,7 @@ TrainResult run_train(Ini* ini, TrainContext* ctx) {
             }
         } else {
             rollouts(pufferl);
+            obs_dump(pufferl, epoch);
             train_impl(pufferl, NULL);
         }
 

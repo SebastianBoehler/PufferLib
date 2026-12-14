@@ -65,5 +65,35 @@ for name in $ARMS; do
     "./encoder_check_$name" bench "${agents:-4096}" "${mb:-65536}" 50 2>&1 | sed "s/^/$name: /" \
         | tee -a "$OUT/run.log" || true
 done
+# Change sparsity (SPARSITY=1): per pixel arm, one seed-73 training run at the arm's
+# tuned horizon with PUF_OBS_DUMP (every k-th epoch, first n agents), then
+# scripts/obs_sparsity.py: fraction of pixels / conv1 windows / conv2 outputs that
+# differ from the shared background and from the previous frame. The dump stays on
+# the cluster; the CSV and the background image are results.
+if [ "${SPARSITY:-0}" = 1 ]; then
+    PY=${SPARSITY_PY:-$(dirname "$STAGE")/flashrl-venv/bin/python}
+    mkdir -p "$OUT/sparsity"
+    for name in $ARMS; do
+        case "$name" in
+            pixelscu16*) geo="21 36"; steps=55000000; every=16; agents=128 ;;
+            pongpxcu16*) geo="40 34"; steps=10000000; every=2; agents=64 ;;
+            apongpxcu4*) geo="52 40"; steps=80000000; every=200; agents=128 ;;
+            *) continue ;;
+        esac
+        dump="$OUT/sparsity/$name.dump"
+        rm -f "$dump"
+        log "sparsity $name: $steps steps, dump every $every epochs, $agents agents"
+        PUF_OBS_DUMP="$dump" PUF_OBS_DUMP_EVERY=$every PUF_OBS_DUMP_AGENTS=$agents \
+            timeout 1800 "./puffer_$name" train --base.seed=73 $(arm_base_args "$name") \
+            --base.run_id="sparsity-$name" --train.total_timesteps=$steps \
+            --base.log_dir="$OUT/logs" --base.checkpoint_dir="$OUT/ckpt" \
+            --base.eval_episodes=0 $(arm_args "$name") > "$OUT/sparsity/$name.train.log" 2>&1 \
+            || log "sparsity $name rc=$?"
+        "$PY" "$SRC/research/render_less/scripts/obs_sparsity.py" "$dump" $geo \
+            "$OUT/sparsity/$name.csv" 2>&1 | sed "s/^/$name: /" | tee -a "$OUT/run.log" \
+            || log "sparsity analysis $name failed"
+        mv "$dump" "$(dirname "$STAGE")/dumps-${SLURM_JOB_ID:-local}-$name.dump" 2>/dev/null || true
+    done
+fi
 rm -rf "$OUT/ckpt" "$OUT"/nsys/*.sqlite
 log "done"
