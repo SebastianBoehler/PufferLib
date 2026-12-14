@@ -51,5 +51,21 @@ for v in $KB_VARIANTS; do
     for rep in 1 2 3; do
         "./$name" bench "$agents" "$mb" 100 2>&1 | sed "s/^/$name [$extra] rep$rep: /" | tee -a "$OUT/run.log" || true
     done
+    # KB_REAL=1: the same bench on real training frames (M1's PUF_OBS_DUMP files,
+    # job 3230547, in the stage root), so sparse kernels see real sparsity.
+    if [ "${KB_REAL:-0}" = 1 ]; then
+        case "$arm" in
+            pongpx*) d=pongpxcu16-c3 ;; pixels*) d=pixelscu16-c1 ;; apongpx*) d=apongpxcu4-c1 ;; *) d="" ;;
+        esac
+        dump="$(dirname "$STAGE")/dumps-3230547-$d.dump"
+        if [ -n "$d" ] && [ -f "$dump" ]; then
+            for rep in 1 2 3; do
+                BPXE_BENCH_DUMP="$dump" "./$name" bench "$agents" "$mb" 100 2>&1 \
+                    | sed "s/^/$name [$extra] real rep$rep: /" | tee -a "$OUT/run.log" || true
+            done
+        else
+            log "$name: no dump for real frames ($dump)"
+        fi
+    fi
 done
 log "done"

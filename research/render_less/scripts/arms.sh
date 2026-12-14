@@ -13,7 +13,8 @@
 # Atari Pong, GPU env wrapping FlashRL's header (ocean/atari_pong): apongcu =
 # its 8 RAM features; apongpxcuN = its frame at pixel_scale N (4 = 52x40).
 # A "bg" suffix on a pixel build (pixelscu16bg, pongpxcu16bg) adds -DBPXE_BG_SUB:
-# the encoder sees frame minus a fixed background (design G). A "dense" suffix on
+# the encoder sees frame minus a fixed background (design G). "bgsp" adds -DBPXE_SPARSE
+# on top (design B: the convs skip exactly-zero rows). A "dense" suffix on
 # apongpxcuN keeps the old full-frame redraw every step (-DAPONG_DENSE_RENDER).
 # A suffix after '-' (e.g. pixelscu12-tuned) keeps the build and adds the train
 # arguments in research/render_less/configs/<arm>.args (no total_timesteps: the
@@ -22,11 +23,13 @@ arm_flags() {
     case "${1%%-*}" in
         stockcu) echo "" ;;
         pixelscu) echo "-DBREAKOUT_PIXELS" ;;
+        pixelscu[0-9]*bgsp) b=${1%%-*}; b=${b%bgsp}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu} -DBPXE_BG_SUB -DBPXE_SPARSE" ;;
         pixelscu[0-9]*bg) b=${1%%-*}; b=${b%bg}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu} -DBPXE_BG_SUB" ;;
         pixelscu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu}" ;;
         pixelsi2c[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelsi2c} -DBPXE_IM2COL" ;;
         patchcu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#patchcu} -DBPXE_PATCH=8" ;;
         pong|pongcu) echo "" ;;
+        pongpxcu[0-9]*bgsp) b=${1%%-*}; b=${b%bgsp}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu} -DBPXE_BG_SUB -DBPXE_SPARSE" ;;
         pongpxcu[0-9]*bg) b=${1%%-*}; b=${b%bg}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu} -DBPXE_BG_SUB" ;;
         pongpxcu[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu}" ;;
         pongpx[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpx}" ;;

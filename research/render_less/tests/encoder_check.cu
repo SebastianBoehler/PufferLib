@@ -91,15 +91,47 @@ static double cosine(const std::vector<double>& a, const std::vector<double>& b)
     return (aa > 0 && bb > 0) ? ab / sqrt(aa * bb) : (aa == bb ? 1.0 : 0.0);
 }
 
-static int check(int B) {
+// Background of the frame as the encoder subtracts it (BPXE_BG_SUB), else a flat 19.
+static float bg_at(int i) {
+#ifdef BPXE_BG_SUB
+    return bpxe_bg_host[i];
+#else
+    (void)i;
+    return 19.0f;
+#endif
+}
+
+// sparse_input: the background plus 1-4 random sprites (rectangles of one gray
+// level) per frame, so most conv1 windows see exactly zero after subtraction,
+// as in training (M1: 13-48% active). Otherwise random gray levels everywhere.
+static void make_input(std::vector<float>& x, int B, int sparse_input) {
+    const int F = BPX_W * BPX_H;
+    if (!sparse_input) {
+        for (auto& v : x) v = (float)(rnd() % 256);
+        return;
+    }
+    for (int b = 0; b < B; b++) {
+        float* f = &x[(long)b * F];
+        for (int i = 0; i < F; i++) f[i] = bg_at(i);
+        int ns = 1 + rnd() % 4;
+        for (int k = 0; k < ns; k++) {
+            int h = 1 + rnd() % 4, w = 1 + rnd() % 3;
+            int r0 = rnd() % (BPX_H - h + 1), c0 = rnd() % (BPX_W - w + 1);
+            float v = (float)(rnd() % 256);
+            for (int r = r0; r < r0 + h; r++)
+                for (int c = c0; c < c0 + w; c++) f[r * BPX_W + c] = v;
+        }
+    }
+}
+
+static int check(int B, int sparse_input) {
     Enc E;
     enc_create(&E, B, 1234);
     const int F = BPX_W * BPX_H;
 
-    // Input: random gray levels, with sparse bright pixels so every region
-    // (including the paddle rows and right edge) carries signal.
+    // Input: random gray levels (dense), or background + sprites (sparse).
     std::vector<float> x(B * F);
-    for (auto& v : x) v = (float)(rnd() % 256);
+    make_input(x, B, sparse_input);
     precision_t* x_d;
     CK(cudaMalloc(&x_d, x.size() * sizeof(precision_t)));
     h2d(x_d, x);
@@ -157,6 +189,20 @@ static int check(int B) {
         return rp((float)xin[(long)b * F + r * BPX_W + c] * (1.0f / 255.0f));
 #endif
     };
+    {   // conv1 windows whose (subtracted) input is not all zero
+        long act = 0;
+        for (int b = 0; b < B; b++)
+            for (int oh = 0; oh < OH1; oh++)
+                for (int ow = 0; ow < OW1; ow++) {
+                    int on = 0;
+                    for (int kh = 0; kh < K1 && !on; kh++)
+                        for (int kw = 0; kw < K1 && !on; kw++)
+                            on = X(b, oh * S1 + kh, ow * S1 + kw) != 0.0;
+                    act += on;
+                }
+        printf("check: %s input, %.1f%% of conv1 windows nonzero\n", sparse_input ? "sparse" : "dense",
+            100.0 * act / ((double)B * OH1 * OW1));
+    }
     auto A1 = [&](int b, int r, int c, int k) -> double& {
         return a1[((b * OH1 + r) * OW1 + c) * OC1 + k];
     };
@@ -331,6 +377,50 @@ static int bench(int B_roll, int B_train, int iters) {
     const int F = BPX_W * BPX_H;
     std::vector<float> x((long)B_train * F);
     for (auto& v : x) v = (float)(rnd() % 256);
+    // BPXE_BENCH_DUMP: real training frames from a PUF_OBS_DUMP file (records:
+    // int64 {magic, epoch, step, T, A, D, prec bytes}, T*A*D obs, T*A terminals),
+    // the latest B_train frames, repeated if the file holds fewer.
+    if (const char* dump = getenv("BPXE_BENCH_DUMP")) {
+        FILE* fp = fopen(dump, "rb");
+        if (!fp) { fprintf(stderr, "bench: cannot open %s\n", dump); return 1; }
+        std::vector<long> offs; long T = 0, A = 0;
+        for (;;) {
+            long long h[7];
+            long off = ftell(fp);
+            if (fread(h, sizeof(h), 1, fp) != 1) break;
+            if (h[0] != 0x4455504f || h[5] != F || h[6] != (long long)sizeof(precision_t)) {
+                fprintf(stderr, "bench: bad dump record (D=%lld, prec=%lld)\n", h[5], h[6]); return 1;
+            }
+            T = h[3]; A = h[4]; offs.push_back(off);
+            fseek(fp, (long)(T * A * F + T * A) * (long)sizeof(precision_t), SEEK_CUR);
+        }
+        std::vector<precision_t> rec((size_t)T * A * F);
+        long got = 0;
+        for (long k = (long)offs.size() - 1; k >= 0 && got < B_train; k--) {
+            fseek(fp, offs[k] + 7 * 8, SEEK_SET);
+            if (fread(rec.data(), sizeof(precision_t), rec.size(), fp) != rec.size()) break;
+            for (long i = 0; i < T * A && got < B_train; i++, got++)
+                for (int j = 0; j < F; j++) x[got * F + j] = to_float(rec[i * F + j]);
+        }
+        fclose(fp);
+        for (long i = got; i < B_train && got > 0; i++)
+            for (int j = 0; j < F; j++) x[i * F + j] = x[(i % got) * F + j];
+        long act = 0, tot = 0;  // conv1 windows that differ from the background
+        for (long b = 0; b < B_train; b++)
+            for (int oh = 0; oh < OH1; oh++)
+                for (int ow = 0; ow < OW1; ow++, tot++) {
+                    int on = 0;
+                    for (int kh = 0; kh < BPXE_C1_K && !on; kh++)
+                        for (int kw = 0; kw < BPXE_C1_K && !on; kw++) {
+                            int r = oh * BPXE_C1_S + kh, c = ow * BPXE_C1_S + kw;
+                            if (r < BPX_H && c < BPX_W)
+                                on = x[b * F + r * BPX_W + c] != bg_at(r * BPX_W + c);
+                        }
+                    act += on;
+                }
+        printf("bench: %ld frames from %s (%zu records), %.1f%% of conv1 windows differ from the background\n",
+            got, dump, offs.size(), 100.0 * act / tot);
+    }
     precision_t *x_d, *g_d;
     CK(cudaMalloc(&x_d, x.size() * sizeof(precision_t)));
     CK(cudaMalloc(&g_d, (long)B_train * HID * sizeof(precision_t)));
@@ -383,7 +473,11 @@ int main(int argc, char** argv) {
     cublas_init_handle();
     if (argc >= 2 && !strcmp(argv[1], "check")) {
         // B = 17 leaves a partial warp group in the fused forward.
-        int fails = check(16) + check(17);
+        int fails = check(16, 0) + check(17, 0);
+#ifdef BPXE_BG_SUB
+        // Background + sprites: exercises the sparse paths (and partial tiles).
+        fails += check(16, 1) + check(33, 1);
+#endif
         printf("RESULT: %s\n", fails ? "FAIL" : "PASS");
         return fails ? 1 : 0;
     }

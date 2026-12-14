@@ -502,3 +502,26 @@ consistent in direction on both tasks, but it is not yet a significance claim.
   for every seed the earlier jobs' evals are the same checkpoints scored on the old streams.
   The shift per arm (disjoint vs legacy median) is reported, and earlier conclusions are
   rechecked against it.
+
+## Amendment 16 (2026-12-14, before any B run): design B, exact row-sparse convs
+
+- **Change:** `-DBPXE_SPARSE` (arms `pongpxcu16bgsp-c3`, `pixelscu16bgsp-c1`; it requires G
+  input to be useful). The encoder has no conv biases, so with G a conv1 window whose input
+  equals the background has mm1 = 0 exactly. The forward kernel marks nonzero stride cells
+  while staging the frame, runs conv1's MMA only on windows over a marked cell (outputs
+  bit-identical to the dense G kernel, since each row is its own MMA row) and writes zeros
+  elsewhere. conv2 stays dense: 12 rows per sample is one MMA group anyway. The backward kernel
+  compacts, per tile, the g2 rows with any nonzero (ReLU-masked) and the conv1 rows with
+  relu(mm1) != 0. Then dW2, gc and col2im run only over those, and so does dW1. Skipped rows are
+  exactly zero, so g1 is bit-identical to dense. Only the fp32 order of the weight-gradient sums
+  changes. The dense source is unchanged token for token (macros differ by `+ 0`).
+- **Gates:** `encoder_check` passes for the sparse builds on dense random inputs and on
+  background+sprite inputs (B = 16, 17, 16, 33), including bit-identical repeated gradients. The
+  dense G and raw builds still pass. In training jobs, the raw arms' legacy evals must be
+  byte-identical to earlier jobs.
+- **Go/no-go (kernel bench on real M1 frames, `KB_REAL=1`):** B goes to time-to-target runs
+  on a task only if its fwd+bwd ns/sample at the tuned minibatch is at least 1.25x faster than
+  the dense G build's on the same frames. Otherwise B stops there and is reported as a miss.
+- **Then (if go):** same protocol as amendment 12 (5 seeds, tuned G config, same horizons,
+  amendment 15 evals), with arms G and G+B in one job. Decision: B "helps" if it reaches the
+  target on at least as many seeds as G and its median time is lower.

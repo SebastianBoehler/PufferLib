@@ -240,7 +240,22 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_col2im2(
 #define BPXE_W2_S 132     // W2 row stride (bf16 pairs): conflict-free B loads
 #define BPXE_MT1 ((BPXE_C1_SPATIAL + 15) / 16)
 #define BPXE_MT2 ((BPXE_C2_SPATIAL + 15) / 16)
-#define BPXE_WARP_BYTES (2 * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_ACT_S))
+#ifdef BPXE_SPARSE
+// -DBPXE_SPARSE (research/render_less design B, PROTOCOL.md amendment 16): the
+// convs skip rows that are exactly zero. This encoder has no conv biases, so a
+// conv1 window whose input is all zero (frame == background under BPXE_BG_SUB)
+// has mm1 = 0, and backward rows whose ReLU-masked gradient is zero add nothing.
+// Exact for any input; only fast when most windows are zero.
+#define BPXE_CELL_W (BPXE_IN_W / BPXE_C1_S)
+#define BPXE_CELLS ((BPXE_IN_H / BPXE_C1_S) * BPXE_CELL_W)
+#define BPXE_SPARSE_WARP_BYTES (BPXE_CELLS + 2 * BPXE_C1_SPATIAL + 16)
+static_assert(BPXE_C1_K == 2 * BPXE_C1_S && BPXE_IN_H % BPXE_C1_S == 0 && BPXE_IN_W % BPXE_C1_S == 0,
+    "sparse conv1: a window is the 2x2 cells of stride size under it");
+static_assert(BPXE_C1_SPATIAL < 32768, "window list is int16");
+#else
+#define BPXE_SPARSE_WARP_BYTES 0
+#endif
+#define BPXE_WARP_BYTES (2 * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_ACT_S) + BPXE_SPARSE_WARP_BYTES)
 #define BPXE_WARPS_FIT ((49152 - 4 * BPXE_C2_OC * BPXE_W2_S) / BPXE_WARP_BYTES)
 #define BPXE_WARPS (BPXE_WARPS_FIT >= 4 ? 4 : BPXE_WARPS_FIT)
 static_assert(BPXE_WARPS >= 1, "frame too large for the fused conv smem tile");
@@ -295,6 +310,35 @@ __device__ __forceinline__ void bpxe_stage_frames(const precision_t* src, int n,
     }
 }
 
+#ifdef BPXE_SPARSE
+// One frame, as bpxe_stage_frames with n == total == BPXE_FRAME, that also marks
+// each stride-sized cell holding a nonzero value (any bit set, so -0 counts).
+// cells must be zeroed before; racing lanes store the same value.
+__device__ __forceinline__ void bpxe_stage_frame_cells(const precision_t* src,
+        __nv_bfloat16* dst, unsigned char* cells, int lane) {
+    for (int base = lane; base < BPXE_FRAME; base += 32 * BPXE_LD) {
+        float v[BPXE_LD];
+        #pragma unroll
+        for (int j = 0; j < BPXE_LD; j++) {
+            int i = base + j * 32;
+            v[j] = i < BPXE_FRAME ? to_float(src[i]) : 0.0f;
+        }
+        #pragma unroll
+        for (int j = 0; j < BPXE_LD; j++) {
+            int i = base + j * 32;
+            if (i < BPXE_FRAME) {
+                int r = i / BPX_W, c = i - r * BPX_W;
+                __nv_bfloat16 q = __float2bfloat16(BPXE_IN(v[j], i));
+                dst[r * BPXE_IN_W + c] = q;
+                if (__bfloat16_as_ushort(q)) {
+                    cells[(r / BPXE_C1_S) * BPXE_CELL_W + c / BPXE_C1_S] = 1;
+                }
+            }
+        }
+    }
+}
+#endif
+
 __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
         const precision_t* __restrict__ in, const precision_t* __restrict__ w1,
         const precision_t* __restrict__ w2, precision_t* __restrict__ mm1,
@@ -302,6 +346,10 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
     __shared__ unsigned w2s[BPXE_C2_OC * BPXE_W2_S];
     __shared__ __align__(16) __nv_bfloat16 frames[BPXE_WARPS][BPXE_IN_H * BPXE_IN_W];
     __shared__ __align__(16) __nv_bfloat16 acts[BPXE_WARPS][BPXE_C1_SPATIAL * BPXE_ACT_S];
+#ifdef BPXE_SPARSE
+    __shared__ unsigned char cellss[BPXE_WARPS][BPXE_CELLS];
+    __shared__ short wlists[BPXE_WARPS][BPXE_C1_SPATIAL];
+#endif
     for (int i = threadIdx.x; i < BPXE_C2_OC * 128; i += blockDim.x) {
         int n = i / 128, k = 2 * (i % 128);
         w2s[n * BPXE_W2_S + k / 2] = bpxe_pack(to_float(w2[n * 256 + k]),
@@ -326,12 +374,56 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
     }
     for (long b = (long)blockIdx.x * BPXE_WARPS + warp; b < B;
             b += (long)gridDim.x * BPXE_WARPS) {
+#ifdef BPXE_SPARSE
+        // Mark nonzero cells while staging, list the windows over a marked cell
+        // (ascending), and zero the rest: no bias, so their mm1 is exactly 0.
+        unsigned char* cells = cellss[warp];
+        short* wl = wlists[warp];
+        for (int i = lane; i < BPXE_CELLS; i += 32) {
+            cells[i] = 0;
+        }
+        __syncwarp();
+        bpxe_stage_frame_cells(in + b * BPXE_FRAME, fr, cells, lane);
+        __syncwarp();
+        int nact = 0;
+        for (int w0 = 0; w0 < BPXE_C1_SPATIAL; w0 += 32) {
+            int w = w0 + lane, on = 0;
+            if (w < BPXE_C1_SPATIAL) {
+                const unsigned char* c0 = cells + (w / BPXE_C1_OW) * BPXE_CELL_W + w % BPXE_C1_OW;
+                on = c0[0] | c0[1] | c0[BPXE_CELL_W] | c0[BPXE_CELL_W + 1];
+            }
+            unsigned m = __ballot_sync(0xffffffffu, on);
+            if (on) {
+                wl[nact + __popc(m & ((1u << lane) - 1))] = (short)w;
+            } else if (w < BPXE_C1_SPATIAL) {
+                if (mm1) {
+                    uint4* z = (uint4*)(mm1 + (b * BPXE_C1_SPATIAL + w) * 16);
+                    z[0] = make_uint4(0, 0, 0, 0);
+                    z[1] = make_uint4(0, 0, 0, 0);
+                }
+                unsigned* za = (unsigned*)(act + w * BPXE_ACT_S);
+                #pragma unroll
+                for (int k = 0; k < 8; k++) {
+                    za[k] = 0u;
+                }
+            }
+            nact += __popc(m);
+        }
+        __syncwarp();
+        for (int mt = 0; mt < (nact + 15) / 16; mt++) {
+            int k0 = mt * 16 + g, k1 = k0 + 8;
+            int last = wl[nact - 1];
+            int p0 = k0 < nact ? wl[k0] : BPXE_C1_SPATIAL, p1 = k1 < nact ? wl[k1] : BPXE_C1_SPATIAL;
+            int q0 = k0 < nact ? p0 : last;
+            int q1 = k1 < nact ? p1 : last;
+#else
         bpxe_stage_frames(in + b * BPXE_FRAME, BPXE_FRAME, BPXE_FRAME, fr, lane, 32);
         __syncwarp();
         for (int mt = 0; mt < BPXE_MT1; mt++) {
             int p0 = mt * 16 + g, p1 = p0 + 8;
             int q0 = p0 < BPXE_C1_SPATIAL ? p0 : BPXE_C1_SPATIAL - 1;
             int q1 = p1 < BPXE_C1_SPATIAL ? p1 : BPXE_C1_SPATIAL - 1;
+#endif
             const __nv_bfloat16* f0 = fr + (q0 / BPXE_C1_OW) * BPXE_C1_S * BPXE_IN_W
                 + (q0 % BPXE_C1_OW) * BPXE_C1_S + 2 * t;
             const __nv_bfloat16* f1 = fr + (q1 / BPXE_C1_OW) * BPXE_C1_S * BPXE_IN_W
@@ -427,9 +519,20 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #else
 #define BPXE_W2T_BYTES 0
 #endif
+#ifdef BPXE_SPARSE
+// Sparse: 16 extra g2 rows that stay zero (padding slots of the compacted lists
+// point there) and int16 lists: g2 rows with any nonzero (rows2), their compact
+// index or -1 (map2), and conv1 rows with relu(mm1) != 0 (rows1); plus chunk masks.
+#define BPXE_G2_EXTRA 16
+#define BPXE_LIST_BYTES(T) (2 * (BPXE_R16((T) * BPXE_C2_SPATIAL) * 2 + BPXE_R16((T) * BPXE_C1_SPATIAL)) \
+    + 8 * (((T) * BPXE_C1_SPATIAL + 31) / 32 + ((T) * BPXE_C2_SPATIAL + 31) / 32) + 64)
+#else
+#define BPXE_G2_EXTRA 0
+#define BPXE_LIST_BYTES(T) 0
+#endif
 #define BPXE_BWD_BYTES(T) (2 * ((T) * (BPXE_IN_H * BPXE_IN_W + BPXE_C1_SPATIAL * BPXE_BACT_S) \
-    + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) \
-    + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S) + BPXE_W2T_BYTES)
+    + BPXE_R16((T) * BPXE_C2_SPATIAL) * (BPXE_G2_S + BPXE_GC_S) + BPXE_G2_EXTRA * BPXE_G2_S \
+    + BPXE_R16((T) * BPXE_C1_SPATIAL) * BPXE_G1_S) + BPXE_W2T_BYTES + BPXE_LIST_BYTES(T))
 // Tile smem budget (dynamic smem; above 48 KB the kernel opts in at init).
 // Default 48 KB (the earlier static tile) plus the W2^T stage, so the tile
 // size is unchanged by it. Larger budgets fit more samples per tile: fewer
@@ -437,7 +540,11 @@ __global__ void __launch_bounds__(BPXE_WARPS * 32) bpxe_conv_fwd(
 #ifndef BPXE_BWD_SMEM
 #define BPXE_BWD_SMEM (49152 + BPXE_W2T_BYTES)
 #endif
+#ifdef BPXE_SPARSE
+#define BPXE_BT_FIT(T) (BPXE_BWD_BYTES(T) + 128 <= BPXE_BWD_SMEM)
+#else
 #define BPXE_BT_FIT(T) (BPXE_BWD_BYTES(T) + 64 <= BPXE_BWD_SMEM)
+#endif
 #define BPXE_BT (BPXE_BT_FIT(8) ? 8 : BPXE_BT_FIT(6) ? 6 : BPXE_BT_FIT(4) ? 4 \
     : BPXE_BT_FIT(3) ? 3 : BPXE_BT_FIT(2) ? 2 : 1)
 #define BPXE_R1 (BPXE_BT * BPXE_C1_SPATIAL)
@@ -450,10 +557,15 @@ static_assert(BPXE_BT_FIT(BPXE_BT) && BPXE_BWD_SMEM <= 166912,
 #define BPXE_A16(n) (((n) + 15) / 16 * 16)  // byte offsets of the smem carve-up
 #define BPXE_O_ACT BPXE_A16(2 * BPXE_BT * BPXE_IN_H * BPXE_IN_W)
 #define BPXE_O_G2 (BPXE_O_ACT + BPXE_A16(2 * BPXE_R1 * BPXE_BACT_S))
-#define BPXE_O_GC (BPXE_O_G2 + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_G2_S))
+#define BPXE_G2_ROWS (BPXE_R16(BPXE_R2) + BPXE_G2_EXTRA)
+#define BPXE_O_GC (BPXE_O_G2 + BPXE_A16(2 * BPXE_G2_ROWS * BPXE_G2_S))
 #define BPXE_O_G1 (BPXE_O_GC + BPXE_A16(2 * BPXE_R16(BPXE_R2) * BPXE_GC_S))
 #define BPXE_O_W2T (BPXE_O_G1 + BPXE_A16(2 * BPXE_R16(BPXE_R1) * BPXE_G1_S))
-#define BPXE_BWD_SMEM_USED (BPXE_O_W2T + BPXE_W2T_BYTES)
+#define BPXE_O_LIST BPXE_A16(BPXE_O_W2T + BPXE_W2T_BYTES)
+#define BPXE_BWD_SMEM_USED (BPXE_O_LIST + BPXE_LIST_BYTES(BPXE_BT))
+#ifdef BPXE_SPARSE
+static_assert(BPXE_BWD_SMEM_USED <= BPXE_BWD_SMEM, "sparse backward tile overflows its smem budget");
+#endif
 
 // -DBPXE_BWD_PHASES (research): block 0, thread 0 adds clock64 deltas per
 // phase (stage, dW2 + gc, col2im, dW1) to bpxe_phase; encoder_check prints it.
@@ -536,9 +648,19 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
     for (int i = threadIdx.x; i < BPXE_BT * FR; i += 256) {
         fr[i] = __float2bfloat16(0.0f);
     }
-    for (int i = threadIdx.x; i < BPXE_R16(BPXE_R2) * BPXE_G2_S; i += 256) {
+    for (int i = threadIdx.x; i < BPXE_G2_ROWS * BPXE_G2_S; i += 256) {
         g2s[i] = __float2bfloat16(0.0f);
     }
+#ifdef BPXE_SPARSE
+    constexpr int NC1 = (BPXE_R1 + 31) / 32, NC2 = (BPXE_R2 + 31) / 32;
+    constexpr int Z2 = BPXE_G2_ROWS - 1;  // a g2s row that is never written
+    short* rows2 = (short*)(bpxe_smem + BPXE_O_LIST);
+    short* map2 = rows2 + BPXE_R16(BPXE_R2);
+    short* rows1 = map2 + BPXE_R16(BPXE_R2);
+    unsigned* cmask = (unsigned*)(rows1 + BPXE_R16(BPXE_R1) + (BPXE_R16(BPXE_R1) & 1));
+    unsigned* coff = cmask + NC1 + NC2;
+    __shared__ int nlist[2];
+#endif
 #if BPXE_W2T_SMEM
     __nv_bfloat16* w2t = (__nv_bfloat16*)(bpxe_smem + BPXE_O_W2T);
     for (int i = threadIdx.x; i < 32 * 256; i += 256) {
@@ -600,11 +722,91 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         if (tile + gridDim.x < tiles) {
             bpxe_bwd_load(in, mm1, g2, tile + gridDim.x, B, pf, pa, pg);
         }
+#ifdef BPXE_SPARSE
+        // Compact (ascending): chunk c < NC1 covers conv1 rows 32c.., with relu(mm1)
+        // nonzero; chunk NC1 + c covers g2 rows 32c.. with any nonzero bit.
+        for (int c = warp; c < NC1 + NC2; c += 8) {
+            int on = 0;
+            if (c < NC1) {
+                int r = 32 * c + lane;
+                if (r < BPXE_R1) {
+                    const uint4* q = (const uint4*)(act + r * BPXE_BACT_S);
+                    uint4 x = q[0], y = q[1];
+                    on = (x.x | x.y | x.z | x.w | y.x | y.y | y.z | y.w) != 0u;
+                }
+            } else {
+                int r = 32 * (c - NC1) + lane;
+                if (r < BPXE_R2) {
+                    const uint4* q = (const uint4*)(g2s + r * BPXE_G2_S);
+                    uint4 x = q[0], y = q[1], z = q[2], u = q[3];
+                    on = (x.x | x.y | x.z | x.w | y.x | y.y | y.z | y.w
+                        | z.x | z.y | z.z | z.w | u.x | u.y | u.z | u.w) != 0u;
+                }
+            }
+            unsigned m = __ballot_sync(0xffffffffu, on);
+            if (lane == 0) {
+                cmask[c] = m;
+            }
+        }
+        __syncthreads();
+        if (warp == 0) {  // exclusive prefix of the chunk counts, per list
+            for (int l = 0; l < 2; l++) {
+                int c0 = l ? NC1 : 0, nc = l ? NC2 : NC1, carry = 0;
+                for (int base = 0; base < nc; base += 32) {
+                    int v = base + lane < nc ? __popc(cmask[c0 + base + lane]) : 0, inc = v;
+                    #pragma unroll
+                    for (int d = 1; d < 32; d *= 2) {
+                        int o = __shfl_up_sync(0xffffffffu, inc, d);
+                        inc += lane >= d ? o : 0;
+                    }
+                    if (base + lane < nc) {
+                        coff[c0 + base + lane] = carry + inc - v;
+                    }
+                    carry += __shfl_sync(0xffffffffu, inc, 31);
+                }
+                if (lane == 0) {
+                    nlist[l] = carry;
+                }
+            }
+        }
+        __syncthreads();
+        for (int c = warp; c < NC1 + NC2; c += 8) {
+            unsigned m = cmask[c];
+            int on = (m >> lane) & 1u, pos = coff[c] + __popc(m & ((1u << lane) - 1));
+            if (c < NC1) {
+                if (on) {
+                    rows1[pos] = (short)(32 * c + lane);
+                }
+            } else {
+                int r = 32 * (c - NC1) + lane;
+                if (on) {
+                    rows2[pos] = (short)r;
+                }
+                if (r < BPXE_R2) {
+                    map2[r] = on ? (short)pos : (short)-1;
+                }
+            }
+        }
+        __syncthreads();
+        const int n1 = nlist[0], n2 = nlist[1];
+#endif
         BPXE_MARK(0);
         // dW2[oc][n] += sum_r g2[r][oc] col2[r][n]: M = oc, K = r, N = n.
         // A = g2^T: ldmatrix.trans of g2s rows r (lane: row 16 ks + 8 (lane / 16)
         // + lane % 8, oc offset 8 ((lane / 8) % 2)). B = col2 gathered from the
         // act tile: lane l < 16 passes reduction row r = 16 ks + l's 8 channels.
+#ifdef BPXE_SPARSE
+        // Only g2 rows in rows2; padding slots read the zero row Z2 (A) and row
+        // rows2[0] (B, multiplied by zeros).
+        for (int ks = 0; ks < (n2 + 15) / 16; ks++) {
+            unsigned a[2][4];
+            int ka = 16 * ks + 8 * (lane / 16) + lane % 8, ac = 8 * ((lane / 8) % 2);
+            int ar = ka < n2 ? rows2[ka] : Z2;
+            bpxe_ldsm4(a[0], g2s + ar * BPXE_G2_S + ac, 1);
+            bpxe_ldsm4(a[1], g2s + ar * BPXE_G2_S + 16 + ac, 1);
+            int kb = 16 * ks + lane % 16;
+            int r = rows2[kb < n2 ? kb : 0];
+#else
         for (int ks = 0; ks < BPXE_R16(BPXE_R2) / 16; ks++) {
             unsigned a[2][4];
             int ar = 16 * ks + 8 * (lane / 16) + lane % 8, ac = 8 * ((lane / 8) % 2);
@@ -612,6 +814,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             bpxe_ldsm4(a[1], g2s + ar * BPXE_G2_S + 16 + ac, 1);
             int r = 16 * ks + lane % 16;
             r = r < BPXE_R2 ? r : BPXE_R2 - 1;  // padded rows: g2 is 0 there
+#endif
             int bl = r / BPXE_C2_SPATIAL, q = r - bl * BPXE_C2_SPATIAL;
             int base = bl * BPXE_C1_SPATIAL + (q / BPXE_C2_OW) * BPXE_C2_S * BPXE_C1_OW
                 + (q % BPXE_C2_OW) * BPXE_C2_S;
@@ -625,14 +828,26 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             }
         }
         // gc[r][n] = sum_oc g2[r][oc] W2[oc][n]: M = r, K = oc, N = n.
+#ifdef BPXE_SPARSE
+        // gc rows in compact order: gc row k is g2 row rows2[k].
+        for (int op = warp; op < (n2 + 15) / 16 * 32; op += 8) {
+            int r = 16 * (op / 32) + g, n = 8 * (op % 32) + g;
+            int ka = 16 * (op / 32) + 8 * ((lane / 8) % 2) + lane % 8;
+            int arow = ka < n2 ? rows2[ka] : Z2;
+#else
         for (int op = warp; op < BPXE_R16(BPXE_R2) / 16 * 32; op += 8) {
             int r = 16 * (op / 32) + g, n = 8 * (op % 32) + g;
+#endif
             float c[4] = {};
             for (int ks = 0; ks < 2; ks++) {
                 int k = 16 * ks + 2 * t;
                 unsigned a[4];  // A = g2s rows: lane row 16 (op / 32) + 8 ((lane / 8) % 2) + lane % 8
+#ifdef BPXE_SPARSE
+                bpxe_ldsm4(a, g2s + arow * BPXE_G2_S + 16 * ks + 8 * (lane / 16), 0);
+#else
                 bpxe_ldsm4(a, g2s + (16 * (op / 32) + 8 * ((lane / 8) % 2) + lane % 8) * BPXE_G2_S
                     + 16 * ks + 8 * (lane / 16), 0);
+#endif
 #if BPXE_W2T_SMEM
                 bpxe_mma(c, a[0], a[1], a[2], a[3], bpxe_ld2(w2t + n * BPXE_W2T_S + k),
                     bpxe_ld2(w2t + n * BPXE_W2T_S + k + 8));
@@ -651,10 +866,20 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         BPXE_MARK(1);
         // col2im, 8 channels per item: one 16-byte gc load per window, summed in
         // the same window order per channel as bpxe_col2im2.
+#ifdef BPXE_SPARSE
+        // Only conv1 rows in rows1 (g1 is 0 elsewhere), written in compact order;
+        // gc rows of zero g2 rows are skipped (they are exactly 0). Padding rows 0.
+        for (int i = threadIdx.x; i < (n1 + 15) / 16 * 16 * 2; i += 256) {
+            int k = i / 2, h = i % 2;
+            float sum[8] = {};
+            if (k < n1) {
+                int r = rows1[k];
+#else
         for (int i = threadIdx.x; i < BPXE_R16(BPXE_R1) * 2; i += 256) {
             int r = i / 2, h = i % 2;
             float sum[8] = {};
             if (r < BPXE_R1) {
+#endif
                 int bl = r / BPXE_C1_SPATIAL, p = r - bl * BPXE_C1_SPATIAL;
                 int ih = p / BPXE_C1_OW, iw = p % BPXE_C1_OW;
                 constexpr int R = BPXE_C2_K / BPXE_C2_S;
@@ -670,8 +895,16 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                         if (iw < kw || ow >= BPXE_C2_OW) {
                             continue;
                         }
+#ifdef BPXE_SPARSE
+                        int kr = map2[bl * BPXE_C2_SPATIAL + oh * BPXE_C2_OW + ow];
+                        if (kr < 0) {
+                            continue;
+                        }
+                        uint4 q = *(const uint4*)(gc + kr * BPXE_GC_S + (kh * BPXE_C2_K + kw) * 16 + 8 * h);
+#else
                         uint4 q = *(const uint4*)(gc + (bl * BPXE_C2_SPATIAL
                             + oh * BPXE_C2_OW + ow) * BPXE_GC_S + (kh * BPXE_C2_K + kw) * 16 + 8 * h);
+#endif
                         const __nv_bfloat162* v = (const __nv_bfloat162*)&q;
                         #pragma unroll
                         for (int c = 0; c < 4; c++) {
@@ -693,12 +926,20 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             o.y = bpxe_pack(sum[2], sum[3]);
             o.z = bpxe_pack(sum[4], sum[5]);
             o.w = bpxe_pack(sum[6], sum[7]);
+#ifdef BPXE_SPARSE
+            *(uint4*)(g1s + k * BPXE_G1_S + 8 * h) = o;
+#else
             *(uint4*)(g1s + r * BPXE_G1_S + 8 * h) = o;
+#endif
         }
         __syncthreads();
         BPXE_MARK(2);
         // dW1[oc][n] += sum_r g1[r][oc] col1[r][n]: M = oc, K = r, N = n = (kh, kw).
+#ifdef BPXE_SPARSE
+        for (int ks = 0; ks < (n1 + 15) / 16; ks++) {
+#else
         for (int ks = 0; ks < BPXE_R16(BPXE_R1) / 16; ks++) {
+#endif
             int r0 = 16 * ks + 2 * t;
             unsigned a[4];  // A = g1^T: ldmatrix.trans of g1s rows, as for dW2
             bpxe_ldsm4(a, g1s + (16 * ks + 8 * (lane / 16) + lane % 8) * BPXE_G1_S
@@ -706,7 +947,11 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             int pix[4];
             for (int j = 0; j < 4; j++) {
                 int r = r0 + (j & 1) + (j >> 1) * 8;
+#ifdef BPXE_SPARSE
+                r = rows1[r < n1 ? r : 0];  // padded rows: g1 is 0 there
+#else
                 r = r < BPXE_R1 ? r : BPXE_R1 - 1;  // padded rows: g1 is 0 there
+#endif
                 int bl = r / BPXE_C1_SPATIAL, p = r - bl * BPXE_C1_SPATIAL;
                 pix[j] = bl * FR + ((p / BPXE_C1_OW) * BPXE_C1_S + warp) * BPXE_IN_W
                     + (p % BPXE_C1_OW) * BPXE_C1_S + g;
