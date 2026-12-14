@@ -543,3 +543,36 @@ The row-skipping does shrink the compute phases, but two overheads cancel the ga
 G's per-pixel background subtraction inside the encoder (dense G is already slower than raw),
 and Pong's 2-sample backward tile, which pays three block barriers per tile for the
 compaction. A tile-size diagnostic follows (job 3230640; not a gate, the miss stands).
+
+**Amendments 14 and 15 result (jobs 3230598 Breakout, 3230597 Pong, 3230596 Atari; commit
+d78dd852; the first submission 3230587/3230588 did not build, `ocean/env_seed.h` unstaged).**
+Gates: every arm passes its checks (Atari boxes == dense, 0/1.02e9 differ). Every legacy eval
+(seed 73, old streams) is byte-identical to its earlier job: stockcu-c3, pongcu-c3 and
+apongcu-c2 vs 3229892/3229665/3229977; the pixel and G arms vs 3230578/3230579/3230561.
+
+*Amendment 15 (disjoint eval streams).* Identical checkpoints scored on the old and new
+streams: every arm reaches the target on the same seeds, and the median steps to target are
+identical everywhere except `apongcu-c2` at 80M (21.0M vs 16.8M: one or two seeds cross one
+checkpoint later). Mean final evals move by at most 0.5%. Reusing the training envs' streams
+did not inflate any result, and every earlier conclusion stands. All numbers below use the
+disjoint streams.
+
+*Amendment 14 (pixel builds with the state configs).* Median time, misses infinite, same job:
+
+| task | state arm | pixel, tuned config | pixel, state config | verdict |
+|---|---|---|---|---|
+| Breakout 55M | 1.01 s (5/5), 39.2M steps/s | 2.32 s (5/5), 11.6M | 0/5 (best evals 430-602), 13.6M | does not help |
+| Ocean Pong 10M | 0.23 s (5/5), 9.0M | 0.77 s (5/5), 3.1M | 1.74 s (5/5, 5.4M steps), 3.2M | does not help |
+| Atari Pong 80M | 1.56 s (5/5), - | 7.73 s (5/5) | 15.09 s (3/5, 59.8M steps) | does not help |
+
+The state configs make the pixel builds learn worse, and they barely raise throughput
+(+17% Breakout, +3% Pong), even though they shrink the policy 2-4x. The pixel-state gap is
+not the tuned configs' width or minibatch work. It sits in the encoder and obs pipeline,
+which is where the remaining work goes. Same-job pixel/state ratios with the tuned configs:
+Breakout 2.3x, Pong 3.3x, Atari 5.0x (G: Breakout 2.2x, Pong 3.3x).
+
+*Tile-size diagnostic for B (job 3230640, not a gate).* Larger backward tiles do not rescue B.
+At 110 KB of smem, sparse G runs at 40.9 ns vs dense G 46.8 (1.14x); at 160 KB, 49.7. Dense
+G's backward is 6.9e7 clocks (staging 36%) vs raw 4.7e7 (staging 16%). Most of B's saving is
+eaten by G's subtraction inside the encoder, so the next candidate is subtracting the
+background in the renderer.

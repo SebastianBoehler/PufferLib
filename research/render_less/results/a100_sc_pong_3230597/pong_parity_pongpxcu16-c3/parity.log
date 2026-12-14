@@ -1,0 +1,29 @@
+# pong parity run 2026-12-14T03:41:56Z
+host: Linux galvani-cn220 4.18.0-553.169.1.el8_10.x86_64 #1 SMP Mon Sep 28 09:13:42 EDT 2026 x86_64 x86_64 x86_64 GNU/Linux
+cc: x86_64-conda-linux-gnu-gcc (conda-forge gcc 12.4.0-2) 12.4.0
+pinned upstream: 64e45702080a4fd60873ba0fbd0de6f08a16520b
+HEAD: d78dd8522d8282743e6d9f2cfbe73ff5e3f44173
+
+## 1. stock build unchanged (preprocessed pong.h, default flags)
+stock obs path: identical to pinned upstream (modulo assert __FILE__/__LINE__)
+
+## 2. sim parity and frame checks
+record: envs=64 steps=20000 episodes=4104 points_won=10008 points_lost=77566 trace_hash=cf4fea7c
+### PPX_SCALE=16
+pixels: 34x40 (scale 16) = 1360 bytes/obs, uint8, 1 channel, row-major [y][x]
+replay: envs=64 steps=20000 episodes=4104 trace_hash=cf4fea7c
+sim parity: 0/1280000 step records differ (first at -1)
+initial frames: 0/64 differ from the reset frame
+obs == render(final state): 0/1280000 frames differ
+point/episode -> reset frame: 0/87574 differ
+write coverage: 0 sampled frames depend on prior buffer contents
+interiors: 0/13156 paddle/ball interior pixels wrong
+vs 128x128 supersampled reference: 169 frames, mean |d|=0.0000, max |d|=0, px |d|>1: 0.0000%
+reference tolerance (max<=3, mean<0.05): ok
+RESULT: PASS
+
+## 3. single-thread microbench (256 envs x 4000 steps after 200 warm-up)
+bench[stock]: obs_bytes=32  puf_step=173.4 ns/agent-step (frameskip 8)  obs_write_only=8.5 ns
+bench[pixels]: obs_bytes=1360  puf_step=505.8 ns/agent-step (frameskip 8)  obs_write_only=349.8 ns
+
+RESULT: PASS

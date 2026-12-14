@@ -6,6 +6,26 @@ confirmed on seeds 73-77). Pixels lose on all three tasks, by 2.3× to 7.9×
 in wall-clock time. In steps they are close to or better than state obs, so
 the gap is throughput.
 
+## Current numbers, disjoint eval streams (jobs 3230596-3230598; amendments 14-16)
+
+Evals now give the envs their own RNG streams (amendment 15). On identical checkpoints this
+changes no seed count and no median step count (except Atari RAM at 80M), so the results
+below continue the earlier ones. Same job per task, median time, misses infinite:
+
+| task | state | pixels (tuned) | pixels + G | pixels, state config |
+|---|---|---|---|---|
+| Breakout 55M | 1.01 s | 2.32 s (2.3x) | **2.20 s (2.2x)** | 0/5 |
+| Ocean Pong 10M | 0.23 s | 0.77 s (3.3x) | 0.77 s (3.3x, 2.1M vs 2.4M steps) | 1.74 s |
+| Atari Pong 80M | 1.56 s (1.21 s at 30M) | **7.73 s** (box render) | - | 3/5, 15.1 s |
+
+What did not work, and why it matters:
+- **State configs on pixel builds (amendment 14):** they learn worse, and throughput rises only
+  +3% to +17%. The gap is not the policy's width; it sits in the encoder and obs pipeline.
+- **B, exact row-sparse convs (amendment 16):** correct (bit-identical forward, every check
+  passes) but only 1.09x on Pong and 0.87x on Breakout against dense G, under the 1.25x gate.
+  G's per-pixel subtraction inside the encoder costs about as much as the skipped rows save.
+  Next candidate: subtract the background in the renderer.
+
 ## Since the tuned baseline (jobs 3230561, 3230578, 3230579; amendments 12a, 13)
 
 Two changes, each compared with its control in the same job (same node):

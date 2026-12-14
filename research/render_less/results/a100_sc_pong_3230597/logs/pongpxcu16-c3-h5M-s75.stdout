@@ -1,0 +1,75 @@
+CUDA_CHECKPOINT step=262144 uptime=0.086978
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:   6%   VRAM:   2.0/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate        0ms   0%    Losses       1.685    │
+│ Params            46.3K      Model         0ms   0%    policy       0.105    │
+│ Steps            262.1K      Env           0ms   0%    value        0.316    │
+│ SPS                3.0M      Copy          0ms   0%    entropy      1.069    │
+│ Epoch                 1    Train          73ms 100%    old_kl       0.034    │
+│ Uptime             88ms      Model        71ms  97%    kl           0.034    │
+│ To go          1s 586ms      Misc          2ms   2%    clipfrac     0.106    │
+│                                                                              │
+│ perf                          0.000   score                       -21.000    │
+│ episode_return              -21.000   episode_length                5.750    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=524288 uptime=0.179273
+CUDA_CHECKPOINT step=786432 uptime=0.263242
+CUDA_CHECKPOINT step=1048576 uptime=0.347189
+CUDA_CHECKPOINT step=1310720 uptime=0.431146
+CUDA_CHECKPOINT step=1572864 uptime=0.515061
+CUDA_CHECKPOINT step=1835008 uptime=0.598943
+CUDA_CHECKPOINT step=2097152 uptime=0.682842
+CUDA_CHECKPOINT step=2359296 uptime=0.766885
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU: 100%   VRAM:   2.0/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate       85ms  12%    Losses       0.144    │
+│ Params            46.3K      Model         0ms   0%    policy      -0.014    │
+│ Steps              2.4M      Env           0ms   0%    value        0.032    │
+│ SPS                3.1M      Copy          0ms   0%    entropy      0.715    │
+│ Epoch                 9    Train         584ms  87%    old_kl       0.032    │
+│ Uptime            767ms      Model       570ms  85%    kl           0.032    │
+│ To go             848ms      Misc         14ms   2%    clipfrac     0.083    │
+│                                                                              │
+│ perf                          0.003   score                       -20.926    │
+│ episode_return              -20.926   episode_length               22.990    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=2621440 uptime=0.852018
+CUDA_CHECKPOINT step=2883584 uptime=0.935946
+CUDA_CHECKPOINT step=3145728 uptime=1.019850
+CUDA_CHECKPOINT step=3407872 uptime=1.103809
+CUDA_CHECKPOINT step=3670016 uptime=1.187730
+CUDA_CHECKPOINT step=3932160 uptime=1.271685
+CUDA_CHECKPOINT step=4194304 uptime=1.355795
+CUDA_CHECKPOINT step=4456448 uptime=1.439740
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU: 100%   VRAM:   2.0/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate       86ms  12%    Losses       0.004    │
+│ Params            46.3K      Model         0ms   0%    policy      -0.002    │
+│ Steps              4.5M      Env           0ms   0%    value        0.001    │
+│ SPS                3.1M      Copy          0ms   0%    entropy      0.465    │
+│ Epoch                17    Train         584ms  87%    old_kl       0.007    │
+│ Uptime         1s 440ms      Model       570ms  85%    kl           0.007    │
+│ To go             168ms      Misc         14ms   2%    clipfrac     0.012    │
+│                                                                              │
+│ perf                          0.631   score                         7.932    │
+│ episode_return                7.932   episode_length               35.517    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=4718592 uptime=1.524606
+CUDA_CHECKPOINT step=4980736 uptime=1.608675
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU: 100%   VRAM:   2.0/39G    RAM:  0.6G     │
+│                                                                              │
+│ Env                pong    Evaluate       21ms  12%    Losses       0.001    │
+│ Params            46.3K      Model         0ms   0%    policy       0.000    │
+│ Steps              5.0M      Env           0ms   0%    value        0.000    │
+│ SPS                3.1M      Copy          0ms   0%    entropy      0.514    │
+│ Epoch                19    Train         146ms  87%    old_kl       0.001    │
+│ Uptime         1s 609ms      Model       143ms  85%    kl           0.001    │
+│ To go               0ms      Misc          3ms   2%    clipfrac     0.002    │
+│                                                                              │
+│ perf                          0.999   score                        20.969    │
+│ episode_return               20.969   episode_length               35.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
