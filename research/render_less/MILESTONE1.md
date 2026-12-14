@@ -6,6 +6,22 @@ confirmed on seeds 73-77). Pixels lose on all three tasks, by 2.3× to 7.9×
 in wall-clock time. In steps they are close to or better than state obs, so
 the gap is throughput.
 
+## Since the tuned baseline (jobs 3230561, 3230578, 3230579; amendments 12a, 13)
+
+Two changes, each compared with its control in the same job (same node):
+
+| task | change | control → change, median time | steps | steps/s |
+|---|---|---|---|---|
+| Atari Pong (80M) | box-cell render (obs bit-identical) | 10.11 s → **8.11 s** (-20%) | 19.9M, identical evals | env step 3.3-4.8x faster |
+| Breakout (55M) | G: frame minus fixed background | 2.38 s → **2.16 s** (-9%) | 26.9M → 22.9M | 11.4M → 10.7M |
+| Ocean Pong (10M) | G | 0.80 s → **0.77 s** (-4%) | 2.4M → 2.1M | 3.1M → 2.8M |
+
+G also reaches the Breakout target on 4/5 seeds at 35.5M (raw 2/5). Five seeds, with
+overlapping per-seed ranges: the direction agrees on both tasks, but this is not yet a
+significance claim (PROTOCOL.md amendment 12a). Against the state arms, from other jobs
+and nodes, so approximate: Breakout pixels 2.16 s vs state 1.01 s (2.1x, was 2.3x), Atari
+pixels 8.11 s vs RAM 1.22 s (6.6x, was 7.9x).
+
 ## Both arms tuned (jobs 3229665, 3229892/3, 3229977; amendments 9-11)
 
 Checkpoint clock, median over seeds 73-77, misses infinite. Each arm passed

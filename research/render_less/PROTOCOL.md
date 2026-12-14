@@ -445,3 +445,24 @@ the first Pong attempt 3230557 stopped in the parity gate on a script bug, no tr
 memory read via `__ldg` (same values). Both tasks rerun with the amendment 12 arms, configs,
 horizons, seeds, gates and decision rule, unchanged. The rerun decides. If Breakout's raw arm
 again differs from 3229892, the run is void and reported as such.
+
+**Amendment 12a result (jobs 3230578 Breakout on cn227, 3230579 Pong on cn222; commit c134846f).**
+Gates: encoder checks pass for the G builds, and both raw arms' seed-73 evals are
+byte-identical to jobs 3229892 / 3229665. The Breakout identity gate passes again, so the
+restored raw source was the fix. Checkpoint clock, misses infinite:
+
+| task | horizon | raw: reached, median steps of hits, median time | G: reached, median steps of hits, median time | verdict |
+|---|---|---|---|---|
+| Breakout | 35.5M | 2/5, 26.5M, inf | 4/5, 22.3M, 2.19 s | helps |
+| Breakout | 55M | 5/5, 26.9M, 2.38 s | 5/5, 22.9M (-15%), 2.16 s (-9%) | helps |
+| Ocean Pong | 5M | 5/5, 2.4M, 0.89 s | 5/5, 2.1M (-12.5%), 0.78 s | helps |
+| Ocean Pong | 10M | 5/5, 2.4M, 0.80 s | 5/5, 2.1M (-12.5%), 0.77 s | helps |
+
+Throughput, raw vs G: Breakout 11.4M vs 10.7M steps/s (-6%), Pong 3.1M vs 2.8M (-10%; the
+`__constant__` build lost 30-37%). Fewer steps outweigh the slower steps on both tasks.
+By the amendment 12 rule G "helps" on both tasks, so it becomes the input for design B on both.
+Caveats: 5 seeds, and per-seed ranges overlap (Breakout 55M: raw 23.6-32.1M, G 21.6-32.8M;
+Pong 10M: raw 2.1-2.6M, G 1.6-2.9M). Pong's step resolution is one checkpoint (131k), so
+2.1M vs 2.4M is about two checkpoints. The G arm's numbers changed between the `__constant__`
+and `__ldg` builds (codegen), which shows how sensitive individual seeds are. The effect is
+consistent in direction on both tasks, but it is not yet a significance claim.
