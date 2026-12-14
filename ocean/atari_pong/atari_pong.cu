@@ -37,6 +37,7 @@ typedef __nv_bfloat16 obs_t;
 #define IMG_H (FRAME_H / PIXEL_SCALE)
 #define IMG_W (FRAME_W / PIXEL_SCALE)
 #define DENSE_PIXELS 0
+#define USE_PATCHES 0  // flashrl/env/common.h's default: scores drawn as box cells, no overlays
 #else
 #define USE_PIXELS 0
 #endif

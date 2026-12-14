@@ -105,7 +105,7 @@ build_and_gate() {  # arms...
         if [ "$(arm_header "$name")" = ocean/pong/pong.cu ]; then
             # GPU Pong vs the CPU env: the CPU harness records a trace (and, for
             # pixels, its frame hashes); the GPU env replays it bit for bit.
-            sc=""; case "$flags" in *PPX_SCALE=*) sc=${flags##*PPX_SCALE=} ;; esac
+            sc=""; case "$flags" in *PPX_SCALE=*) sc=${flags##*PPX_SCALE=}; sc=${sc%% *} ;; esac
             rc=0; KEEP_TRACE=1 SCALES="$sc" CC=${CC_PARITY:-gcc} bash research/render_less/tests/run_pong_parity.sh \
                 "$OUT/pong_parity_$name" > "$OUT/pong_parity_$name.log" 2>&1 || rc=$?
             grep -E 'stock obs path|record:|sim parity|interiors|reference|RESULT' "$OUT/pong_parity_$name.log" \
@@ -149,7 +149,8 @@ build_and_gate() {  # arms...
             *PONG_PIXELS*)
                 # CPU renderer: sim parity, frame checks vs a supersampled
                 # reference, stock pong.h unchanged; then the encoder.
-                rc=0; SCALES=${flags##*PPX_SCALE=} CC=${CC_PARITY:-gcc} bash research/render_less/tests/run_pong_parity.sh \
+                sc=${flags##*PPX_SCALE=}; sc=${sc%% *}
+                rc=0; SCALES=$sc CC=${CC_PARITY:-gcc} bash research/render_less/tests/run_pong_parity.sh \
                     "$OUT/pong_parity_$name" > "$OUT/pong_parity_$name.log" 2>&1 || rc=$?
                 grep -E 'stock obs path|sim parity|interiors|reference|bench|RESULT' "$OUT/pong_parity_$name.log" \
                     | sed "s/^/$name: /" | tee -a "$OUT/run.log" || true
