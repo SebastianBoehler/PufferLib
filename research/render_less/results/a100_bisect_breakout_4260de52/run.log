@@ -1,0 +1,19 @@
+[2026-12-14T02:46:42Z] build start
+[2026-12-14T02:46:51Z] build ok
+pixelscu16-c1: gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+pixelscu16-c1: bench: render kernel 0.046 ms per call at 4096 envs (11.2 ns/env); step+render 0.056 ms (13.6 ns/env)
+pixelscu16-c1: RESULT: PASS
+pixelscu16-c1: check: repeat forward+backward bit-identical
+pixelscu16-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-c1: check: 235/512 reference outputs > 0
+pixelscu16-c1: check: repeat forward+backward bit-identical
+pixelscu16-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 4.98e-03  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+pixelscu16-c1: check: cosine(GPU, ref): out 1.0000000  dW1 0.9999998  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+pixelscu16-c1: check: 274/544 reference outputs > 0
+pixelscu16-c1: RESULT: PASS
+[2026-12-14T02:47:12Z] pixelscu16-c1: total_agents=4096 horizon=32 checkpoint every 5 epochs
+[2026-12-14T02:47:12Z] train pixelscu16-c1-h55M-s73
+pixelscu16-c1-h55M-s73 rc=0 wall_s=5.8
+[2026-12-14T02:47:18Z] eval pixelscu16-c1-h55M-s73 (84 checkpoints)
+[2026-12-14T02:47:34Z] done (failed=0)

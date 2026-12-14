@@ -1,0 +1,99 @@
+[2026-12-14T02:34:05Z] build start
+[2026-12-14T02:34:15Z] build ok
+apongpxcu4-c1: gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+apongpxcu4-c1: gpu==host obs: 0/505856000 values differ, max |d| 0.0000 (OBS_SIZE 2080, pixels)
+apongpxcu4-c1: gpu==host logs: 0/64 differ
+apongpxcu4-c1: coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+apongpxcu4-c1: gpu boxes==dense: 0/1019616000 values differ
+apongpxcu4-c1: RESULT: PASS
+apongpxcu4-c1: bench: 1024 envs, 32.77 us/step, 32.00 ns/env-step (obs 2080 bf16)
+apongpxcu4-c1: bench: 4096 envs, 87.31 us/step, 21.32 ns/env-step (obs 2080 bf16)
+apongpxcu4-c1: check: repeat forward+backward bit-identical
+apongpxcu4-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+apongpxcu4-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4-c1: check: 250/512 reference outputs > 0
+apongpxcu4-c1: check: repeat forward+backward bit-identical
+apongpxcu4-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 8.87e-04  dW1 0.00e+00  dW2 5.46e-05  dProj 4.60e-04  (tol 2e-02)
+apongpxcu4-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4-c1: check: 264/544 reference outputs > 0
+apongpxcu4-c1: RESULT: PASS
+apongpxcu4dense-c1: gpu==host state: 0/1280000 step records differ (first at -1), rewards 0, terminals 0
+apongpxcu4dense-c1: gpu==host obs: 0/505856000 values differ, max |d| 0.0000 (OBS_SIZE 2080, pixels)
+apongpxcu4dense-c1: gpu==host logs: 0/64 differ
+apongpxcu4dense-c1: coverage: 27965 points, 1266 games, 9942 paddle hits over 64 envs x 20000 steps
+apongpxcu4dense-c1: gpu boxes==dense: 0/1019616000 values differ
+apongpxcu4dense-c1: RESULT: PASS
+apongpxcu4dense-c1: bench: 1024 envs, 156.02 us/step, 152.36 ns/env-step (obs 2080 bf16)
+apongpxcu4dense-c1: bench: 4096 envs, 288.19 us/step, 70.36 ns/env-step (obs 2080 bf16)
+apongpxcu4dense-c1: check: repeat forward+backward bit-identical
+apongpxcu4dense-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+apongpxcu4dense-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4dense-c1: check: 250/512 reference outputs > 0
+apongpxcu4dense-c1: check: repeat forward+backward bit-identical
+apongpxcu4dense-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 8.87e-04  dW1 0.00e+00  dW2 5.46e-05  dProj 4.60e-04  (tol 2e-02)
+apongpxcu4dense-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+apongpxcu4dense-c1: check: 264/544 reference outputs > 0
+apongpxcu4dense-c1: RESULT: PASS
+[2026-12-14T02:36:11Z] apongpxcu4-c1: total_agents=512 horizon=32 checkpoint every 64 epochs
+[2026-12-14T02:36:11Z] apongpxcu4dense-c1: total_agents=512 horizon=32 checkpoint every 64 epochs
+[2026-12-14T02:36:11Z] train apongpxcu4-c1-h30M-s73
+apongpxcu4-c1-h30M-s73 rc=0 wall_s=13.0
+[2026-12-14T02:36:24Z] train apongpxcu4dense-c1-h30M-s73
+apongpxcu4dense-c1-h30M-s73 rc=0 wall_s=15.8
+[2026-12-14T02:36:40Z] train apongpxcu4-c1-h80M-s73
+apongpxcu4-c1-h80M-s73 rc=0 wall_s=32.5
+[2026-12-14T02:37:12Z] train apongpxcu4dense-c1-h80M-s73
+apongpxcu4dense-c1-h80M-s73 rc=0 wall_s=40.8
+[2026-12-14T02:37:53Z] train apongpxcu4-c1-h30M-s74
+apongpxcu4-c1-h30M-s74 rc=0 wall_s=12.6
+[2026-12-14T02:38:06Z] train apongpxcu4dense-c1-h30M-s74
+apongpxcu4dense-c1-h30M-s74 rc=0 wall_s=15.7
+[2026-12-14T02:38:21Z] train apongpxcu4-c1-h80M-s74
+apongpxcu4-c1-h80M-s74 rc=0 wall_s=33.6
+[2026-12-14T02:38:55Z] train apongpxcu4dense-c1-h80M-s74
+apongpxcu4dense-c1-h80M-s74 rc=0 wall_s=40.8
+[2026-12-14T02:39:36Z] train apongpxcu4-c1-h30M-s75
+apongpxcu4-c1-h30M-s75 rc=0 wall_s=12.8
+[2026-12-14T02:39:49Z] train apongpxcu4dense-c1-h30M-s75
+apongpxcu4dense-c1-h30M-s75 rc=0 wall_s=15.4
+[2026-12-14T02:40:04Z] train apongpxcu4-c1-h80M-s75
+apongpxcu4-c1-h80M-s75 rc=0 wall_s=32.5
+[2026-12-14T02:40:37Z] train apongpxcu4dense-c1-h80M-s75
+apongpxcu4dense-c1-h80M-s75 rc=0 wall_s=40.7
+[2026-12-14T02:41:17Z] train apongpxcu4-c1-h30M-s76
+apongpxcu4-c1-h30M-s76 rc=0 wall_s=13.1
+[2026-12-14T02:41:30Z] train apongpxcu4dense-c1-h30M-s76
+apongpxcu4dense-c1-h30M-s76 rc=0 wall_s=16.1
+[2026-12-14T02:41:47Z] train apongpxcu4-c1-h80M-s76
+apongpxcu4-c1-h80M-s76 rc=0 wall_s=32.6
+[2026-12-14T02:42:19Z] train apongpxcu4dense-c1-h80M-s76
+apongpxcu4dense-c1-h80M-s76 rc=0 wall_s=40.5
+[2026-12-14T02:43:00Z] train apongpxcu4-c1-h30M-s77
+apongpxcu4-c1-h30M-s77 rc=0 wall_s=12.4
+[2026-12-14T02:43:12Z] train apongpxcu4dense-c1-h30M-s77
+apongpxcu4dense-c1-h30M-s77 rc=0 wall_s=15.9
+[2026-12-14T02:43:28Z] train apongpxcu4-c1-h80M-s77
+apongpxcu4-c1-h80M-s77 rc=0 wall_s=32.4
+[2026-12-14T02:44:00Z] train apongpxcu4dense-c1-h80M-s77
+apongpxcu4dense-c1-h80M-s77 rc=0 wall_s=40.2
+[2026-12-14T02:44:41Z] eval apongpxcu4-c1-h30M-s73 (29 checkpoints)
+[2026-12-14T02:44:53Z] eval apongpxcu4dense-c1-h30M-s73 (29 checkpoints)
+[2026-12-14T02:45:10Z] eval apongpxcu4-c1-h80M-s73 (77 checkpoints)
+[2026-12-14T02:45:29Z] eval apongpxcu4dense-c1-h80M-s73 (77 checkpoints)
+[2026-12-14T02:45:52Z] eval apongpxcu4-c1-h30M-s74 (29 checkpoints)
+[2026-12-14T02:45:56Z] eval apongpxcu4dense-c1-h30M-s74 (29 checkpoints)
+[2026-12-14T02:46:01Z] eval apongpxcu4-c1-h80M-s74 (77 checkpoints)
+[2026-12-14T02:46:24Z] eval apongpxcu4dense-c1-h80M-s74 (77 checkpoints)
+[2026-12-14T02:46:53Z] eval apongpxcu4-c1-h30M-s75 (29 checkpoints)
+[2026-12-14T02:47:07Z] eval apongpxcu4dense-c1-h30M-s75 (29 checkpoints)
+[2026-12-14T02:47:25Z] eval apongpxcu4-c1-h80M-s75 (77 checkpoints)
+[2026-12-14T02:47:40Z] eval apongpxcu4dense-c1-h80M-s75 (77 checkpoints)
+[2026-12-14T02:47:58Z] eval apongpxcu4-c1-h30M-s76 (29 checkpoints)
+[2026-12-14T02:48:10Z] eval apongpxcu4dense-c1-h30M-s76 (29 checkpoints)
+[2026-12-14T02:48:24Z] eval apongpxcu4-c1-h80M-s76 (77 checkpoints)
+[2026-12-14T02:48:41Z] eval apongpxcu4dense-c1-h80M-s76 (77 checkpoints)
+[2026-12-14T02:49:03Z] eval apongpxcu4-c1-h30M-s77 (29 checkpoints)
+[2026-12-14T02:49:18Z] eval apongpxcu4dense-c1-h30M-s77 (29 checkpoints)
+[2026-12-14T02:49:37Z] eval apongpxcu4-c1-h80M-s77 (77 checkpoints)
+[2026-12-14T02:49:56Z] eval apongpxcu4dense-c1-h80M-s77 (77 checkpoints)
+[2026-12-14T02:50:20Z] done (failed=0)

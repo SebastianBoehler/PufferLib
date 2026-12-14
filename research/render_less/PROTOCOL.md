@@ -400,3 +400,48 @@ end to end.
 - **Expected:** identical evals for both arms and vs job 3229977, since the observations are
   bit-identical. Only time changes. The faster arm's time becomes the Atari pixel number. Both
   are reported.
+
+**Amendment 13 result (job 3230561, commit 8fae5fd4; first attempt 3230559 did not build:
+`USE_PATCHES` undefined, no training ran).** Gates: `gpu boxes==dense: 0/1019616000 values
+differ` and gpu==host PASS for both arms. Evals: all 10 runs byte-identical between the arms
+and to job 3229977, as expected. Steps to 16 are unchanged (median 19.9M at 80M, 13.6M at 30M).
+Time to 16 (checkpoint clock, misses infinite), same job and node:
+
+| arm | 30M: reached, median time | 80M: reached, median time | env bench, 1024 / 4096 envs |
+|---|---|---|---|
+| `apongpxcu4dense-c1` (old render) | 4/5, 7.02 s | 5/5, 10.11 s | 152.4 / 70.4 ns per env-step |
+| `apongpxcu4-c1` (box cells) | 4/5, 5.53 s | 5/5, **8.11 s** | 32.0 / 21.3 ns per env-step |
+
+Box rendering is 3.3-4.8x faster per env step and cuts median time to 16 by 20% at 80M.
+Per the amendment, 8.11 s becomes the Atari pixel number. The dense arm took 10.11 s here
+against 9.60 s in job 3229977 (different node, identical evals), so only same-job ratios
+are compared.
+
+**Amendment 12, first run (jobs 3230558 Breakout, 3230560 Pong; commits d5d4a463 / 8fae5fd4;
+the first Pong attempt 3230557 stopped in the parity gate on a script bug, no training ran).**
+- Ocean Pong passed every gate, and the raw arm's seed-73 evals are byte-identical to job 3229665.
+- Breakout **failed the identity gate**: the raw arm's seed-73 evals differ from job 3229892 from
+  the first checkpoint on. Single-seed bisection on the same A100 model (jobs 3230566-3230572):
+  4260de52, 935795b6 and e1cf22e3 reproduce 3229892 exactly; d5d4a463 reproduces 3230558
+  exactly, built alone or next to the G arm, on two nodes. So training is deterministic, and the
+  G commit changed the raw Breakout build. The only change on that path is
+  `breakout_pixels.cu`, where the raw build gained masked selects (`i < n ? x : 0`) whose
+  masked inputs are already 0. Values are equal by inspection, so the likely cause is codegen
+  (e.g. FMA contraction), unconfirmed. The raw build also ran 7% slower (10.7M vs 11.5M
+  steps/s, same node).
+- G also cost throughput: 7.5M vs 10.7M steps/s on Breakout and 1.9M vs 3.0M on Pong, from
+  reading the background from `__constant__` memory with 32 distinct addresses per warp.
+- First-run numbers, reported but superseded by the rerun below:
+
+  | task | horizon | raw: reached, median steps of hits | G: reached, median steps of hits |
+  |---|---|---|---|
+  | Breakout | 35.5M | 3/5, 27.5M | 5/5, 26.9M |
+  | Breakout | 55M | 5/5, 26.2M | 5/5, 23.6M |
+  | Ocean Pong | 5M | 5/5, 2.4M | 5/5, 2.1M |
+  | Ocean Pong | 10M | 5/5, 2.4M | 5/5, 2.4M |
+
+**Amendment 12a (before the rerun).** The raw build gets exactly the pre-G expressions back
+(masks only under `-DBPXE_BG_SUB`), and the background moves from `__constant__` to global
+memory read via `__ldg` (same values). Both tasks rerun with the amendment 12 arms, configs,
+horizons, seeds, gates and decision rule, unchanged. The rerun decides. If Breakout's raw arm
+again differs from 3229892, the run is void and reported as such.

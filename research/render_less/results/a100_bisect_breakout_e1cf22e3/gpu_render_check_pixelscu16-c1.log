@@ -1,0 +1,4 @@
+gpu env: 512 envs, 108 bricks, obs 36x21 (756 bf16 values)
+gpu==cpu render: 0/1536512 frames differ (first at -1), 0 px, max |d|=0; episodes ended=4296, mean destroyed bricks per frame=30.9
+bench: render kernel 0.082 ms per call at 4096 envs (19.9 ns/env); step+render 0.099 ms (24.1 ns/env)
+RESULT: PASS

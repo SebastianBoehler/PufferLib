@@ -78,7 +78,7 @@
 // -DBPXE_BG_SUB (research/render_less design G): the encoder sees
 // (frame - background) / 255 instead of frame / 255, with a fixed per-task
 // background (bpxe_bg_*.h: the per-pixel mode of training frames). Padding and
-// samples past the batch stay 0. Without it, values are unchanged bit for bit.
+// samples past the batch stay 0. Without it, the source is the pre-G source.
 #ifdef BPXE_BG_SUB
 #ifdef BPXE_PATCH
 #error "BPXE_BG_SUB is implemented for the conv encoder only"
@@ -89,11 +89,19 @@
 #include "bpxe_bg_breakout.h"
 #endif
 static_assert(BPXE_BG_H == BPX_H && BPXE_BG_W == BPX_W, "background is for another frame size");
-__constant__ float bpxe_bg[BPXE_FRAME] = {BPXE_BG_VALUES};
+// Global memory through the read-only cache, not __constant__: a warp reads 32
+// consecutive pixels, which __constant__ serves one address at a time (G ran
+// 30-37% fewer steps/s that way, jobs 3230558/3230560). Same values either way.
+__device__ float bpxe_bg[BPXE_FRAME] = {BPXE_BG_VALUES};
 static const float bpxe_bg_host[BPXE_FRAME] = {BPXE_BG_VALUES};
-#define BPXE_IN(raw, k) (((raw) - bpxe_bg[k]) * (1.0f / 255.0f))
+#define BPXE_IN(raw, k) (((raw) - __ldg(&bpxe_bg[k])) * (1.0f / 255.0f))
+#define BPXE_IN_MASKED(ok, raw, k) ((ok) ? BPXE_IN(raw, k) : 0.0f)
 #else
+// Raw build: exactly the pre-G expressions. Masked samples are already loaded as
+// 0, yet the masked select changed the raw Breakout arm's training numerics
+// (job 3230558 vs 3229892, bisected in jobs 3230566-3230572; likely codegen).
 #define BPXE_IN(raw, k) ((raw) * (1.0f / 255.0f))
+#define BPXE_IN_MASKED(ok, raw, k) BPXE_IN(raw, k)
 #endif
 
 static_assert(BPXE_C1_OH > 0 && BPXE_C1_OW > 0, "frame too small for conv1");
@@ -281,7 +289,7 @@ __device__ __forceinline__ void bpxe_stage_frames(const precision_t* src, int n,
             if (i < total) {
                 int bl = i / BPXE_FRAME, k = i - bl * BPXE_FRAME, r = k / BPX_W;
                 dst[bl * BPXE_IN_H * BPXE_IN_W + r * BPXE_IN_W + k - r * BPX_W]
-                    = __float2bfloat16(i < n ? BPXE_IN(v[j], k) : 0.0f);
+                    = __float2bfloat16(BPXE_IN_MASKED(i < n, v[j], k));
             }
         }
     }
@@ -562,8 +570,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             if (i < BPXE_BT * BPXE_FRAME) {
                 int bl = i / BPXE_FRAME, k = i - bl * BPXE_FRAME, r = k / BPX_W;
                 fr[bl * FR + r * BPXE_IN_W + k - r * BPX_W]
-                    = __float2bfloat16(tile * BPXE_BT + bl < B
-                        ? BPXE_IN(to_float(pf[j]), k) : 0.0f);
+                    = __float2bfloat16(BPXE_IN_MASKED(tile * BPXE_BT + bl < B, to_float(pf[j]), k));
             }
         }
         #pragma unroll
