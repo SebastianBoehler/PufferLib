@@ -1,0 +1,114 @@
+========= COMPUTE-SANITIZER
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:  73%   VRAM:   9.1/39G    RAM:  1.1G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     16s 76  67%    Losses       0.043    │
+│ Params           371.1K      Model      9s 045  36%    policy      -0.091    │
+│ Steps              1.0M      Env         662ms   2%    value        0.068    │
+│ SPS               64.0K      Copy        430ms   1%    entropy      2.795    │
+│ Epoch                 1    Train        8s 120  32%    old_kl       0.008    │
+│ Uptime        16s 385ms      Model      7s 568  30%    kl           0.008    │
+│ To go         16s 385ms      Misc        552ms   2%    clipfrac     0.069    │
+│                                                                              │
+│ perf                          0.089   score                         0.917    │
+│ episode_return                0.917   episode_length              128.446    │
+│ collect_wood                  0.444   place_table                   0.115    │
+│ eat_cow                       0.001   collect_sapling               0.385    │
+│ collect_drink                 0.000   make_wood_pick                0.012    │
+│ make_wood_sword               0.017   place_plant                   0.336    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.637    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  56%   VRAM:   9.2/39G    RAM:  1.2G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate        0ms   0%    Losses       0.086    │
+│ Params           371.1K      Model         0ms   0%    policy      -0.022    │
+│ Steps              2.1M      Env           0ms   0%    value        0.056    │
+│ SPS              119.5K      Copy          0ms   0%    entropy      2.785    │
+│ Epoch                 2    Train        8s 397 100%    old_kl       0.008    │
+│ Uptime        25s 162ms      Model      7s 923  94%    kl           0.007    │
+│ To go               0ms      Misc        474ms   5%    clipfrac     0.078    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  73%   VRAM:   9.1/39G    RAM:  1.1G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     16s 76  67%    Losses       0.043    │
+│ Params           371.1K      Model      9s 045  36%    policy      -0.091    │
+│ Steps              2.1M      Env         662ms   2%    value        0.068    │
+│ SPS               64.0K      Copy        430ms   1%    entropy      2.795    │
+│ Epoch                 2    Train        8s 120  32%    old_kl       0.008    │
+│ Uptime        25s 162ms      Model      7s 568  30%    kl           0.008    │
+│ To go               0ms      Misc        552ms   2%    clipfrac     0.069    │
+│                                                                              │
+│ perf                          0.067   score                         0.450    │
+│ episode_return                0.450   episode_length               75.677    │
+│ collect_wood                  0.448   place_table                   0.088    │
+│ eat_cow                       0.001   collect_sapling               0.329    │
+│ collect_drink                 0.000   make_wood_pick                0.006    │
+│ make_wood_sword               0.008   place_plant                   0.272    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.314    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU:  73%   VRAM:   9.1/39G    RAM:  1.1G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     16s 76  67%    Losses       0.043    │
+│ Params           371.1K      Model      9s 045  36%    policy      -0.091    │
+│ Steps              2.1M      Env         662ms   2%    value        0.068    │
+│ SPS               64.0K      Copy        430ms   1%    entropy      2.795    │
+│ Epoch                 2    Train        8s 120  32%    old_kl       0.008    │
+│ Uptime        25s 162ms      Model      7s 568  30%    kl           0.008    │
+│ To go               0ms      Misc        552ms   2%    clipfrac     0.069    │
+│                                                                              │
+│ perf                          0.104   score                         1.283    │
+│ episode_return                1.283   episode_length              129.930    │
+│ collect_wood                  0.564   place_table                   0.206    │
+│ eat_cow                       0.002   collect_sapling               0.445    │
+│ collect_drink                 0.000   make_wood_pick                0.027    │
+│ make_wood_sword               0.031   place_plant                   0.395    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.628    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0           🐡     GPU:  73%   VRAM:   9.1/39G    RAM:  1.1G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     16s 76  67%    Losses       0.043    │
+│ Params           371.1K      Model      9s 045  36%    policy      -0.091    │
+│ Steps              2.1M      Env         662ms   2%    value        0.068    │
+│ SPS               64.0K      Copy        430ms   1%    entropy      2.795    │
+│ Epoch                 2    Train        8s 120  32%    old_kl       0.008    │
+│ Uptime        25s 162ms      Model      7s 568  30%    kl           0.008    │
+│ To go               0ms      Misc        552ms   2%    clipfrac     0.069    │
+│                                                                              │
+│ perf                          0.104   score                         1.283    │
+│ episode_return                1.283   episode_length              129.930    │
+│ collect_wood                  0.564   place_table                   0.206    │
+│ eat_cow                       0.002   collect_sapling               0.445    │
+│ collect_drink                 0.000   make_wood_pick                0.027    │
+│ make_wood_sword               0.031   place_plant                   0.395    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.628    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+========= ERROR SUMMARY: 0 errors

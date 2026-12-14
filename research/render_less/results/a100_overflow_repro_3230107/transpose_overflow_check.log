@@ -1,0 +1,27 @@
+gpu: NVIDIA A100-PCIE-40GB
+case A=64 B=4096 C=118 elements=30932992 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/30932992 time=0.253 ms
+  fix_long  launch=no error sync=no error wrong=0/30932992 time=0.339 ms
+  fix_2d    launch=no error sync=no error wrong=0/30932992 time=0.236 ms
+case A=32 B=4096 C=1707 elements=223739904 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/223739904 time=1.786 ms
+  fix_long  launch=no error sync=no error wrong=0/223739904 time=2.411 ms
+  fix_2d    launch=no error sync=no error wrong=0/223739904 time=1.662 ms
+case A=128 B=8192 C=973 elements=1020264448 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/1020264448 time=5.502 ms
+  fix_long  launch=no error sync=no error wrong=0/1020264448 time=7.236 ms
+  fix_2d    launch=no error sync=no error wrong=0/1020264448 time=5.205 ms
+case A=128 B=8192 C=1345 elements=1410334720 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/1410334720 time=7.666 ms
+  fix_long  launch=no error sync=no error wrong=0/1410334720 time=9.922 ms
+  fix_2d    launch=no error sync=no error wrong=0/1410334720 time=7.288 ms
+case A=256 B=8192 C=1345 elements=2820669440 (> 2^31-1)
+  upstream  launch=invalid configuration argument sync=no error wrong=2809431713/2820669440 time=0.000 ms
+  fix_long  launch=no error sync=no error wrong=0/2820669440 time=19.907 ms
+  fix_2d    launch=no error sync=no error wrong=0/2820669440 time=14.518 ms
+case A=512 B=4096 C=1345 elements=2820669440 (> 2^31-1)
+  upstream  launch=invalid configuration argument sync=no error wrong=2809431713/2820669440 time=0.000 ms
+  fix_long  launch=no error sync=no error wrong=0/2820669440 time=19.952 ms
+  fix_2d    launch=no error sync=no error wrong=0/2820669440 time=14.502 ms
+capture A=128 B=8192 C=1345: launch=no error end_capture=no error instantiate=no error graph_launch=no error nodes=1 wrong=0/1410334720
+capture A=256 B=8192 C=1345: launch=invalid configuration argument end_capture=no error instantiate=no error graph_launch=no error nodes=0 wrong=2809431713/2820669440

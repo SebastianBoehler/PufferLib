@@ -1,0 +1,21 @@
+[2026-12-13T22:21:24Z] kernel test
+[2026-12-13T22:21:36Z] built puffer_upstream in /mnt/lustre/work/gehler/gfh527/render-less/overflow-9805a7021435-20261213T221941Z/source/upstream
+[2026-12-13T22:21:44Z] built puffer_long in /mnt/lustre/work/gehler/gfh527/render-less/overflow-9805a7021435-20261213T221941Z/source/upstream-long
+[2026-12-13T22:21:53Z] built puffer_2d in /mnt/lustre/work/gehler/gfh527/render-less/overflow-9805a7021435-20261213T221941Z/source/upstream-2d
+[2026-12-13T22:21:58Z] upstream_h128: rc=0 (puffer_upstream, horizon 128, 2097152 steps)
+[2026-12-13T22:22:06Z] upstream_h256: rc=0 (puffer_upstream, horizon 256, 4194304 steps)
+[2026-12-13T22:24:49Z] upstream_h128_sanitizer: rc=0 (puffer_upstream, horizon 128, 2097152 steps, compute-sanitizer)
+========= ERROR SUMMARY: 0 errors
+[2026-12-13T22:43:24Z] upstream_h256_sanitizer: rc=0 (puffer_upstream, horizon 256, 4194304 steps, compute-sanitizer)
+========= Program hit cudaErrorInvalidConfiguration (error 9) due to "invalid configuration argument" on CUDA API call to cudaLaunchKernel.
+=========     Saved host backtrace up to driver entry point at error
+========= Program hit cudaErrorInvalidConfiguration (error 9) due to "invalid configuration argument" on CUDA API call to cudaLaunchKernel.
+=========     Saved host backtrace up to driver entry point at error
+========= ERROR SUMMARY: 2 errors
+[2026-12-13T22:43:31Z] long_h256: rc=0 (puffer_long, horizon 256, 4194304 steps)
+[2026-12-13T23:03:09Z] long_h256_sanitizer: rc=0 (puffer_long, horizon 256, 4194304 steps, compute-sanitizer)
+========= ERROR SUMMARY: 0 errors
+[2026-12-13T23:03:16Z] 2d_h256: rc=0 (puffer_2d, horizon 256, 4194304 steps)
+[2026-12-13T23:23:13Z] 2d_h256_sanitizer: rc=0 (puffer_2d, horizon 256, 4194304 steps, compute-sanitizer)
+========= ERROR SUMMARY: 0 errors
+[2026-12-13T23:23:13Z] done

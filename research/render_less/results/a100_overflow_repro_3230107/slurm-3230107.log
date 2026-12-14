@@ -1,0 +1,70 @@
+date_utc: 2026-12-13T22:21:21Z  host: galvani-cn206  slurm_job: 3230107
+gpu: NVIDIA A100-PCIE-40GB, 40960 MiB, 580.173.02
+upstream pin: 64e45702080a4fd60873ba0fbd0de6f08a16520b  sha256 src/pufferl.cu: b7af7afc9f40dbca
+Build cuda_12.8.r12.8/compiler.35583870_0
+int grid_size(int N) {
+    return (N + BLOCK_SIZE - 1) / BLOCK_SIZE;
+}
+__global__ void transpose_102(precision_t* dst, const precision_t* src,
+        int A, int B, int C) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = A * B * C;
+    if (idx >= total) {
+        return;
+    }
+    int a = idx / (B * C);
+    int rem = idx % (B * C);
+    int b = rem / C;
+    int c = rem % C;
+    dst[b * A * C + a * C + c] = src[idx];
+}
+[2026-12-13T22:21:24Z] kernel test
+gpu: NVIDIA A100-PCIE-40GB
+case A=64 B=4096 C=118 elements=30932992 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/30932992 time=0.253 ms
+  fix_long  launch=no error sync=no error wrong=0/30932992 time=0.339 ms
+  fix_2d    launch=no error sync=no error wrong=0/30932992 time=0.236 ms
+case A=32 B=4096 C=1707 elements=223739904 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/223739904 time=1.786 ms
+  fix_long  launch=no error sync=no error wrong=0/223739904 time=2.411 ms
+  fix_2d    launch=no error sync=no error wrong=0/223739904 time=1.662 ms
+case A=128 B=8192 C=973 elements=1020264448 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/1020264448 time=5.502 ms
+  fix_long  launch=no error sync=no error wrong=0/1020264448 time=7.236 ms
+  fix_2d    launch=no error sync=no error wrong=0/1020264448 time=5.205 ms
+case A=128 B=8192 C=1345 elements=1410334720 (<= 2^31-1)
+  upstream  launch=no error sync=no error wrong=0/1410334720 time=7.666 ms
+  fix_long  launch=no error sync=no error wrong=0/1410334720 time=9.922 ms
+  fix_2d    launch=no error sync=no error wrong=0/1410334720 time=7.288 ms
+case A=256 B=8192 C=1345 elements=2820669440 (> 2^31-1)
+  upstream  launch=invalid configuration argument sync=no error wrong=2809431713/2820669440 time=0.000 ms
+  fix_long  launch=no error sync=no error wrong=0/2820669440 time=19.907 ms
+  fix_2d    launch=no error sync=no error wrong=0/2820669440 time=14.518 ms
+case A=512 B=4096 C=1345 elements=2820669440 (> 2^31-1)
+  upstream  launch=invalid configuration argument sync=no error wrong=2809431713/2820669440 time=0.000 ms
+  fix_long  launch=no error sync=no error wrong=0/2820669440 time=19.952 ms
+  fix_2d    launch=no error sync=no error wrong=0/2820669440 time=14.502 ms
+capture A=128 B=8192 C=1345: launch=no error end_capture=no error instantiate=no error graph_launch=no error nodes=1 wrong=0/1410334720
+capture A=256 B=8192 C=1345: launch=invalid configuration argument end_capture=no error instantiate=no error graph_launch=no error nodes=0 wrong=2809431713/2820669440
+[2026-12-13T22:21:36Z] built puffer_upstream in /mnt/lustre/work/gehler/gfh527/render-less/overflow-9805a7021435-20261213T221941Z/source/upstream
+patching file src/pufferl.cu
+[2026-12-13T22:21:44Z] built puffer_long in /mnt/lustre/work/gehler/gfh527/render-less/overflow-9805a7021435-20261213T221941Z/source/upstream-long
+patching file src/pufferl.cu
+[2026-12-13T22:21:53Z] built puffer_2d in /mnt/lustre/work/gehler/gfh527/render-less/overflow-9805a7021435-20261213T221941Z/source/upstream-2d
+[2026-12-13T22:21:58Z] upstream_h128: rc=0 (puffer_upstream, horizon 128, 2097152 steps)
+[2026-12-13T22:22:06Z] upstream_h256: rc=0 (puffer_upstream, horizon 256, 4194304 steps)
+[2026-12-13T22:24:49Z] upstream_h128_sanitizer: rc=0 (puffer_upstream, horizon 128, 2097152 steps, compute-sanitizer)
+========= ERROR SUMMARY: 0 errors
+[2026-12-13T22:43:24Z] upstream_h256_sanitizer: rc=0 (puffer_upstream, horizon 256, 4194304 steps, compute-sanitizer)
+========= Program hit cudaErrorInvalidConfiguration (error 9) due to "invalid configuration argument" on CUDA API call to cudaLaunchKernel.
+=========     Saved host backtrace up to driver entry point at error
+========= Program hit cudaErrorInvalidConfiguration (error 9) due to "invalid configuration argument" on CUDA API call to cudaLaunchKernel.
+=========     Saved host backtrace up to driver entry point at error
+========= ERROR SUMMARY: 2 errors
+[2026-12-13T22:43:31Z] long_h256: rc=0 (puffer_long, horizon 256, 4194304 steps)
+[2026-12-13T23:03:09Z] long_h256_sanitizer: rc=0 (puffer_long, horizon 256, 4194304 steps, compute-sanitizer)
+========= ERROR SUMMARY: 0 errors
+[2026-12-13T23:03:16Z] 2d_h256: rc=0 (puffer_2d, horizon 256, 4194304 steps)
+[2026-12-13T23:23:13Z] 2d_h256_sanitizer: rc=0 (puffer_2d, horizon 256, 4194304 steps, compute-sanitizer)
+========= ERROR SUMMARY: 0 errors
+[2026-12-13T23:23:13Z] done

@@ -1,0 +1,105 @@
+========= COMPUTE-SANITIZER
+========= Program hit cudaErrorInvalidConfiguration (error 9) due to "invalid configuration argument" on CUDA API call to cudaLaunchKernel.
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: train_epoch_gpu(PuffeRL*, RolloutBuf, int, CUstream_st*) [clone .isra.0] [0x29d7d] in puffer_upstream
+=========         Host Frame: train_impl(PuffeRL*, RolloutBuf*) [0x2a324] in puffer_upstream
+=========         Host Frame: run_train(Ini*, TrainContext*) [0x2bfc3] in puffer_upstream
+=========         Host Frame: launch_train(Ini*) [0x2e66a] in puffer_upstream
+=========         Host Frame: main [0xc174] in puffer_upstream
+========= 
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:  65%   VRAM:  17.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     34s 77  66%    Losses       0.062    │
+│ Params           371.1K      Model      9s 235  17%    policy      -0.057    │
+│ Steps              2.1M      Env        1s 232   2%    value        0.061    │
+│ SPS               61.5K      Copy       1s 134   2%    entropy      2.799    │
+│ Epoch                 1    Train        17s 78  33%    old_kl       0.010    │
+│ Uptime        34s 079ms      Model      17s 76  33%    kl           0.010    │
+│ To go         34s 079ms      Misc         20ms   0%    clipfrac     0.067    │
+│                                                                              │
+│ perf                          0.096   score                         1.083    │
+│ episode_return                1.083   episode_length              141.441    │
+│ collect_wood                  0.471   place_table                   0.135    │
+│ eat_cow                       0.001   collect_sapling               0.415    │
+│ collect_drink                 0.000   make_wood_pick                0.015    │
+│ make_wood_sword               0.020   place_plant                   0.368    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.687    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+========= Program hit cudaErrorInvalidConfiguration (error 9) due to "invalid configuration argument" on CUDA API call to cudaLaunchKernel.
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: train_epoch_gpu(PuffeRL*, RolloutBuf, int, CUstream_st*) [clone .isra.0] [0x29d7d] in puffer_upstream
+=========         Host Frame: train_impl(PuffeRL*, RolloutBuf*) [0x2a324] in puffer_upstream
+=========         Host Frame: run_train(Ini*, TrainContext*) [0x2aebc] in puffer_upstream
+=========         Host Frame: launch_train(Ini*) [0x2e66a] in puffer_upstream
+=========         Host Frame: main [0xc174] in puffer_upstream
+========= 
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:   1%   VRAM:  17.7/39G    RAM:  1.6G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate        0ms   0%    Losses       0.081    │
+│ Params           371.1K      Model         0ms   0%    policy      -0.033    │
+│ Steps              4.2M      Env           0ms   0%    value        0.058    │
+│ SPS              115.0K      Copy          0ms   0%    entropy      2.794    │
+│ Epoch                 2    Train        17s 46 100%    old_kl       0.012    │
+│ Uptime        52s 320ms      Model      17s 44  99%    kl           0.012    │
+│ To go               0ms      Misc         18ms   0%    clipfrac     0.075    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  65%   VRAM:  17.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     34s 77  66%    Losses       0.062    │
+│ Params           371.1K      Model      9s 235  17%    policy      -0.057    │
+│ Steps              4.2M      Env        1s 232   2%    value        0.061    │
+│ SPS               61.5K      Copy       1s 134   2%    entropy      2.799    │
+│ Epoch                 2    Train        17s 78  33%    old_kl       0.010    │
+│ Uptime        52s 320ms      Model      17s 76  33%    kl           0.010    │
+│ To go               0ms      Misc         20ms   0%    clipfrac     0.067    │
+│                                                                              │
+│ perf                          0.097   score                         1.109    │
+│ episode_return                1.109   episode_length              128.806    │
+│ collect_wood                  0.492   place_table                   0.152    │
+│ eat_cow                       0.002   collect_sapling               0.447    │
+│ collect_drink                 0.000   make_wood_pick                0.019    │
+│ make_wood_sword               0.017   place_plant                   0.398    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.600    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU:  65%   VRAM:  17.5/39G    RAM:  1.4G     │
+│                                                                              │
+│ Env       craftax_class    Evaluate     34s 77  66%    Losses       0.062    │
+│ Params           371.1K      Model      9s 235  17%    policy      -0.057    │
+│ Steps              4.2M      Env        1s 232   2%    value        0.061    │
+│ SPS               61.5K      Copy       1s 134   2%    entropy      2.799    │
+│ Epoch                 2    Train        17s 78  33%    old_kl       0.010    │
+│ Uptime        52s 320ms      Model      17s 76  33%    kl           0.010    │
+│ To go               0ms      Misc         20ms   0%    clipfrac     0.067    │
+│                                                                              │
+│ perf                          0.097   score                         1.109    │
+│ episode_return                1.109   episode_length              128.806    │
+│ collect_wood                  0.492   place_table                   0.152    │
+│ eat_cow                       0.002   collect_sapling               0.447    │
+│ collect_drink                 0.000   make_wood_pick                0.019    │
+│ make_wood_sword               0.017   place_plant                   0.398    │
+│ defeat_zombie                 0.000   collect_stone                 0.000    │
+│ place_stone                   0.000   eat_plant                     0.000    │
+│ defeat_skeleton               0.000   make_stone_pick               0.000    │
+│ make_stone_sword              0.000   wake_up                       0.600    │
+│ place_furnace                 0.000   collect_coal                  0.000    │
+│ collect_iron                  0.000   collect_diamond               0.000    │
+│ make_iron_pick                0.000   make_iron_sword               0.000    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+========= ERROR SUMMARY: 2 errors

@@ -1,0 +1,325 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0               🐡 GPU:  26%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate        0ms   0%    Losses       0.360    │
+│ Params             3.5K      Model         0ms   0%    policy       0.027    │
+│ Steps             32.8K      Env           0ms   0%    value        0.078    │
+│ SPS                8.4M      Copy          0ms   0%    entropy      1.076    │
+│ Epoch                 1    Train           3ms 100%    old_kl       0.007    │
+│ Uptime              4ms      Model         3ms  98%    kl           0.007    │
+│ To go          3s 580ms      Misc          0ms   1%    clipfrac     0.000    │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=131072 uptime=0.022633
+CUDA_CHECKPOINT step=262144 uptime=0.036806
+CUDA_CHECKPOINT step=393216 uptime=0.050983
+CUDA_CHECKPOINT step=524288 uptime=0.065165
+CUDA_CHECKPOINT step=655360 uptime=0.079406
+CUDA_CHECKPOINT step=786432 uptime=0.093619
+CUDA_CHECKPOINT step=917504 uptime=0.107815
+CUDA_CHECKPOINT step=1048576 uptime=0.121992
+CUDA_CHECKPOINT step=1179648 uptime=0.136164
+CUDA_CHECKPOINT step=1310720 uptime=0.150339
+CUDA_CHECKPOINT step=1441792 uptime=0.164509
+CUDA_CHECKPOINT step=1572864 uptime=0.178685
+CUDA_CHECKPOINT step=1703936 uptime=0.192863
+CUDA_CHECKPOINT step=1835008 uptime=0.207044
+CUDA_CHECKPOINT step=1966080 uptime=0.221236
+CUDA_CHECKPOINT step=2097152 uptime=0.235412
+CUDA_CHECKPOINT step=2228224 uptime=0.249585
+CUDA_CHECKPOINT step=2359296 uptime=0.263764
+CUDA_CHECKPOINT step=2490368 uptime=0.277942
+CUDA_CHECKPOINT step=2621440 uptime=0.292117
+CUDA_CHECKPOINT step=2752512 uptime=0.306302
+CUDA_CHECKPOINT step=2883584 uptime=0.320475
+CUDA_CHECKPOINT step=3014656 uptime=0.334668
+CUDA_CHECKPOINT step=3145728 uptime=0.348844
+CUDA_CHECKPOINT step=3276800 uptime=0.363205
+CUDA_CHECKPOINT step=3407872 uptime=0.377388
+CUDA_CHECKPOINT step=3538944 uptime=0.391571
+CUDA_CHECKPOINT step=3670016 uptime=0.405764
+CUDA_CHECKPOINT step=3801088 uptime=0.419950
+CUDA_CHECKPOINT step=3932160 uptime=0.434148
+CUDA_CHECKPOINT step=4063232 uptime=0.448332
+CUDA_CHECKPOINT step=4194304 uptime=0.462513
+CUDA_CHECKPOINT step=4325376 uptime=0.476694
+CUDA_CHECKPOINT step=4456448 uptime=0.490875
+CUDA_CHECKPOINT step=4587520 uptime=0.505058
+CUDA_CHECKPOINT step=4718592 uptime=0.519240
+CUDA_CHECKPOINT step=4849664 uptime=0.533434
+CUDA_CHECKPOINT step=4980736 uptime=0.547618
+CUDA_CHECKPOINT step=5111808 uptime=0.561820
+CUDA_CHECKPOINT step=5242880 uptime=0.576003
+CUDA_CHECKPOINT step=5373952 uptime=0.590189
+CUDA_CHECKPOINT step=5505024 uptime=0.604379
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0              🐡  GPU:  99%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate      163ms  27%    Losses       0.024    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.005    │
+│ Steps              5.5M      Env           0ms   0%    value        0.007    │
+│ SPS                9.1M      Copy          0ms   0%    entropy      0.299    │
+│ Epoch               168    Train         420ms  72%    old_kl       0.016    │
+│ Uptime            604ms      Model       416ms  71%    kl           0.016    │
+│ To go          2s 686ms      Misc          4ms   0%    clipfrac     0.016    │
+│                                                                              │
+│ perf                          0.325   score                        -6.548    │
+│ episode_return               -6.548   episode_length               72.958    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=5636096 uptime=0.619407
+CUDA_CHECKPOINT step=5767168 uptime=0.633597
+CUDA_CHECKPOINT step=5898240 uptime=0.647801
+CUDA_CHECKPOINT step=6029312 uptime=0.661989
+CUDA_CHECKPOINT step=6160384 uptime=0.676186
+CUDA_CHECKPOINT step=6291456 uptime=0.690380
+CUDA_CHECKPOINT step=6422528 uptime=0.704577
+CUDA_CHECKPOINT step=6553600 uptime=0.718772
+CUDA_CHECKPOINT step=6684672 uptime=0.732955
+CUDA_CHECKPOINT step=6815744 uptime=0.747184
+CUDA_CHECKPOINT step=6946816 uptime=0.761371
+CUDA_CHECKPOINT step=7077888 uptime=0.775558
+CUDA_CHECKPOINT step=7208960 uptime=0.789740
+CUDA_CHECKPOINT step=7340032 uptime=0.803921
+CUDA_CHECKPOINT step=7471104 uptime=0.818121
+CUDA_CHECKPOINT step=7602176 uptime=0.834180
+CUDA_CHECKPOINT step=7733248 uptime=0.848371
+CUDA_CHECKPOINT step=7864320 uptime=0.862561
+CUDA_CHECKPOINT step=7995392 uptime=0.876765
+CUDA_CHECKPOINT step=8126464 uptime=0.890960
+CUDA_CHECKPOINT step=8257536 uptime=0.905163
+CUDA_CHECKPOINT step=8388608 uptime=0.919358
+CUDA_CHECKPOINT step=8519680 uptime=0.933561
+CUDA_CHECKPOINT step=8650752 uptime=0.947772
+CUDA_CHECKPOINT step=8781824 uptime=0.961975
+CUDA_CHECKPOINT step=8912896 uptime=0.976173
+CUDA_CHECKPOINT step=9043968 uptime=0.990369
+CUDA_CHECKPOINT step=9175040 uptime=1.004555
+CUDA_CHECKPOINT step=9306112 uptime=1.018755
+CUDA_CHECKPOINT step=9437184 uptime=1.032945
+CUDA_CHECKPOINT step=9568256 uptime=1.047299
+CUDA_CHECKPOINT step=9699328 uptime=1.061482
+CUDA_CHECKPOINT step=9830400 uptime=1.075685
+CUDA_CHECKPOINT step=9961472 uptime=1.089869
+CUDA_CHECKPOINT step=10092544 uptime=1.104063
+CUDA_CHECKPOINT step=10223616 uptime=1.118295
+CUDA_CHECKPOINT step=10354688 uptime=1.132493
+CUDA_CHECKPOINT step=10485760 uptime=1.146693
+CUDA_CHECKPOINT step=10616832 uptime=1.160878
+CUDA_CHECKPOINT step=10747904 uptime=1.175071
+CUDA_CHECKPOINT step=10878976 uptime=1.189258
+CUDA_CHECKPOINT step=11010048 uptime=1.203456
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0             🐡   GPU:  98%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate      165ms  28%    Losses       0.009    │
+│ Params             3.5K      Model         0ms   0%    policy       0.000    │
+│ Steps             11.0M      Env           0ms   0%    value        0.002    │
+│ SPS                9.2M      Copy          0ms   0%    entropy      0.213    │
+│ Epoch               337    Train         425ms  71%    old_kl       0.008    │
+│ Uptime         1s 207ms      Model       421ms  71%    kl           0.008    │
+│ To go          2s 061ms      Misc          4ms   0%    clipfrac     0.007    │
+│                                                                              │
+│ perf                          0.846   score                        16.991    │
+│ episode_return               16.991   episode_length               80.551    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=11141120 uptime=1.218475
+CUDA_CHECKPOINT step=11272192 uptime=1.232678
+CUDA_CHECKPOINT step=11403264 uptime=1.246895
+CUDA_CHECKPOINT step=11534336 uptime=1.261472
+CUDA_CHECKPOINT step=11665408 uptime=1.275665
+CUDA_CHECKPOINT step=11796480 uptime=1.289849
+CUDA_CHECKPOINT step=11927552 uptime=1.304029
+CUDA_CHECKPOINT step=12058624 uptime=1.318215
+CUDA_CHECKPOINT step=12189696 uptime=1.332408
+CUDA_CHECKPOINT step=12320768 uptime=1.346595
+CUDA_CHECKPOINT step=12451840 uptime=1.360788
+CUDA_CHECKPOINT step=12582912 uptime=1.374974
+CUDA_CHECKPOINT step=12713984 uptime=1.389166
+CUDA_CHECKPOINT step=12845056 uptime=1.403359
+CUDA_CHECKPOINT step=12976128 uptime=1.417548
+CUDA_CHECKPOINT step=13107200 uptime=1.431757
+CUDA_CHECKPOINT step=13238272 uptime=1.445993
+CUDA_CHECKPOINT step=13369344 uptime=1.460180
+CUDA_CHECKPOINT step=13500416 uptime=1.474368
+CUDA_CHECKPOINT step=13631488 uptime=1.488555
+CUDA_CHECKPOINT step=13762560 uptime=1.502741
+CUDA_CHECKPOINT step=13893632 uptime=1.516932
+CUDA_CHECKPOINT step=14024704 uptime=1.531116
+CUDA_CHECKPOINT step=14155776 uptime=1.545309
+CUDA_CHECKPOINT step=14286848 uptime=1.559504
+CUDA_CHECKPOINT step=14417920 uptime=1.573711
+CUDA_CHECKPOINT step=14548992 uptime=1.587907
+CUDA_CHECKPOINT step=14680064 uptime=1.602100
+CUDA_CHECKPOINT step=14811136 uptime=1.616304
+CUDA_CHECKPOINT step=14942208 uptime=1.630515
+CUDA_CHECKPOINT step=15073280 uptime=1.644729
+CUDA_CHECKPOINT step=15204352 uptime=1.658921
+CUDA_CHECKPOINT step=15335424 uptime=1.673105
+CUDA_CHECKPOINT step=15466496 uptime=1.687295
+CUDA_CHECKPOINT step=15597568 uptime=1.701515
+CUDA_CHECKPOINT step=15728640 uptime=1.715714
+CUDA_CHECKPOINT step=15859712 uptime=1.729908
+CUDA_CHECKPOINT step=15990784 uptime=1.744094
+CUDA_CHECKPOINT step=16121856 uptime=1.758308
+CUDA_CHECKPOINT step=16252928 uptime=1.772513
+CUDA_CHECKPOINT step=16384000 uptime=1.786708
+CUDA_CHECKPOINT step=16515072 uptime=1.800893
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0            🐡    GPU:  99%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate      165ms  27%    Losses       0.005    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.000    │
+│ Steps             16.6M      Env           0ms   0%    value        0.001    │
+│ SPS                9.2M      Copy          0ms   0%    entropy      0.185    │
+│ Epoch               506    Train         425ms  72%    old_kl       0.008    │
+│ Uptime         1s 808ms      Model       421ms  71%    kl           0.008    │
+│ To go          1s 454ms      Misc          4ms   0%    clipfrac     0.007    │
+│                                                                              │
+│ perf                          0.890   score                        18.231    │
+│ episode_return               18.231   episode_length               76.476    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=16646144 uptime=1.815902
+CUDA_CHECKPOINT step=16777216 uptime=1.830190
+CUDA_CHECKPOINT step=16908288 uptime=1.844388
+CUDA_CHECKPOINT step=17039360 uptime=1.858582
+CUDA_CHECKPOINT step=17170432 uptime=1.872785
+CUDA_CHECKPOINT step=17301504 uptime=1.886984
+CUDA_CHECKPOINT step=17432576 uptime=1.901181
+CUDA_CHECKPOINT step=17563648 uptime=1.915376
+CUDA_CHECKPOINT step=17694720 uptime=1.929576
+CUDA_CHECKPOINT step=17825792 uptime=1.943776
+CUDA_CHECKPOINT step=17956864 uptime=1.957975
+CUDA_CHECKPOINT step=18087936 uptime=1.972176
+CUDA_CHECKPOINT step=18219008 uptime=1.986376
+CUDA_CHECKPOINT step=18350080 uptime=2.000571
+CUDA_CHECKPOINT step=18481152 uptime=2.014772
+CUDA_CHECKPOINT step=18612224 uptime=2.028964
+CUDA_CHECKPOINT step=18743296 uptime=2.043202
+CUDA_CHECKPOINT step=18874368 uptime=2.057396
+CUDA_CHECKPOINT step=19005440 uptime=2.071792
+CUDA_CHECKPOINT step=19136512 uptime=2.085997
+CUDA_CHECKPOINT step=19267584 uptime=2.100200
+CUDA_CHECKPOINT step=19398656 uptime=2.114403
+CUDA_CHECKPOINT step=19529728 uptime=2.128602
+CUDA_CHECKPOINT step=19660800 uptime=2.142813
+CUDA_CHECKPOINT step=19791872 uptime=2.157005
+CUDA_CHECKPOINT step=19922944 uptime=2.171203
+CUDA_CHECKPOINT step=20054016 uptime=2.185410
+CUDA_CHECKPOINT step=20185088 uptime=2.199610
+CUDA_CHECKPOINT step=20316160 uptime=2.213822
+CUDA_CHECKPOINT step=20447232 uptime=2.228019
+CUDA_CHECKPOINT step=20578304 uptime=2.242214
+CUDA_CHECKPOINT step=20709376 uptime=2.256416
+CUDA_CHECKPOINT step=20840448 uptime=2.270688
+CUDA_CHECKPOINT step=20971520 uptime=2.284880
+CUDA_CHECKPOINT step=21102592 uptime=2.299075
+CUDA_CHECKPOINT step=21233664 uptime=2.313280
+CUDA_CHECKPOINT step=21364736 uptime=2.327476
+CUDA_CHECKPOINT step=21495808 uptime=2.341691
+CUDA_CHECKPOINT step=21626880 uptime=2.355943
+CUDA_CHECKPOINT step=21757952 uptime=2.370138
+CUDA_CHECKPOINT step=21889024 uptime=2.384342
+CUDA_CHECKPOINT step=22020096 uptime=2.398549
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0           🐡     GPU:  99%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate      166ms  28%    Losses       0.005    │
+│ Params             3.5K      Model         0ms   0%    policy       0.000    │
+│ Steps             22.1M      Env           0ms   0%    value        0.001    │
+│ SPS                9.2M      Copy          0ms   0%    entropy      0.142    │
+│ Epoch               675    Train         425ms  71%    old_kl       0.005    │
+│ Uptime         2s 409ms      Model       421ms  71%    kl           0.004    │
+│ To go             854ms      Misc          4ms   0%    clipfrac     0.004    │
+│                                                                              │
+│ perf                          0.941   score                        19.625    │
+│ episode_return               19.625   episode_length               60.587    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=22151168 uptime=2.413718
+CUDA_CHECKPOINT step=22282240 uptime=2.427915
+CUDA_CHECKPOINT step=22413312 uptime=2.442119
+CUDA_CHECKPOINT step=22544384 uptime=2.456309
+CUDA_CHECKPOINT step=22675456 uptime=2.470502
+CUDA_CHECKPOINT step=22806528 uptime=2.484697
+CUDA_CHECKPOINT step=22937600 uptime=2.498888
+CUDA_CHECKPOINT step=23068672 uptime=2.513082
+CUDA_CHECKPOINT step=23199744 uptime=2.527287
+CUDA_CHECKPOINT step=23330816 uptime=2.541479
+CUDA_CHECKPOINT step=23461888 uptime=2.555680
+CUDA_CHECKPOINT step=23592960 uptime=2.569868
+CUDA_CHECKPOINT step=23724032 uptime=2.584060
+CUDA_CHECKPOINT step=23855104 uptime=2.598247
+CUDA_CHECKPOINT step=23986176 uptime=2.612440
+CUDA_CHECKPOINT step=24117248 uptime=2.626644
+CUDA_CHECKPOINT step=24248320 uptime=2.640923
+CUDA_CHECKPOINT step=24379392 uptime=2.655226
+CUDA_CHECKPOINT step=24510464 uptime=2.669423
+CUDA_CHECKPOINT step=24641536 uptime=2.683611
+CUDA_CHECKPOINT step=24772608 uptime=2.697809
+CUDA_CHECKPOINT step=24903680 uptime=2.711998
+CUDA_CHECKPOINT step=25034752 uptime=2.726194
+CUDA_CHECKPOINT step=25165824 uptime=2.740384
+CUDA_CHECKPOINT step=25296896 uptime=2.754576
+CUDA_CHECKPOINT step=25427968 uptime=2.768786
+CUDA_CHECKPOINT step=25559040 uptime=2.782978
+CUDA_CHECKPOINT step=25690112 uptime=2.797175
+CUDA_CHECKPOINT step=25821184 uptime=2.811366
+CUDA_CHECKPOINT step=25952256 uptime=2.825558
+CUDA_CHECKPOINT step=26083328 uptime=2.839752
+CUDA_CHECKPOINT step=26214400 uptime=2.854027
+CUDA_CHECKPOINT step=26345472 uptime=2.868406
+CUDA_CHECKPOINT step=26476544 uptime=2.882611
+CUDA_CHECKPOINT step=26607616 uptime=2.896837
+CUDA_CHECKPOINT step=26738688 uptime=2.911026
+CUDA_CHECKPOINT step=26869760 uptime=2.925232
+CUDA_CHECKPOINT step=27000832 uptime=2.939429
+CUDA_CHECKPOINT step=27131904 uptime=2.953673
+CUDA_CHECKPOINT step=27262976 uptime=2.967868
+CUDA_CHECKPOINT step=27394048 uptime=2.982063
+CUDA_CHECKPOINT step=27525120 uptime=2.996253
+CUDA_CHECKPOINT step=27656192 uptime=3.010441
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0          🐡      GPU:  99%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate      165ms  28%    Losses       0.004    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.000    │
+│ Steps             27.7M      Env           0ms   0%    value        0.001    │
+│ SPS                9.2M      Copy          0ms   0%    entropy      0.139    │
+│ Epoch               844    Train         425ms  71%    old_kl       0.002    │
+│ Uptime         3s 010ms      Model       421ms  71%    kl           0.002    │
+│ To go             253ms      Misc          4ms   0%    clipfrac     0.001    │
+│                                                                              │
+│ perf                          0.892   score                        18.312    │
+│ episode_return               18.312   episode_length               52.753    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+CUDA_CHECKPOINT step=27787264 uptime=3.025460
+CUDA_CHECKPOINT step=27918336 uptime=3.039662
+CUDA_CHECKPOINT step=28049408 uptime=3.053857
+CUDA_CHECKPOINT step=28180480 uptime=3.068051
+CUDA_CHECKPOINT step=28311552 uptime=3.082248
+CUDA_CHECKPOINT step=28442624 uptime=3.096455
+CUDA_CHECKPOINT step=28573696 uptime=3.110660
+CUDA_CHECKPOINT step=28704768 uptime=3.124857
+CUDA_CHECKPOINT step=28835840 uptime=3.139056
+CUDA_CHECKPOINT step=28966912 uptime=3.153254
+CUDA_CHECKPOINT step=29097984 uptime=3.167446
+CUDA_CHECKPOINT step=29229056 uptime=3.181649
+CUDA_CHECKPOINT step=29360128 uptime=3.195842
+CUDA_CHECKPOINT step=29491200 uptime=3.210040
+CUDA_CHECKPOINT step=29622272 uptime=3.224288
+CUDA_CHECKPOINT step=29753344 uptime=3.238490
+CUDA_CHECKPOINT step=29884416 uptime=3.252700
+CUDA_CHECKPOINT step=29982720 uptime=3.263420
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ PufferLib 5.0         🐡       GPU:  98%   VRAM:   0.5/39G    RAM:  0.5G     │
+│                                                                              │
+│ Env                pong    Evaluate       69ms  28%    Losses       0.004    │
+│ Params             3.5K      Model         0ms   0%    policy      -0.000    │
+│ Steps             30.0M      Env           0ms   0%    value        0.001    │
+│ SPS                9.2M      Copy          0ms   0%    entropy      0.143    │
+│ Epoch               915    Train         179ms  71%    old_kl       0.000    │
+│ Uptime         3s 263ms      Model       177ms  71%    kl           0.000    │
+│ To go               0ms      Misc          2ms   0%    clipfrac     0.000    │
+│                                                                              │
+│ perf                          0.891   score                        18.307    │
+│ episode_return               18.307   episode_length               50.286    │
+╰──────────────────────────────────────────────────────────────────────────────╯
