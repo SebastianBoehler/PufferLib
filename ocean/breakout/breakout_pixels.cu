@@ -75,6 +75,27 @@
 #define BPXE_COL1_PER (BPXE_C1_SPATIAL * BPXE_C1_COL_W)
 #define BPXE_ACT1_PER (BPXE_C1_SPATIAL * BPXE_C1_OC)
 
+// -DBPXE_BG_SUB (research/render_less design G): the encoder sees
+// (frame - background) / 255 instead of frame / 255, with a fixed per-task
+// background (bpxe_bg_*.h: the per-pixel mode of training frames). Padding and
+// samples past the batch stay 0. Without it, values are unchanged bit for bit.
+#ifdef BPXE_BG_SUB
+#ifdef BPXE_PATCH
+#error "BPXE_BG_SUB is implemented for the conv encoder only"
+#endif
+#if defined(PONG_PIXELS)
+#include "../pong/bpxe_bg_pong.h"
+#else
+#include "bpxe_bg_breakout.h"
+#endif
+static_assert(BPXE_BG_H == BPX_H && BPXE_BG_W == BPX_W, "background is for another frame size");
+__constant__ float bpxe_bg[BPXE_FRAME] = {BPXE_BG_VALUES};
+static const float bpxe_bg_host[BPXE_FRAME] = {BPXE_BG_VALUES};
+#define BPXE_IN(raw, k) (((raw) - bpxe_bg[k]) * (1.0f / 255.0f))
+#else
+#define BPXE_IN(raw, k) ((raw) * (1.0f / 255.0f))
+#endif
+
 static_assert(BPXE_C1_OH > 0 && BPXE_C1_OW > 0, "frame too small for conv1");
 // Full coverage: padded input >= frame, each conv's windows tile its input to
 // the last row/col, and the last conv1 window still starts inside the frame.
@@ -109,7 +130,7 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_im2col1(
     const precision_t* src = in + b * BPXE_FRAME;
     for (int i = threadIdx.x; i < BPXE_FRAME; i += BLOCK_SIZE) {
         int r = i / BPX_W;
-        tile[r * BPXE_TILE_W + (i - r * BPX_W)] = to_float(src[i]) * (1.0f / 255.0f);
+        tile[r * BPXE_TILE_W + (i - r * BPX_W)] = BPXE_IN(to_float(src[i]), i);
     }
     __syncthreads();
     BpxeVec8* dst = (BpxeVec8*)(col + b * BPXE_COL1_PER);
@@ -260,7 +281,7 @@ __device__ __forceinline__ void bpxe_stage_frames(const precision_t* src, int n,
             if (i < total) {
                 int bl = i / BPXE_FRAME, k = i - bl * BPXE_FRAME, r = k / BPX_W;
                 dst[bl * BPXE_IN_H * BPXE_IN_W + r * BPXE_IN_W + k - r * BPX_W]
-                    = __float2bfloat16(v[j] * (1.0f / 255.0f));
+                    = __float2bfloat16(i < n ? BPXE_IN(v[j], k) : 0.0f);
             }
         }
     }
@@ -541,7 +562,8 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
             if (i < BPXE_BT * BPXE_FRAME) {
                 int bl = i / BPXE_FRAME, k = i - bl * BPXE_FRAME, r = k / BPX_W;
                 fr[bl * FR + r * BPXE_IN_W + k - r * BPX_W]
-                    = __float2bfloat16(to_float(pf[j]) * (1.0f / 255.0f));
+                    = __float2bfloat16(tile * BPXE_BT + bl < B
+                        ? BPXE_IN(to_float(pf[j]), k) : 0.0f);
             }
         }
         #pragma unroll

@@ -2,7 +2,11 @@
 // the game code is FlashRL's header, unchanged; this file adds PufferLib's GPU
 // env contract (puf_vec_create / puf_step / Log) around it. One thread per env
 // steps the game; -DATARI_PONG_PIXELS renders FlashRL's area-exact grayscale
-// frame (pixel_scale APX_SCALE, default 4: 52x40) with a warp per env.
+// frame (pixel_scale APX_SCALE, default 4: 52x40) with a warp per env. Steps
+// redraw only the header's box cells (ball, paddles, scores: every cell that can
+// differ from the static background) over the previous frame, after restoring
+// the previous step's boxes to the background; reset draws the full frame.
+// -DAPONG_DENSE_RENDER restores the old full redraw on every step.
 // Obs are bf16: the 8 RAM features as FlashRL computes them, or pixels as gray
 // levels 0..255 ((pixel_at + 1) * 127.5; the encoder scales by 1/255).
 #ifndef PUFFER_ATARI_PONG_GPU_CU
@@ -32,7 +36,7 @@ typedef __nv_bfloat16 obs_t;
 #define IMG_C 1
 #define IMG_H (FRAME_H / PIXEL_SCALE)
 #define IMG_W (FRAME_W / PIXEL_SCALE)
-#define DENSE_PIXELS 1
+#define DENSE_PIXELS 0
 #else
 #define USE_PIXELS 0
 #endif
@@ -84,6 +88,10 @@ typedef struct Env {
     unsigned int nstep;
     float ep_return;
     int ep_length;
+#ifdef ATARI_PONG_PIXELS
+    int box_n;                          // cells the last frame drew in boxes
+    int box_idx[MAX_SPARSE_PIXEL_OBS];  // their pixel indices
+#endif
 } Env;
 
 __constant__ EnvConfig d_acfg;
@@ -139,6 +147,64 @@ __device__ static void apong_observe(Env* e, obs_t* obs, int lane) {
 #endif
 }
 
+#ifdef ATARI_PONG_PIXELS
+// The static background (no paddles, ball or digits) in obs encoding.
+__device__ obs_t d_apong_bg[OBS_SIZE];
+
+__global__ void apong_bg_kernel(void) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < OBS_SIZE) {
+        float v = pixel_at(background_ctx(-1, -1), 0, i / IMG_W, i % IMG_W);
+        d_apong_bg[i] = __float2bfloat16((v + 1.0f) * 127.5f);
+    }
+}
+
+// Whole warp (32 lanes of one env). Full frame, then record its box cells.
+__device__ static void apong_observe_full(Env* e, obs_t* obs, int lane, float* vals) {
+    apong_observe(e, obs, lane);
+    int n = env_sparse_pixel_obs_warp(&d_acfg, &e->ram.obs, 0, lane, e->box_idx, vals,
+        MAX_SPARSE_PIXEL_OBS);
+    if (lane == 0) {
+        e->box_n = n;
+    }
+    __syncwarp();
+}
+
+// Whole warp. Last frame's box cells back to the background, then this frame's
+// box cells: equal to apong_observe bit for bit (cells outside the boxes get
+// only zero coverage terms there), checked by atari_pong_check.
+__device__ static void apong_observe_boxes(Env* e, obs_t* obs, int lane, float* vals) {
+#ifdef APONG_DENSE_RENDER
+    apong_observe_full(e, obs, lane, vals);
+#else
+    int n_old = e->box_n;
+    for (int j = lane; j < n_old; j += APONG_LANES) {
+        int i = e->box_idx[j];
+        obs[i] = d_apong_bg[i];
+    }
+    __syncwarp();
+    int n = env_sparse_pixel_obs_warp(&d_acfg, &e->ram.obs, 0, lane, e->box_idx, vals,
+        MAX_SPARSE_PIXEL_OBS);
+    for (int j = lane; j < n; j += APONG_LANES) {
+        obs[e->box_idx[j]] = __float2bfloat16((vals[j] + 1.0f) * 127.5f);
+    }
+    if (lane == 0) {
+        e->box_n = n;
+    }
+    __syncwarp();
+#endif
+}
+
+// Dense render of every env's current state into out (for the bit-identity check).
+__global__ void apong_dense_kernel(Env* envs, obs_t* out, int n) {
+    int thr = blockIdx.x * blockDim.x + threadIdx.x;
+    int idx = thr / APONG_LANES, lane = thr - idx * APONG_LANES;
+    if (idx < n) {
+        apong_observe(&envs[idx], out + (long)idx * OBS_SIZE, lane);
+    }
+}
+#endif
+
 // APONG_LANES threads per env. No early return before __syncwarp: a partial
 // warp would deadlock.
 __global__ void apong_reset_kernel(Env* envs, obs_t* obs, float* rewards, float* terminals,
@@ -155,9 +221,17 @@ __global__ void apong_reset_kernel(Env* envs, obs_t* obs, float* rewards, float*
         terminals[idx] = 0;
     }
     __syncwarp();
+#ifdef ATARI_PONG_PIXELS
+    __shared__ float vals[APONG_BLOCK / APONG_LANES][MAX_SPARSE_PIXEL_OBS];
+    if (idx < n) {
+        apong_observe_full(&envs[idx], obs + (long)idx * OBS_SIZE, lane,
+            vals[threadIdx.x / APONG_LANES]);
+    }
+#else
     if (idx < n) {
         apong_observe(&envs[idx], obs + (long)idx * OBS_SIZE, lane);
     }
+#endif
 }
 
 __global__ void apong_step_kernel(Env* __restrict__ envs, const float* __restrict__ actions,
@@ -170,9 +244,17 @@ __global__ void apong_step_kernel(Env* __restrict__ envs, const float* __restric
         apong_step(&c, &envs[idx], actions[(long)idx * NUM_ATNS], &rewards[idx], &terminals[idx]);
     }
     __syncwarp();
+#ifdef ATARI_PONG_PIXELS
+    __shared__ float vals[APONG_BLOCK / APONG_LANES][MAX_SPARSE_PIXEL_OBS];
+    if (idx < n) {
+        apong_observe_boxes(&envs[idx], obs + (long)idx * OBS_SIZE, lane,
+            vals[threadIdx.x / APONG_LANES]);
+    }
+#else
     if (idx < n) {
         apong_observe(&envs[idx], obs + (long)idx * OBS_SIZE, lane);
     }
+#endif
 }
 
 static struct {
@@ -207,6 +289,10 @@ Env* puf_vec_create(int n, Dict* kw, obs_t* observations, float* actions, float*
         float* terminals) {
     g_apong.cfg = apong_config(kw);
     cudaMemcpyToSymbol(d_acfg, &g_apong.cfg, sizeof(EnvConfig));
+#ifdef ATARI_PONG_PIXELS
+    static_assert(APONG_LANES == 32, "box rendering uses one full warp per env");
+    apong_bg_kernel<<<(OBS_SIZE + 255) / 256, 256>>>();
+#endif
     Env* host = (Env*)calloc(n, sizeof(Env));
     for (int i = 0; i < n; i++) {
         host[i].rng = i;

@@ -366,3 +366,37 @@ profile caps what B can buy, though. Even a free conv stack leaves pixels 2.2x (
 (analytical, not measured): conv2 stays ~57% active, and SIGE suggests a fixed overhead of
 ~30% of dense. With those, exact sparsity would cut encoder time by ~40%, which is ~1.1-1.2x
 end to end.
+
+## Amendment 12 (2026-12-14, before the runs): design G, background-subtracted input
+
+- **Change:** `-DBPXE_BG_SUB`. The fused encoder (all three input paths) and the CPU
+  reference see `(frame - bg) / 255`. `bg` is the per-pixel mode of training frames from M1
+  (`ocean/breakout/bpxe_bg_breakout.h`, `ocean/pong/bpxe_bg_pong.h`). Ocean Pong's mode is a
+  flat 19 (pure centering). Breakout's is a partly broken brick layout. Padding and samples past
+  the batch stay 0. Without the flag the encoder is unchanged bit for bit.
+- **Arms:** `pongpxcu16bg-c3` and `pixelscu16bg-c1` use the raw arms' tuned configs, unchanged
+  (no tuning for G, so any tuning advantage is the raw arm's). Raw arms run in the same job.
+- **Runs:** as the confirmations. Ocean Pong: horizons 5M and 10M, eval >= 16,
+  `CKPT_STEPS=131072`. Breakout: horizons 35.5M and 55M, eval >= 800, `CKPT_STEPS=655360`.
+  Seeds 73-77, 256 eval episodes, `EVAL_STRIDE=8`, async 0.
+- **Gates:** the encoder check passes for the G builds. The raw arms' seed-73 evals are
+  byte-identical to jobs 3229665 / 3229892, which shows the shared code path is unchanged.
+- **Reported:** per arm, seeds reached, median time and median steps to target (checkpoint clock,
+  misses infinite).
+- **Decision rule:** G "helps" on a task if it reaches on at least as many seeds and its median
+  steps are lower. It counts as "neutral" if seeds reached are equal and median steps are within
+  ±10%. Anything else is "hurts". G becomes the input for design B only on tasks where it is
+  neutral or helps. One task does not establish generality.
+
+## Amendment 13 (2026-12-14, before the run): Atari Pong box-cell rendering
+
+- **Change:** the Atari port redraws only the FlashRL header's box cells (ball, paddles, scores)
+  each step, after restoring the previous boxes to the static background
+  (`DENSE_PIXELS 0`). Reset still draws the full frame. The gate now also requires the kept
+  frames to equal a dense GPU render bit for bit (all 129 envs, every checked step).
+- **Arms:** `apongpxcu4-c1` (new render) and `apongpxcu4dense-c1` (old render,
+  `-DAPONG_DENSE_RENDER`), same config, same job. Horizons 30M and 80M, eval >= 16,
+  `CKPT_STEPS=1048576`, seeds 73-77.
+- **Expected:** identical evals for both arms and vs job 3229977, since the observations are
+  bit-identical. Only time changes. The faster arm's time becomes the Atari pixel number. Both
+  are reported.

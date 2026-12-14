@@ -150,7 +150,12 @@ static int check(int B) {
     std::vector<double> a1(B * OH1 * OW1 * OC1), a2(B * BPXE_FLAT), yr(B * HID);
     auto X = [&](int b, int r, int c) {
         if (r >= BPX_H || c >= BPX_W) return 0.0;
+#ifdef BPXE_BG_SUB
+        return rp(((float)xin[(long)b * F + r * BPX_W + c] - bpxe_bg_host[r * BPX_W + c])
+            * (1.0f / 255.0f));
+#else
         return rp((float)xin[(long)b * F + r * BPX_W + c] * (1.0f / 255.0f));
+#endif
     };
     auto A1 = [&](int b, int r, int c, int k) -> double& {
         return a1[((b * OH1 + r) * OW1 + c) * OC1 + k];

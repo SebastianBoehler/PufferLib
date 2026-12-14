@@ -5,7 +5,9 @@
 // bf16 bits; the pixel build (-DATARI_PONG_PIXELS) compares frames and allows
 // only differences from FMA contraction (nvcc fuses the multiply-adds of
 // pixel_at, the host compiler does not): max |d| <= 1 gray level in bf16 and
-// < 0.1% of pixels. 129 GPU envs run so the launch has partial blocks.
+// < 0.1% of pixels. The pixel build also requires the box-cell frames the step
+// kernel keeps to equal a dense GPU render of the same states bit for bit (all
+// 129 envs, every checked step). 129 GPU envs run so the launch has partial blocks.
 // Usage: atari_pong_check check | atari_pong_check bench
 #include "ocean/atari_pong/atari_pong.cu"
 #include <stdint.h>
@@ -69,6 +71,12 @@ static int check(void) {
     long points = 0, games = 0, hits = 0;
     float obs_maxd = 0;
     int first_bad = -1;
+    long dense_bad = 0, dense_n = 0;
+#ifdef ATARI_PONG_PIXELS
+    obs_t* dense_d;
+    CK(cudaMalloc(&dense_d, (size_t)GPU_ENVS * OBS_SIZE * sizeof(obs_t)));
+    std::vector<uint16_t> dense_h((size_t)GPU_ENVS * OBS_SIZE), boxes_h(dense_h.size());
+#endif
     uint32_t lcg = 12345;
     for (int t = 0; t < NUM_STEPS; t++) {
         for (int i = 0; i < GPU_ENVS; i++) {
@@ -83,6 +91,13 @@ static int check(void) {
         int check_obs = t < 2000 || t % 10 == 0;  // frames are large; every step early, then 1 in 10
         if (check_obs) {
             CK(cudaMemcpy(obs.data(), g.obs, obs.size() * sizeof(obs_t), cudaMemcpyDeviceToHost));
+#ifdef ATARI_PONG_PIXELS
+            apong_dense_kernel<<<apong_grid(GPU_ENVS), APONG_BLOCK>>>(g.envs, dense_d, GPU_ENVS);
+            CK(cudaMemcpy(dense_h.data(), dense_d, dense_h.size() * 2, cudaMemcpyDeviceToHost));
+            CK(cudaMemcpy(boxes_h.data(), g.obs, boxes_h.size() * 2, cudaMemcpyDeviceToHost));
+            for (size_t p = 0; p < dense_h.size(); p++) dense_bad += dense_h[p] != boxes_h[p];
+            dense_n += dense_h.size();
+#endif
         }
         for (int i = 0; i < NUM_ENVS; i++) {
             float r, d;
@@ -128,7 +143,8 @@ static int check(void) {
     printf("coverage: %ld points, %ld games, %ld paddle hits over %d envs x %d steps\n",
         points, games, hits, NUM_ENVS, NUM_STEPS);
 #ifdef ATARI_PONG_PIXELS
-    int obs_ok = obs_maxd <= 1.0f && obs_bad * 1000 < obs_n;
+    printf("gpu boxes==dense: %ld/%ld values differ\n", dense_bad, dense_n);
+    int obs_ok = obs_maxd <= 1.0f && obs_bad * 1000 < obs_n && dense_bad == 0 && dense_n > 0;
 #else
     int obs_ok = obs_bad == 0;
 #endif
