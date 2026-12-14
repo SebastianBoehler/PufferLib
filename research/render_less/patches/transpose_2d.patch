@@ -1,11 +1,14 @@
+diff --git a/src/pufferl.cu b/src/pufferl.cu
+index 90affc9..91379eb 100644
 --- a/src/pufferl.cu
 +++ b/src/pufferl.cu
-@@ -1402,34 +1402,30 @@
+@@ -1402,34 +1402,31 @@ static Float slice_rows(Float p, int off, int n) {
      return out;
  }
  
 -// Transpose (A, B, C) → (B, A, C). Sequential, coalesced on dest rows.
-+// Transpose (A, B, C) → (B, A, C). Grid (B * C blocks, A): 64-bit offsets, A * B * C can pass 2^31.
++// Transpose (A, B, C) → (B, A, C), coalesced on dest rows. Grid (B * C / 256, A)
++// with 64-bit offsets: A * B * C may exceed 2^31.
  // Two types: actions are float32 (large discrete IDs); everything else is Prec.
  __global__ void transpose_102(precision_t* dst, const precision_t* src,
          int A, int B, int C) {
@@ -46,7 +49,7 @@
  }
  #endif
  
-@@ -1467,19 +1463,19 @@
+@@ -1467,19 +1464,19 @@ static void train_epoch_gpu(PuffeRL* pufferl, RolloutBuf src, int slot,
      int obs_size = (int)src.observations.shape[2];
      int num_atns = (int)src.actions.shape[2];
      int mask_c = src.action_mask.shape[2];
@@ -60,10 +63,9 @@
 +    transpose_102<<<dim3(grid_size(B), T), BLOCK_SIZE, 0, stream>>>(
          rollouts->logprobs.data, src.logprobs.data, T, B, 1);
 -    transpose_102<<<grid_size(T * B), BLOCK_SIZE, 0, stream>>>(
--        rollouts->rewards.data, src.rewards.data, T, B, 1);
--    transpose_102<<<grid_size(T * B), BLOCK_SIZE, 0, stream>>>(
 +    transpose_102<<<dim3(grid_size(B), T), BLOCK_SIZE, 0, stream>>>(
-+        rollouts->rewards.data, src.rewards.data, T, B, 1);
+         rollouts->rewards.data, src.rewards.data, T, B, 1);
+-    transpose_102<<<grid_size(T * B), BLOCK_SIZE, 0, stream>>>(
 +    transpose_102<<<dim3(grid_size(B), T), BLOCK_SIZE, 0, stream>>>(
          rollouts->terminals.data, src.terminals.data, T, B, 1);
 -    transpose_102<<<grid_size(T * B), BLOCK_SIZE, 0, stream>>>(
