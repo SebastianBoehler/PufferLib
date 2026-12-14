@@ -672,3 +672,38 @@ total to 4.7e7 clocks. B stops here.
   seeds as `rg` at both horizons and its median time (misses infinite) at the longer horizon is
   lower. Anything else is "hurts". A general claim needs both tasks to agree. Whatever the
   outcome, this is the pilot's last experiment, so it is reported and the pilot is written up.
+
+**Amendment 17 result, Atari Pong (job 3230668, commit 38b92b57).** Gates: gpu==host obs
+0/505856000 values differ (max |d| 0) and boxes == dense 0/1019616000 for both arms. The raw
+arm's legacy evals are byte-identical to job 3230596. Same job, misses infinite:
+
+| arm | 30M: reached, median time, median steps | 80M: reached, median time, median steps |
+|---|---|---|
+| `apongpxcu4-c1` (raw) | 4/5, 5.38 s, 13.6M | 5/5, 7.74 s, 19.9M |
+| `apongpxcu4rg-c1` (renderer-subtracted) | 5/5, **3.90 s**, 9.4M | 5/5, **3.67 s**, 9.4M |
+
+Both arms run at 2.6M steps/s, so the whole gain is learning: about half the steps. By the
+amendment 12 rule, background subtraction **helps** on Atari too, the third task (here with
+an exact static background). The per-seed range is wide (80M: 2.04-10.22 s).
+
+**Amendment 18 result (jobs 3230688 Breakout, 3230689 Pong, 3230691 kernel bench; commit
+70f9a0f7).** Gates: `encoder_check` passes for all four frozen builds (`0/1024 dW1 entries
+nonzero` on every check). The `rg` arms' evals are byte-identical to jobs 3230666 / 3230667
+(12/12 per task). Same job, misses infinite:
+
+| task | horizon | `rg` (learned conv1) | `rgfz` (frozen random) | `rgfd` (fixed DCT) |
+|---|---|---|---|---|
+| Breakout | 35.5M | 4/5, 1.94 s | 0/5 | 0/5 |
+| Breakout | 55M | 5/5, 1.95 s, 11.8M steps/s | 0/5 (best evals 652-745), 13.4M | 0/5 (best evals 624-762), 13.4M |
+| Ocean Pong | 5M | 5/5, 0.68 s | 5/5, 0.65 s | 5/5, 0.64 s |
+| Ocean Pong | 10M | 5/5, 0.68 s, 2.1M steps, 3.1M steps/s | 5/5, 0.65 s, 2.4M steps, 3.7M | 5/5, **0.57 s**, 2.1M steps, 3.7M |
+
+Kernel: the frozen backward takes 7.6e6 clocks on real Pong frames, against 3.46e7 for `rg`
+(4.6x fewer). Training throughput rises 14% (Breakout) and 19% (Pong). The fwd+bwd bench
+timings were noisy on this node (rg Pong 33.7-48.4 ns/sample), so the clock counts are the
+reliable number.
+Verdicts: both frozen arms **hurt** on Breakout (no seed reaches 800 by 55M) and **help** on
+Ocean Pong (fixed DCT -16%, frozen random -4%, at 5/5 seeds). The tasks disagree, so there is
+no general claim. A fixed first layer is enough for Pong's three moving rectangles. It is not
+enough for Breakout's brick wall, where the learned conv1 matters. This was the pilot's last
+experiment.

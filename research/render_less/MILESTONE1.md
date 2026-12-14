@@ -6,6 +6,26 @@ confirmed on seeds 73-77). Pixels lose on all three tasks, by 2.3× to 7.9×
 in wall-clock time. In steps they are close to or better than state obs, so
 the gap is throughput.
 
+## Final numbers (jobs 3230666-3230668, 3230688-3230689; amendments 17-18, end of the pilot)
+
+The background is now removed in the renderer (`frame - bg`, exact), not in the encoder, so
+pixel arms learn like G and run at raw speed. Median time to target, misses infinite, 5 seeds,
+disjoint eval streams. The state column comes from amendment 14's jobs (same node type, other
+jobs), so the ratios are approximate:
+
+| task | state | pixels, raw | pixels, bg removed in renderer | ratio to state |
+|---|---|---|---|---|
+| Breakout 55M | 1.01 s | 2.32 s | **1.95 s** (-16%) | 1.9x (was 2.3x) |
+| Ocean Pong 10M | 0.23 s | 0.76 s | **0.68 s** (-11%) | 3.0x (was 3.3x) |
+| Atari Pong 80M | 1.56 s | 7.74 s | **3.67 s** (-53%, half the steps) | 2.4x (was 5.0x) |
+
+Last test: a fixed first conv layer (no learning, so 4.6x fewer backward clocks and +14-19%
+steps/s). It hurts on Breakout (0/5 seeds reach 800) and helps on Pong (fixed DCT bank
+0.57 s, -16%). The tasks disagree, so there is no general claim.
+
+What did not work: state configs on pixel builds (amendment 14), and exact row-sparse convs
+(B, amendments 16/17b: at most 1.12x, gate 1.25x).
+
 ## Current numbers, disjoint eval streams (jobs 3230596-3230598; amendments 14-16)
 
 Evals now give the envs their own RNG streams (amendment 15). On identical checkpoints this

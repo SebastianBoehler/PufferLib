@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Render less: final result</title>
+<style>
+  :root { --state: #00b894; --px: #257de0; --g: #f47230; --sc: #6a4ce2;
+    --text: var(--foreground); --text2: var(--muted-foreground); --grid: var(--border); }
+  @media (prefers-color-scheme: dark) { :root { --state: #00a888; --px: #338ced; --g: #e76624; --sc: #9887ef; } }
+  body { font: 14px/1.45 system-ui, -apple-system, sans-serif; color: var(--text); margin: 0; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  p.sub { color: var(--text2); margin: 0 0 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 10px; color: var(--text2); font-size: 13px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 6px; vertical-align: -1px; }
+  .panel h2 { font-size: 13px; margin: 10px 0 2px; }
+  svg text { fill: var(--text2); font-size: 11px; }
+  svg .val { fill: var(--text); font-size: 11px; }
+  .tip { position: fixed; pointer-events: none; background: var(--background); color: var(--text);
+         border: 1px solid var(--grid); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; }
+  .foot { color: var(--text2); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Removing the background in the renderer narrowed the pixel–state gap on all three tasks</h1>
+<p class="sub">Median wall-clock time to the eval target, 5 seeds, disjoint eval streams. Shorter is better. Pixel arms on each task ran in one job (same node). The state arms come from earlier jobs on the same A100 type.</p>
+<div class="legend">
+  <span><i style="background:var(--state)"></i>state obs</span>
+  <span><i style="background:var(--px)"></i>pixels, raw frames</span>
+  <span><i style="background:var(--g)"></i>pixels, background removed in the renderer</span>
+  <span><i style="background:var(--sc)"></i>…plus a fixed (unlearned) first conv layer</span>
+</div>
+<div id="panels"></div>
+<p class="foot">The renderer writes frame − background, which is exact. On Breakout and Pong the learning is byte-identical to subtracting inside the encoder (G). Only the time drops, because the encoder no longer does the subtraction. On Atari the background is the game's exact static backdrop, and the gain is learning: about half the steps (9.4M vs 19.9M) at the same 2.6M steps/s. A fixed first layer cuts the encoder backward 4.6× (+14–19% steps/s), but on Breakout no seed reached 800, so it doesn't generalize. Atari's fixed-layer arms weren't run.</p>
+<div class="tip" id="tip"></div>
+<script>
+const tasks = [
+  { name: "Breakout (eval ≥ 800, 55M horizon)", max: 2.5, rows: [
+    ["state", "state", 1.01, "5/5 (amendment 14 job)"],
+    ["pixels", "px", 2.32, "5/5, 26.9M steps, 11.6M steps/s"],
+    ["bg in renderer", "g", 1.95, "5/5, 22.9M steps, 11.8M steps/s (1.9× state)"],
+    ["+ fixed DCT", "sc", null, "0/5 reached (best evals 624–762), 13.4M steps/s"],
+    ["+ frozen random", "sc", null, "0/5 reached (best evals 652–745), 13.4M steps/s"] ] },
+  { name: "Ocean Pong (eval ≥ 16, 10M horizon)", max: 1.0, rows: [
+    ["state", "state", 0.23, "5/5 (amendment 14 job)"],
+    ["pixels", "px", 0.76, "5/5, 2.4M steps, 3.1M steps/s"],
+    ["bg in renderer", "g", 0.68, "5/5, 2.1M steps, 3.1M steps/s (3.0× state)"],
+    ["+ fixed DCT", "sc", 0.57, "5/5, 2.1M steps, 3.7M steps/s (2.5× state)"],
+    ["+ frozen random", "sc", 0.65, "5/5, 2.4M steps, 3.7M steps/s"] ] },
+  { name: "Atari Pong (eval ≥ 16, 80M horizon; box render)", max: 8, rows: [
+    ["state (RAM)", "state", 1.56, "5/5 (amendment 14 job)"],
+    ["pixels", "px", 7.74, "5/5, 19.9M steps, 2.6M steps/s"],
+    ["bg in renderer", "g", 3.67, "5/5, 9.4M steps, 2.6M steps/s (2.4× state; per-seed 2.04–10.22 s)"] ] },
+];
+const NS = "http://www.w3.org/2000/svg", tip = document.getElementById("tip");
+const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const W = 700, L = 96, R = 150, RH = 22;
+for (const t of tasks) {
+  const d = document.createElement("div"); d.className = "panel";
+  d.innerHTML = `<h2>${t.name}</h2>`;
+  const H = t.rows.length * RH + 22;
+  const svg = el("svg", { width: "100%", height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t.name });
+  const x = v => L + v / t.max * (W - L - R);
+  const step = t.max <= 1 ? 0.25 : t.max <= 3 ? 0.5 : 2;
+  for (let v = 0; v <= t.max + 1e-9; v += step) {
+    svg.appendChild(el("line", { x1: x(v), x2: x(v), y1: 0, y2: H - 18, stroke: "var(--grid)" }));
+    const tx = el("text", { x: x(v), y: H - 4, "text-anchor": "middle" }); tx.textContent = v + " s"; svg.appendChild(tx);
+  }
+  t.rows.forEach(([lab, key, v, info], i) => {
+    const y = i * RH + 3;
+    const tl = el("text", { x: L - 8, y: y + 12, "text-anchor": "end" }); tl.textContent = lab; svg.appendChild(tl);
+    let w = 0;
+    if (v !== null) {
+      w = x(v) - L;
+      svg.appendChild(el("path", { d: `M${L},${y} h${w - 4} a4,4 0 0 1 4,4 v8 a4,4 0 0 1 -4,4 h${-(w - 4)} z`, fill: `var(--${key})` }));
+    }
+    const vt = el("text", { x: L + w + 6, y: y + 12, class: "val" });
+    vt.textContent = v === null ? "0/5 reached" : `${v.toFixed(2)} s`;
+    svg.appendChild(vt);
+    const hit = el("rect", { x: 0, y: y - 2, width: W, height: RH, fill: "transparent" });
+    hit.addEventListener("mousemove", ev => { tip.style.display = "block"; tip.style.left = ev.clientX + 12 + "px";
+      tip.style.top = ev.clientY + 12 + "px"; tip.innerHTML = `<b>${lab}</b><br>${info}`; });
+    hit.addEventListener("mouseleave", () => tip.style.display = "none");
+    svg.appendChild(hit);
+  });
+  d.appendChild(svg); document.getElementById("panels").appendChild(d);
+}
+</script>
+</body>
+</html>
