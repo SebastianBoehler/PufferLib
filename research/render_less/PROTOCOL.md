@@ -525,3 +525,21 @@ consistent in direction on both tasks, but it is not yet a significance claim.
 - **Then (if go):** same protocol as amendment 12 (5 seeds, tuned G config, same horizons,
   amendment 15 evals), with arms G and G+B in one job. Decision: B "helps" if it reaches the
   target on at least as many seeds as G and its median time is lower.
+
+**Amendment 16 result (job 3230624, commit 46f972d8): B is a no-go on both tasks.**
+`encoder_check` passes for every build: dense G, sparse G and raw; dense and sparse inputs
+(12.6-14.8% of windows active); B = 16/17/16/33; repeated gradients bit-identical.
+Kernel bench, fwd+bwd ns/sample at the tuned minibatch on real M1 frames (median of 3 reps):
+
+| task (windows active) | raw dense | G dense | G + B sparse | B vs G dense |
+|---|---:|---:|---:|---:|
+| Ocean Pong, B=16384 (12.9%) | 39.8 | 42.5 | 38.9 | 1.09x (gate 1.25x) |
+| Breakout, B=32768 (47.1%) | - | 23.4 (21.1-31.5, noisy) | 26.9 | 0.87x |
+
+Per the gate, B gets no training runs. The phase split of the sparse backward on real Pong
+frames (block 0 clocks) explains it: staging plus compaction 54%, dW2+gc 19%, col2im 18%,
+dW1 9%, 6.0e7 clocks in total. The dense raw backward was 4.7e7, with staging at 16%.
+The row-skipping does shrink the compute phases, but two overheads cancel the gain:
+G's per-pixel background subtraction inside the encoder (dense G is already slower than raw),
+and Pong's 2-sample backward tile, which pays three block barriers per tile for the
+compaction. A tile-size diagnostic follows (job 3230640; not a gate, the miss stands).

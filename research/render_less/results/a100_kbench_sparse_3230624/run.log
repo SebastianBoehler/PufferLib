@@ -1,0 +1,133 @@
+[2026-12-14T03:49:24Z] kb1_pongpxcu16bg-c3 [-DPONG_PIXELS -DPPX_SCALE=16 -DBPXE_BG_SUB ] check rc=0: 1 PASS
+kb1_pongpxcu16bg-c3: check: repeat forward+backward bit-identical
+kb1_pongpxcu16bg-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 2.99e-08  dProj 0.00e+00  (tol 2e-02)
+kb1_pongpxcu16bg-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16bg-c3: check: repeat forward+backward bit-identical
+kb1_pongpxcu16bg-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb1_pongpxcu16bg-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16bg-c3: check: repeat forward+backward bit-identical
+kb1_pongpxcu16bg-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb1_pongpxcu16bg-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16bg-c3: check: repeat forward+backward bit-identical
+kb1_pongpxcu16bg-c3: check[v2,bf16] B=33 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb1_pongpxcu16bg-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb1_pongpxcu16bg-c3 [] rep1: bench[v2,bf16] rollout fwd B=2048: 0.095 ms (46.6 ns/sample) | train fwd B=16384: 0.474 ms | train fwd+bwd B=16384: 1.209 ms (73.8 ns/sample)
+kb1_pongpxcu16bg-c3 [] rep2: bench[v2,bf16] rollout fwd B=2048: 0.061 ms (29.6 ns/sample) | train fwd B=16384: 0.323 ms | train fwd+bwd B=16384: 0.789 ms (48.1 ns/sample)
+kb1_pongpxcu16bg-c3 [] rep3: bench[v2,bf16] rollout fwd B=2048: 0.052 ms (25.6 ns/sample) | train fwd B=16384: 0.284 ms | train fwd+bwd B=16384: 0.695 ms (42.4 ns/sample)
+kb1_pongpxcu16bg-c3 [] real rep1: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb1_pongpxcu16bg-c3 [] real rep1: bench[v2,bf16] rollout fwd B=2048: 0.052 ms (25.4 ns/sample) | train fwd B=16384: 0.284 ms | train fwd+bwd B=16384: 0.696 ms (42.5 ns/sample)
+kb1_pongpxcu16bg-c3 [] real rep2: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb1_pongpxcu16bg-c3 [] real rep2: bench[v2,bf16] rollout fwd B=2048: 0.052 ms (25.6 ns/sample) | train fwd B=16384: 0.289 ms | train fwd+bwd B=16384: 0.699 ms (42.7 ns/sample)
+kb1_pongpxcu16bg-c3 [] real rep3: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb1_pongpxcu16bg-c3 [] real rep3: bench[v2,bf16] rollout fwd B=2048: 0.052 ms (25.6 ns/sample) | train fwd B=16384: 0.289 ms | train fwd+bwd B=16384: 0.697 ms (42.5 ns/sample)
+[2026-12-14T03:49:42Z] kb2_pongpxcu16bgsp-c3 [-DPONG_PIXELS -DPPX_SCALE=16 -DBPXE_BG_SUB -DBPXE_SPARSE ] check rc=0: 1 PASS
+kb2_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb2_pongpxcu16bgsp-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 2.99e-08  dProj 0.00e+00  (tol 2e-02)
+kb2_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb2_pongpxcu16bgsp-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb2_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb2_pongpxcu16bgsp-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb2_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb2_pongpxcu16bgsp-c3: check[v2,bf16] B=33 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb2_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb2_pongpxcu16bgsp-c3 [] rep1: bench[v2,bf16] rollout fwd B=2048: 0.101 ms (49.5 ns/sample) | train fwd B=16384: 0.507 ms | train fwd+bwd B=16384: 1.127 ms (68.8 ns/sample)
+kb2_pongpxcu16bgsp-c3 [] rep2: bench[v2,bf16] rollout fwd B=2048: 0.058 ms (28.4 ns/sample) | train fwd B=16384: 0.311 ms | train fwd+bwd B=16384: 0.826 ms (50.4 ns/sample)
+kb2_pongpxcu16bgsp-c3 [] rep3: bench[v2,bf16] rollout fwd B=2048: 0.058 ms (28.5 ns/sample) | train fwd B=16384: 0.311 ms | train fwd+bwd B=16384: 0.828 ms (50.5 ns/sample)
+kb2_pongpxcu16bgsp-c3 [] real rep1: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb2_pongpxcu16bgsp-c3 [] real rep1: bench[v2,bf16] rollout fwd B=2048: 0.050 ms (24.6 ns/sample) | train fwd B=16384: 0.267 ms | train fwd+bwd B=16384: 0.637 ms (38.9 ns/sample)
+kb2_pongpxcu16bgsp-c3 [] real rep2: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb2_pongpxcu16bgsp-c3 [] real rep2: bench[v2,bf16] rollout fwd B=2048: 0.051 ms (24.8 ns/sample) | train fwd B=16384: 0.267 ms | train fwd+bwd B=16384: 0.635 ms (38.8 ns/sample)
+kb2_pongpxcu16bgsp-c3 [] real rep3: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb2_pongpxcu16bgsp-c3 [] real rep3: bench[v2,bf16] rollout fwd B=2048: 0.050 ms (24.6 ns/sample) | train fwd B=16384: 0.272 ms | train fwd+bwd B=16384: 0.639 ms (39.0 ns/sample)
+[2026-12-14T03:49:59Z] kb3_pixelscu16bg-c1 [-DBREAKOUT_PIXELS -DBPX_SCALE=16 -DBPXE_BG_SUB ] check rc=0: 1 PASS
+kb3_pixelscu16bg-c1: check: repeat forward+backward bit-identical
+kb3_pixelscu16bg-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 2.40e-03  dW1 0.00e+00  dW2 9.26e-04  dProj 6.98e-04  (tol 2e-02)
+kb3_pixelscu16bg-c1: check: cosine(GPU, ref): out 0.9999999  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb3_pixelscu16bg-c1: check: repeat forward+backward bit-identical
+kb3_pixelscu16bg-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 5.61e-04  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb3_pixelscu16bg-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb3_pixelscu16bg-c1: check: repeat forward+backward bit-identical
+kb3_pixelscu16bg-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb3_pixelscu16bg-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb3_pixelscu16bg-c1: check: repeat forward+backward bit-identical
+kb3_pixelscu16bg-c1: check[v2,bf16] B=33 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb3_pixelscu16bg-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb3_pixelscu16bg-c1 [] rep1: bench[v2,bf16] rollout fwd B=4096: 0.087 ms (21.2 ns/sample) | train fwd B=32768: 0.422 ms | train fwd+bwd B=32768: 1.141 ms (34.8 ns/sample)
+kb3_pixelscu16bg-c1 [] rep2: bench[v2,bf16] rollout fwd B=4096: 0.060 ms (14.6 ns/sample) | train fwd B=32768: 0.309 ms | train fwd+bwd B=32768: 0.816 ms (24.9 ns/sample)
+kb3_pixelscu16bg-c1 [] rep3: bench[v2,bf16] rollout fwd B=4096: 0.059 ms (14.4 ns/sample) | train fwd B=32768: 0.309 ms | train fwd+bwd B=32768: 0.817 ms (24.9 ns/sample)
+kb3_pixelscu16bg-c1 [] real rep1: bench: 32768 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pixelscu16-c1.dump (27 records), 47.1% of conv1 windows differ from the background
+kb3_pixelscu16bg-c1 [] real rep1: bench[v2,bf16] rollout fwd B=4096: 0.049 ms (12.0 ns/sample) | train fwd B=32768: 0.264 ms | train fwd+bwd B=32768: 0.690 ms (21.1 ns/sample)
+kb3_pixelscu16bg-c1 [] real rep2: bench: 32768 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pixelscu16-c1.dump (27 records), 47.1% of conv1 windows differ from the background
+kb3_pixelscu16bg-c1 [] real rep2: bench[v2,bf16] rollout fwd B=4096: 0.075 ms (18.4 ns/sample) | train fwd B=32768: 0.374 ms | train fwd+bwd B=32768: 1.032 ms (31.5 ns/sample)
+kb3_pixelscu16bg-c1 [] real rep3: bench: 32768 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pixelscu16-c1.dump (27 records), 47.1% of conv1 windows differ from the background
+kb3_pixelscu16bg-c1 [] real rep3: bench[v2,bf16] rollout fwd B=4096: 0.056 ms (13.7 ns/sample) | train fwd B=32768: 0.291 ms | train fwd+bwd B=32768: 0.767 ms (23.4 ns/sample)
+[2026-12-14T03:50:18Z] kb4_pixelscu16bgsp-c1 [-DBREAKOUT_PIXELS -DBPX_SCALE=16 -DBPXE_BG_SUB -DBPXE_SPARSE ] check rc=0: 1 PASS
+kb4_pixelscu16bgsp-c1: check: repeat forward+backward bit-identical
+kb4_pixelscu16bgsp-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 2.40e-03  dW1 0.00e+00  dW2 9.26e-04  dProj 6.98e-04  (tol 2e-02)
+kb4_pixelscu16bgsp-c1: check: cosine(GPU, ref): out 0.9999999  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb4_pixelscu16bgsp-c1: check: repeat forward+backward bit-identical
+kb4_pixelscu16bgsp-c1: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 5.61e-04  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb4_pixelscu16bgsp-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb4_pixelscu16bgsp-c1: check: repeat forward+backward bit-identical
+kb4_pixelscu16bgsp-c1: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb4_pixelscu16bgsp-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb4_pixelscu16bgsp-c1: check: repeat forward+backward bit-identical
+kb4_pixelscu16bgsp-c1: check[v2,bf16] B=33 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb4_pixelscu16bgsp-c1: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb4_pixelscu16bgsp-c1 [] rep1: bench[v2,bf16] rollout fwd B=4096: 0.101 ms (24.7 ns/sample) | train fwd B=32768: 0.531 ms | train fwd+bwd B=32768: 1.392 ms (42.5 ns/sample)
+kb4_pixelscu16bgsp-c1 [] rep2: bench[v2,bf16] rollout fwd B=4096: 0.055 ms (13.4 ns/sample) | train fwd B=32768: 0.309 ms | train fwd+bwd B=32768: 1.020 ms (31.1 ns/sample)
+kb4_pixelscu16bgsp-c1 [] rep3: bench[v2,bf16] rollout fwd B=4096: 0.055 ms (13.4 ns/sample) | train fwd B=32768: 0.310 ms | train fwd+bwd B=32768: 1.024 ms (31.2 ns/sample)
+kb4_pixelscu16bgsp-c1 [] real rep1: bench: 32768 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pixelscu16-c1.dump (27 records), 47.1% of conv1 windows differ from the background
+kb4_pixelscu16bgsp-c1 [] real rep1: bench[v2,bf16] rollout fwd B=4096: 0.050 ms (12.1 ns/sample) | train fwd B=32768: 0.283 ms | train fwd+bwd B=32768: 0.881 ms (26.9 ns/sample)
+kb4_pixelscu16bgsp-c1 [] real rep2: bench: 32768 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pixelscu16-c1.dump (27 records), 47.1% of conv1 windows differ from the background
+kb4_pixelscu16bgsp-c1 [] real rep2: bench[v2,bf16] rollout fwd B=4096: 0.050 ms (12.1 ns/sample) | train fwd B=32768: 0.282 ms | train fwd+bwd B=32768: 0.877 ms (26.8 ns/sample)
+kb4_pixelscu16bgsp-c1 [] real rep3: bench: 32768 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pixelscu16-c1.dump (27 records), 47.1% of conv1 windows differ from the background
+kb4_pixelscu16bgsp-c1 [] real rep3: bench[v2,bf16] rollout fwd B=4096: 0.050 ms (12.2 ns/sample) | train fwd B=32768: 0.284 ms | train fwd+bwd B=32768: 0.880 ms (26.9 ns/sample)
+[2026-12-14T03:50:36Z] kb5_pongpxcu16bgsp-c3 [-DPONG_PIXELS -DPPX_SCALE=16 -DBPXE_BG_SUB -DBPXE_SPARSE -DBPXE_BWD_PHASES ] check rc=0: 1 PASS
+kb5_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb5_pongpxcu16bgsp-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 2.99e-08  dProj 0.00e+00  (tol 2e-02)
+kb5_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb5_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb5_pongpxcu16bgsp-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb5_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb5_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb5_pongpxcu16bgsp-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb5_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb5_pongpxcu16bgsp-c3: check: repeat forward+backward bit-identical
+kb5_pongpxcu16bgsp-c3: check[v2,bf16] B=33 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb5_pongpxcu16bgsp-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] rep1: bench[v2,bf16] rollout fwd B=2048: 0.107 ms (52.2 ns/sample) | train fwd B=16384: 0.539 ms | train fwd+bwd B=16384: 1.576 ms (96.2 ns/sample)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] rep1: bwd phases (block 0 clocks): stage 34.8% | dW2+gc 19.1% | col2im 19.1% | dW1 26.9% | total 8.85e+07 clk, BT 2
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] rep2: bench[v2,bf16] rollout fwd B=2048: 0.058 ms (28.3 ns/sample) | train fwd B=16384: 0.315 ms | train fwd+bwd B=16384: 1.005 ms (61.3 ns/sample)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] rep2: bwd phases (block 0 clocks): stage 35.8% | dW2+gc 18.8% | col2im 18.8% | dW1 26.5% | total 8.98e+07 clk, BT 2
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] rep3: bench[v2,bf16] rollout fwd B=2048: 0.058 ms (28.3 ns/sample) | train fwd B=16384: 0.314 ms | train fwd+bwd B=16384: 1.003 ms (61.2 ns/sample)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] rep3: bwd phases (block 0 clocks): stage 35.9% | dW2+gc 18.9% | col2im 18.8% | dW1 26.5% | total 8.99e+07 clk, BT 2
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep1: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep1: bench[v2,bf16] rollout fwd B=2048: 0.050 ms (24.7 ns/sample) | train fwd B=16384: 0.265 ms | train fwd+bwd B=16384: 0.765 ms (46.7 ns/sample)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep1: bwd phases (block 0 clocks): stage 53.9% | dW2+gc 19.2% | col2im 18.0% | dW1 9.0% | total 6.02e+07 clk, BT 2
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep2: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep2: bench[v2,bf16] rollout fwd B=2048: 0.075 ms (36.6 ns/sample) | train fwd B=16384: 0.374 ms | train fwd+bwd B=16384: 1.112 ms (67.9 ns/sample)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep2: bwd phases (block 0 clocks): stage 52.8% | dW2+gc 19.5% | col2im 18.4% | dW1 9.2% | total 5.89e+07 clk, BT 2
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep3: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep3: bench[v2,bf16] rollout fwd B=2048: 0.055 ms (26.7 ns/sample) | train fwd B=16384: 0.283 ms | train fwd+bwd B=16384: 0.816 ms (49.8 ns/sample)
+kb5_pongpxcu16bgsp-c3 [BPXE_BWD_PHASES] real rep3: bwd phases (block 0 clocks): stage 53.7% | dW2+gc 19.2% | col2im 18.0% | dW1 9.1% | total 6e+07 clk, BT 2
+[2026-12-14T03:50:55Z] kb6_pongpxcu16-c3 [-DPONG_PIXELS -DPPX_SCALE=16 ] check rc=0: 1 PASS
+kb6_pongpxcu16-c3: check: repeat forward+backward bit-identical
+kb6_pongpxcu16-c3: check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 1.16e-06  (tol 2e-02)
+kb6_pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb6_pongpxcu16-c3: check: repeat forward+backward bit-identical
+kb6_pongpxcu16-c3: check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+kb6_pongpxcu16-c3: check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+kb6_pongpxcu16-c3 [] rep1: bench[v2,bf16] rollout fwd B=2048: 0.075 ms (36.7 ns/sample) | train fwd B=16384: 0.323 ms | train fwd+bwd B=16384: 0.971 ms (59.3 ns/sample)
+kb6_pongpxcu16-c3 [] rep2: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.1 ns/sample) | train fwd B=16384: 0.192 ms | train fwd+bwd B=16384: 0.557 ms (34.0 ns/sample)
+kb6_pongpxcu16-c3 [] rep3: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.1 ns/sample) | train fwd B=16384: 0.192 ms | train fwd+bwd B=16384: 0.558 ms (34.1 ns/sample)
+kb6_pongpxcu16-c3 [] real rep1: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb6_pongpxcu16-c3 [] real rep1: bench[v2,bf16] rollout fwd B=2048: 0.055 ms (26.8 ns/sample) | train fwd B=16384: 0.243 ms | train fwd+bwd B=16384: 0.748 ms (45.7 ns/sample)
+kb6_pongpxcu16-c3 [] real rep2: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb6_pongpxcu16-c3 [] real rep2: bench[v2,bf16] rollout fwd B=2048: 0.050 ms (24.2 ns/sample) | train fwd B=16384: 0.223 ms | train fwd+bwd B=16384: 0.652 ms (39.8 ns/sample)
+kb6_pongpxcu16-c3 [] real rep3: bench: 16384 frames from /mnt/lustre/work/gehler/gfh527/render-less/dumps-3230547-pongpxcu16-c3.dump (19 records), 12.9% of conv1 windows differ from the background
+kb6_pongpxcu16-c3 [] real rep3: bench[v2,bf16] rollout fwd B=2048: 0.041 ms (20.0 ns/sample) | train fwd B=16384: 0.191 ms | train fwd+bwd B=16384: 0.553 ms (33.7 ns/sample)
+[2026-12-14T03:51:01Z] done

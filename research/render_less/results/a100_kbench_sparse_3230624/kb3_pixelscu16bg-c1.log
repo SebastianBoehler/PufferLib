@@ -1,0 +1,25 @@
+check: repeat forward+backward bit-identical
+check: dense input, 100.0% of conv1 windows nonzero
+check[v2,bf16] B=16 max|err|/max|ref|: out 2.40e-03  dW1 0.00e+00  dW2 9.26e-04  dProj 6.98e-04  (tol 2e-02)
+check: cosine(GPU, ref): out 0.9999999  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 245/512 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+check: repeat forward+backward bit-identical
+check: dense input, 100.0% of conv1 windows nonzero
+check[v2,bf16] B=17 max|err|/max|ref|: out 0.00e+00  dW1 5.61e-04  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 271/544 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+check: repeat forward+backward bit-identical
+check: sparse input, 23.7% of conv1 windows nonzero
+check[v2,bf16] B=16 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 274/512 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+check: repeat forward+backward bit-identical
+check: sparse input, 18.7% of conv1 windows nonzero
+check[v2,bf16] B=33 max|err|/max|ref|: out 0.00e+00  dW1 0.00e+00  dW2 0.00e+00  dProj 0.00e+00  (tol 2e-02)
+check: cosine(GPU, ref): out 1.0000000  dW1 1.0000000  dW2 1.0000000  dProj 1.0000000  (min 0.999)
+check: 575/1056 reference outputs > 0
+coverage: 0/8 probe pixels unseen
+RESULT: PASS
