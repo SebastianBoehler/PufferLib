@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+.v { color-scheme: light; --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac;
+  --tx: var(--foreground, #191919); --tx2: var(--muted-foreground, #666); --grid: var(--border, #e3e3e0);
+  font: 13px/1.45 var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif); color: var(--tx); }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .v { --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; } }
+:root[data-theme="dark"] .v { --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; }
+h3 { font-size: 15px; margin: 0 0 2px; } p { margin: 2px 0 8px; color: var(--tx2); }
+.lg { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--tx2); margin:4px 0 6px; }
+.lg span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--c); margin-right:5px; vertical-align:-1px; }
+svg text { fill: var(--tx); font-family: inherit; } svg .t2 { fill: var(--tx2); }
+.tip { position:fixed; pointer-events:none; background:var(--popover,#fff); color:var(--popover-foreground,#191919); border:1px solid var(--grid);
+  border-radius:8px; padding:5px 8px; font-size:12px; opacity:0; z-index:9; box-shadow:0 4px 12px rgba(0,0,0,.15); }
+table { border-collapse:collapse; width:100%; font-size:12.5px; margin-top:10px; }
+th,td { text-align:right; padding:4px 6px; border-bottom:1px solid var(--grid); font-variant-numeric:tabular-nums; }
+th:first-child, td:first-child { text-align:left; } th { color:var(--tx2); font-weight:600; }
+</style></head><body>
+<div class="v">
+<h3>Where the pixel arms' extra GPU time goes</h3>
+<p>GPU kernel time per 20M training steps, seed 73, current kernels (M1, job 3230547). Each task shows the state arm and the pixel arm. The number on the right of each pixel bar is the remaining gap if the encoder convolutions cost nothing.</p>
+<div class="lg"><span style="--c:var(--s1)">encoder convs</span><span style="--c:var(--s2)">matmuls (incl. projection)</span><span style="--c:var(--s3)">MinGRU scan</span><span style="--c:var(--s4)">env + render</span><span style="--c:var(--s5)">rest</span></div>
+<svg id="g" viewBox="0 0 700 300" width="100%" role="img" aria-label="Kernel time decomposition"></svg>
+<table>
+<tr><th>pixel arm</th><th>conv1 windows changed vs background</th><th>conv2 outputs changed</th><th>vs previous frame (conv1)</th></tr>
+<tr><td>Breakout 21×36</td><td>48%</td><td>84%</td><td>18%</td></tr>
+<tr><td>Ocean Pong 40×34</td><td>13%</td><td>57%</td><td>17%</td></tr>
+<tr><td>Atari Pong 52×40</td><td>17%</td><td>58%</td><td>13%</td></tr>
+</table>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const NS="http://www.w3.org/2000/svg", root=document.querySelector(".v"), css=n=>getComputedStyle(root).getPropertyValue(n).trim(), tip=document.getElementById("tip");
+function el(t,a,p,x){const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);if(x!==undefined)n.textContent=x;p.appendChild(n);return n;}
+const cats=[["encoder convs","--s1"],["matmuls (incl. projection)","--s2"],["MinGRU scan","--s3"],["env + render","--s4"],["rest","--s5"]];
+const D=[["Breakout","state",[0,258,88,61,109]],["","pixels",[664,526,94,293,246]],
+ ["Ocean Pong","state",[0,1473,227,156,555]],["","pixels",[2761,2226,676,197,806]],
+ ["Atari Pong","state",[0,543,203,406,297]],["","pixels",[2376,2487,297,2586,1127]]];
+const s=document.getElementById("g"), x0=120, x1=440, max=9000;
+[0,3000,6000,9000].forEach(t=>{const x=x0+(x1-x0)*t/max; el("line",{x1:x,x2:x,y1:6,y2:272,stroke:css("--grid")},s); el("text",{x,y:290,"text-anchor":"middle","font-size":11,class:"t2"},s,t?(t/1000)+"k ms":"0");});
+D.forEach((d,i)=>{const y=10+i*43+(i%2?-4:4); let x=x0; const tot=d[2].reduce((a,b)=>a+b,0);
+ if(d[0]) el("text",{x:4,y:y+30,"font-size":13,"font-weight":600},s,d[0]);
+ el("text",{x:x0-8,y:y+17,"text-anchor":"end","font-size":12,class:"t2"},s,d[1]);
+ d[2].forEach((v,j)=>{if(!v)return; const w=(x1-x0)*v/max;
+  const r=el("rect",{x:x+1,y,width:Math.max(1,w-2),height:24,rx:3,fill:css(cats[j][1])},s);
+  r.addEventListener("mousemove",e=>{tip.innerHTML=`<b>${(d[0]||D[i-1][0])} ${d[1]}</b><br>${cats[j][0]}: ${v} ms (${(100*v/tot).toFixed(0)}%)`;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+12,innerWidth-230)+"px";tip.style.top=(e.clientY+12)+"px";});
+  r.addEventListener("mouseleave",()=>tip.style.opacity=0); x+=w;});
+ let lab=tot.toLocaleString()+" ms";
+ if(d[1]==="pixels"){const st=D[i-1][2].reduce((a,b)=>a+b,0); lab+=`  · ${(tot/st).toFixed(1)}× state, ${((tot-d[2][0])/st).toFixed(1)}× without convs`;}
+ el("text",{x:x+6,y:y+16,"font-size":11.5},s,lab);});
+</script></body></html>
