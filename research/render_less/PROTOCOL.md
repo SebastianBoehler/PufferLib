@@ -337,3 +337,9 @@ Not a comparison and no claim. It decides which encoder design is worth building
   the mean active conv1 fraction vs the background is at most 25% there (the
   interdisciplinary memo's estimate of where batched packing pays, unmeasured).
   Below 50%, it is noted as marginal. Designs G and A do not depend on this number.
+
+*Note added after submitting job 3230547, before any result:* the wave-2 sparse-kernel memo
+puts the A100 break-even at ~30-50% active conv1 windows with packed blocks (~15-30% with
+per-window gathers). It also shows that the interdisciplinary memo's 78-92% figures are for
+sparse weights. The 25% threshold above is unchanged and stays conservative under both
+estimates.

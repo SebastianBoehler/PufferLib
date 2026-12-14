@@ -204,39 +204,6 @@ background-subtracted input (ALE Basic 2013, Norton 2026).
 | Reinforcement Learning with Latent Flow (Flare), Shang et al., NeurIPS 2021 | https://arxiv.org/abs/2101.01857 | Latent differences beat stacking; pixel-difference variant weaker | Candidate 5 related work | prior_art: full |
 | Temporal Shift Reinforcement Learning, Thomas et al., 2021 | https://arxiv.org/abs/2109.02145 | Parameter-free temporal channel shift beats stacking | Candidate 5 related work | prior_art: full |
 | State-Assisted Guidance for Efficient Visual RL (SAGE), Jing et al., Dec 2026 | https://arxiv.org/abs/2612.11022 | State teacher → pixel student; no wall-clock | Related work (newest pixel-vs-state) | prior_art: full (tail summary) |
-| System / paper | Task, obs | Hardware | Number | sota_wallclock: What it measures |
-| **Ours** (render-less pilot) | Atari Pong port, pixels vs state, PPO + fused CNN | A100 | state 1.2 s, pixels 9.6 s to held-out 18; pixel SPS 2.1M vs 16.3M needed | sota_wallclock: held-out time-to-score |
-| FlashRL post 5 (Dec 9 2026) | Atari Pong from RAM-computed 52x40 gray pixels, fixed 8x8 DCT (8 coeffs/patch), MLP | RTX 5090; Ryzen 5950X | "~1 second" to +16 point diff (median, 16 seeds); 8 s on CPU; rl_games/EnvPool median +6 in 2 min at sticky 0.25; ~79M steps (150x128x4096, our arithmetic) | sota_wallclock: **training** point difference, sampled actions; compile inclusion unstated |
-| FlashRL README | same | RTX 30+ | "~1B SPS" `flash` backend; "120 DCT coefficients (instead of 8400 pixels)" | sota_wallclock: throughput; README and post disagree on obs size (120/8400 vs 240/2080) |
-| PufferLib 4.0 blog | Ocean suite, MinGRU, no pixel envs | RTX 5090 | 15M SPS standard model, >20M small; "3-5x faster" solves vs 3.0 | sota_wallclock: training SPS; no pixel/CNN numbers |
-| PufferLib 3.0 blog | Ocean | RTX 5090 | up to 4M SPS; Breakout "30 second demo" video | sota_wallclock: training SPS; no obs type / score stated |
-| PufferLib 2.0 (RLC 2025) | Ocean Pong / Breakout (state) | RTX 4090 | Pong 3-5 s, Breakout 20-30 s | sota_wallclock: solve time (snippet only) |
-| JAXtari (NeurIPS 2026) | 15 JAX Atari games, 84x84 gray 4-stack vs objects | A100 40GB | pixel PPO mean 32 min / 100M steps (2048 envs); object 8 min (8192 envs) but paper also says 12 and 17 min; ">=11M SPS" env | sota_wallclock: fixed-work time incl. JIT; not time-to-score |
-| PQN (ICLR 2025) | Atari-10, Nature-style CNN, Craftax | GPU type not found in read text | Atari-10: 1 h vs 2.5 h PPO; +100M frames ~30 min reaches Rainbow median | sota_wallclock: time to fixed frames |
-| Octax (ICLR 2026) | CHIP-8 64x32 pixels, PPO | RTX 3090 (env); A100 (training) | 350k SPS env-only (8192 envs) vs EnvPool ~25k; training runs avg 65 min for 5M steps with 24 runs sharing one A100 | sota_wallclock: env-only; shared-GPU training |
-| Craftax (ICML 2024) | Craftax symbolic vs pixels | RTX 4090 | symbolic "around 10x faster" than pixels (§3.1); Classic-Symbolic 405,618 SPS end-to-end (Table 1); PPO 1B steps in 51 min | sota_wallclock: training SPS (symbolic only measured) |
-| ManiSkill3 (2024/25) | PickCube PPO, state vs 128x128 RGB | RTX 4090 | state ~1 min, RGB ~10 min to near-100% success | sota_wallclock: time to success, tuned for speed (partial) |
-| Squint (RA-L 2026) | ManiSkill3, 16x16 wrist cam (area-downsampled from 128x128) + proprio, SAC | RTX 3090 | 15 min budget, most tasks <6 min; "similar training speed as the SAC state agent" (§VI, Fig. 5); compile + CUDA graphs + bf16 ">5x"; 60% updates / 38% sim+render | sota_wallclock: time to success curve |
-| MuJoCo Playground (2025) | Madrona-rendered Cartpole / Panda | RTX 4090 | render 6% / 18%, updates 91% / 57% | sota_wallclock: per-stage split (verified pass 1) |
-| PyBatchRender (Jan 2026) | CartPoleBalance render | RTX 4090 | 1.6M FPS vs Madrona MJX 403k at 64x64; cites PPO at 30-50k FPS | sota_wallclock: render-only throughput |
-| PixelBrax (2025) | Brax from pixels in JAX | A100 40GB | "two orders of magnitude faster" than CPU-render benchmarks (figure only) | sota_wallclock: env + render + conv fwd |
-| Rendering-free event frames (Oct 2026) | analytic event proxy, 64x64 | RTX 4090 | 17 µs vs 6.9 ms per frame; 40M steps in 34 min (abstract: <30 min) | sota_wallclock: training time; changes the sensor |
-| Agile flight from pixels (RSS 2024) | quadrotor, 84x84 gate mask | n/s | state ~3 h vs pixels ~1 day (400M steps), Fig. 4 | sota_wallclock: training time |
-| MSPR (2026) | goal-cond. RL, 64x64 | RTX 4090 / H100 MIG | state ~3.5 h vs pixels ~4.5 h (App. C.3, partial) | sota_wallclock: training time |
-| SAGE (Dec 2026) | DMC/Meta-World pixels with state guidance | — | no wall-clock; ~85% of SAC-state return | sota_wallclock: frames only |
-| CuLE (2019/20) | Atari Pong on GPU emulator | Titan V | 3.1 / 5.9 min to score 18 | sota_wallclock: time-to-score (verified pass 1) |
-| BBF (ICML 2023) | Atari 100k, scaled IMPALA | A100 | "10 hours with a single CPU and half of an A100" (RR8, §5); "about 6 hours on single GPU" (§4) | sota_wallclock: time to 100k steps |
-| DreamerV3 (2023/25) | Atari 100k | A100 | 0.1 A100 GPU-days per run (Table 9), vs EffMuZero 0.6, IRIS 3.5, SPR 0.1 | sota_wallclock: GPU-days to 100k steps |
-| SpeedyZero (ICLR 2023) | Atari 100k | multi-node cluster | human-level in 35 min, 14.5x EfficientZero | sota_wallclock: distributed (abstract only) |
-| BTR (ICML 2025) | Atari 200M, IMPALA-style | RTX 4090 desktop | 200M frames in 12 h (11.5 h); A100 22 h; PQN "2 Hours" in Table A3 | sota_wallclock: time to fixed frames (partial) |
-| RISE (Dec 2025) | Atari, recurrent off-policy + frozen ResNet18 encodings | RTX 4090 | 84% less walltime than LSTM baseline | sota_wallclock: time to fixed frames |
-| MR.Q (ICLR 2025) | Atari + continuous | n/s | Atari only parameter counts (4.4M vs DreamerV3 187M); FPS only for HalfCheetah (49 vs 18) | sota_wallclock: no Atari wall-clock |
-| DrQ-v2 (ICLR 2022) | DMC pixels | V100 | 96 FPS vs DrQ 28 / CURL 16; easy/medium/hard 2.9/8.6/86 h | sota_wallclock: training FPS |
-| V-Simba (RLC 2026) | DMC/Adroit/Meta-World pixels, pointwise-conv encoder | RTX 3090 | 5.4 → 4.8 h per 1M DMC steps, 7.2M → 5.0M params | sota_wallclock: training time |
-| Gaze on the Prize (2025) | ManiSkill3 PPO 128x128 | A40 | CNN 0.90 s/iter (2,120 SPS); ViT-2M 9.00 s (410); DINOv2 ViT-S 3.01 s | sota_wallclock: per-iteration encoder cost |
-| Impoola / Higher resolution (TMLR 2026) | Procgen-HD 48-112 px | A100 | 64→112 px ~2.7x training time; Impoola 0.9M vs Impala 4.4M params | sota_wallclock: training time vs resolution (partial) |
-| QuaRL / ActorQ (TMLR 2022) | DMC/Gym, int8 actors | V100 + CPU actors | 1.5-5.41x end-to-end to 95% reward | sota_wallclock: time-to-reward (actor-only quantisation) |
-| Simplicial Embeddings (ICLR 2026 per OpenReview) | FastTD3/PPO incl. 28 pixel Atari games | — | "no loss in runtime"; timing table covers humanoid only | sota_wallclock: timing on state tasks only |
 | PufferLib 4.0 release, Suarez, 2026 | https://puffer.ai/blog/4.0/ | 15M / >20M SPS on one 5090; no pixel numbers | systems related work | sota_wallclock: opened |
 | PufferLib 3.0 release, Suarez, 2025 | https://puffer.ai/blog/3.0/ | up to 4M SPS on one 5090 | systems related work | sota_wallclock: opened |
 | Octax, Radji, Michel, Piteau, 2025/26 | https://arxiv.org/abs/2510.01764 | 350k SPS CHIP-8 pixels vs EnvPool 25k; 65 min runs | GPU pixel env related work | sota_wallclock: partial |
@@ -244,7 +211,7 @@ background-subtracted input (ALE Basic 2013, Norton 2026).
 | Rendering-Free Event Frame Simulation, Ou et al., 2026 | https://arxiv.org/abs/2610.37543 | skip rendering entirely: 17 µs vs 6.9 ms/frame | "render less" related work | sota_wallclock: opened |
 | Demonstrating Agile Flight from Pixels without State Estimation, Geles et al., 2024 | https://arxiv.org/abs/2406.12505 | state ~3 h vs pixels ~1 day | gap prior | sota_wallclock: opened |
 | MSPR, Chidambaram Adaikkappan et al., 2026 | https://arxiv.org/abs/2605.09364 | state 3.5 h vs pixels 4.5 h | gap prior | sota_wallclock: partial |
-| DreamerV3, Hafner, Pasukonis, Ba, Lillicrap, 2023/25 | https://arxiv.org/abs/2301.04104 | Atari 100k 0.1 A100 GPU-days (Table 9) | Atari 100k compute context | sota_wallclock: opened (PDF) |
+| DreamerV3, Hafner, Pasukonis, Ba, Lillicrap, 2023/25 | https://arxiv.org/abs/2301.04104 | Atari 100k 0.1 A100 GPU-days (Table 10 of arXiv v2; was misread as Table 9) | Atari 100k compute context | sota_wallclock: opened (PDF) |
 | EfficientZero V2, Wang et al. (authors from memory), 2024 | https://arxiv.org/abs/2403.00564 | no Atari wall-clock found | related work | sota_wallclock: partial |
 | SpeedyZero, Mei et al., ICLR 2023 | https://mlanthology.org/iclr/2023/mei2023iclr-speedyzero/ | Atari 100k human-level in 35 min, distributed | wall-clock context | sota_wallclock: abstract |
 | MR.Q, Fujimoto et al., 2025 | https://arxiv.org/abs/2501.16142 | small model, faster than model-based; no Atari timing | related work | sota_wallclock: partial |
@@ -264,7 +231,7 @@ background-subtracted input (ALE Basic 2013, Norton 2026).
 | Simplicial Embeddings, Obando-Ceron et al., 2025/26 | https://arxiv.org/abs/2510.13704 | pixel Atari PPO gains, runtime-neutral (timed on humanoid only) | projection-layer idea | sota_wallclock: partial |
 | Hausknecht & Stone, Deep Recurrent Q-Learning, 2015 | https://arxiv.org/abs/1507.06527 | LSTM vs frame stack on ALE | frame stack vs MinGRU ablation | sota_wallclock: memory (via POPGym Arcade snippet) |
 | POPGym Arcade, 2025 | https://arxiv.org/abs/2503.01450 | GPU pixel POMDPs; memory vs stacking | frame stack vs recurrence | sota_wallclock: snippet |
-| Theoretical and Empirical Analysis of Sparse Convolution, Tuteja et al., 2026 (SC'26 workshop) | https://arxiv.org/abs/2611.17212 | A100 sparse-conv break-even ~91-92%, max 1.65x at 98% | break-even discussion (Sec. 6) | interdisciplinary: opened (partial HTML; Fig. 5 values from summary) |
+| Theoretical and Empirical Analysis of Sparse Convolution, Tuteja et al., 2026 (SC'26 workshop) | https://arxiv.org/abs/2611.17212 | A100 break-even ~91-92% for sparse WEIGHTS (not active sites), max 1.65x at 98% | break-even discussion (Sec. 6) | interdisciplinary: opened (partial HTML; Fig. 5 values from summary) |
 | When deep learning models on GPU can be accelerated by taking advantage of unstructured sparsity, Pietroń & Żurek, 2020 | https://arxiv.org/abs/2011.06295 | Sparse path only pays above ~78-90% | Sec. 6 | interdisciplinary: opened (partial HTML) |
 | Exploiting NVIDIA Ampere Structured Sparsity with cuSPARSELt, Busato & Pool, 2020 | https://developer.nvidia.com/blog/exploiting-ampere-structured-sparsity-with-cusparselt/ | 2:4 GEMM 1.3-1.6x on large BERT GEMMs | reject 2:4 | interdisciplinary: opened (full) |
 | Accelerating Transformer Pre-training with 2:4 Sparsity, Hu et al., 2024 | https://arxiv.org/abs/2404.01847 | End-to-end 2:4 training only ~1.2x | reject 2:4 | interdisciplinary: opened (partial; Table 11 from summary) |
@@ -316,11 +283,86 @@ background-subtracted input (ALE Basic 2013, Norton 2026).
 | No More Strided Convolutions or Pooling (SPD-Conv), Sunkara & Luo, 2022 | https://arxiv.org/abs/2208.03641 | SPD + non-strided conv for low-res images and small objects | same as above; small-sprite argument | lead_searches: snippet |
 | Impoola: The Power of Average Pooling for Image-Based Deep RL, 2025 | https://arxiv.org/abs/2503.05546 | global average pooling shrinks the projection; Impala-CNN beats Nature-CNN | encoder-architecture related work; projection cost | lead_searches: snippet |
 | Background-modeling-based coding for surveillance video (background reference prediction), Zhang et al., IEEE TIP 2014 | https://idm.pku.edu.cn/__local/C/B0/FC/F0CA27B409E95E59F7DE080BBDA_B2F4ACB5_6539FE.pdf | codecs keep a modeled background picture as a long-term reference and code frames as background differences: the codec analogue of designs G and B | intro/related work (interdisciplinary motivation) | lead_searches: snippet |
-| Optimizing hierarchical prediction in HEVC with a background G-picture, IEEE TIP 2014 | (PKU IDM PDF via search) | background as long-term reference can hurt foreground blocks: analogue of per-env reference drift on Breakout | discussion of Breakout's changing background | lead_searches: snippet |
 | Motion background modeling for moving-camera surveillance coding, IEEE TMM 2018 | https://doi.org/10.1109/TMM.2018.2829163 | running-average background with global motion compensation | future work: scrolling games | lead_searches: snippet |
 | Effective Image Differencing with ConvNets for Real-time Transient Hunting (TransiNet), Sedaghat & Mahabal, 2018 | https://arxiv.org/abs/1710.01422 | astronomy: template subtraction then CNN; learned differencing | intro analogy for background-subtracted CNN input | lead_searches: snippet |
 | Tucker et al. 2017, CNN on reference-subtracted optical images | https://academic.oup.com/mnras/article/472/3/3101/4093080 | CNNs work well on difference images | intro analogy | lead_searches: snippet |
 | There's no difference: CNNs for transient detection without difference imaging, 2022 | https://arxiv.org/abs/2203.07390 | bypass subtraction; subtraction is the bottleneck there (opposite cost structure to ours: our background is free and exact) | discussion | lead_searches: snippet |
+
+
+### D2 corrections from the verification pass (`notes/research_pass2_verification.md`)
+
+A delegate read the full PDF behind 87 claims: 68 match as written, 13 need a setup caveat,
+6 were wrong. Apply these when citing (rows above fixed inline where marked):
+
+- JAXtari env throughput is >= 1M SPS, not 11M. Object-centric time: mean 8 min, max 12 min
+  (App. E.1); pixel mean 32 min, max 52 min; both include JAX compile.
+- DreamerV3 GPU-days are Table 10 of arXiv v2, not Table 9 (fixed inline).
+- The "PufferLib 2.0" Pong 3-5 s / Breakout 20-30 s are PufferLib 3.0 on an RTX 5090
+  (the RLC paper's Versioning Note).
+- FlashRL does have a held-out greedy eval (post 5 appendix: real ALE/Pong-v5, 18.0-19.1).
+  What it lacks is a held-out time-to-score curve. README numbers (120 / 8400, 7.6M / 21.9M)
+  don't match `examples/ale_pong.py` at e801768e; cite post 5.
+- Norton: the +18.7 seed (c10) has 11 active FC1 neurons under sticky actions; 1-3 neurons is
+  deterministic Pong.
+- Sparse-conv break-even (Tuteja, Pietroń) is for sparse *weights* at batch 32/128, not sparse
+  active sites. Pietroń's 2D break-even is ~90% (78% is a 1D text CNN). Do not use these to
+  bound design B. SBNet's 90%-sparse conv runs at 0.88x dense on a 50x88 map, larger than ours.
+- Statements, not measurements: Craftax "~10x faster than pixels" (§3.1), Squint ">5x" and
+  "similar training speed as the SAC state agent" (curve comparison, Fig. 5 right, input
+  includes proprioception). ManiSkill3's RGB arm uses proprioception and separately tuned
+  hyperparameters.
+- PQN's GPU is an A40 (App. C). Its Fig. 11 shows Atari Pong reaching 20 in under 4 min, a direct
+  Atari-Pong wall-clock competitor.
+- ToMe: 1.5x training speed (Table 4); 1552 vs 930 im/s inference. Lindsey et al. "var. expl.
+  0.9" measures linearity of the retinal response, not scene preservation.
+- Verified from PDF: Squint, ManiSkill3 (§V.C, Fig. 11), Mind the GAP! (higher runtime for
+  masked sparsity), EViT, Hu et al. 2:4, RAD Table 6, BBF 6 h / 10 h, NAIT, Octax, BTR, RISE,
+  DrQ-v2, V-Simba, MSPR, agile flight, event frames, PyBatchRender, Gaze, Impoola, MuJoCo
+  Playground Table XI, LUT-NN, TabConv, Delta Networks, SparseTem.
+- Still unverified: FlashRL posts 1-4, CodecSight 3.0x, Hazy megakernel blog, cuSPARSELt blog,
+  A100 datasheet, Obando-Ceron "60%", ManiSkill3 venue, DreamerV3 Nature numbering, and rows
+  marked `snippet` or search-only.
+
+### D2 sparse-kernel sources (`notes/research_pass2_sparse_kernels.md`, wave 2)
+
+Main points: nobody has built exact batched sparse *training* for small CNNs. Point-cloud
+libraries (spconv 2, TorchSparse++, WarpConvNet) do exact sparse fwd+bwd with a zero
+background, the shape of our conv(d) term. Khachatourian 2019 reused activations in Atari RL
+training and was slower than dense on a GPU (negative result to cite). The expected A100
+break-even is ~30-50% active conv1 windows with packed overlapping blocks (~15-30% with
+per-window gathers), about 2x per layer at 10-15% active. Plan for a fixed overhead of ~30%
+of dense (SIGE fit). DeltaCNN is CC BY-NC with no backward: cite, don't copy.
+
+| Source | Link | Idea it gives us | Where it would go | Checked |
+|---|---|---|---|---|
+| spconv 2.x (Yan et al.; traveller59/spconv), 2018-2024 | https://github.com/traveller59/spconv | Batched exact sparse conv incl. SparseConv2d; TC needs C % 8; fast path only kernel volume <= 32 | oracle for conv(d) | sparse_kernels: opened (README, USAGE, PERFORMANCE_GUIDE, BENCHMARK, conv.py class list) |
+| MinkowskiEngine / 4D Spatio-Temporal ConvNets, Choy et al., 2019 | https://nvidia.github.io/MinkowskiEngine/benchmark.html | Generalized sparse conv fwd/bwd timings; used by ConvNeXt V2 | related work | sparse_kernels: opened (benchmark page) |
+| Minuet: Accelerating 3D Sparse Convolutions on GPUs, Yang et al., 2024 | https://arxiv.org/abs/2401.06145 ; https://github.com/UofT-EcoSystem/Minuet | Sorted map build, padding-efficient GEMM grouping; inference only | map building | sparse_kernels: opened (~88% verbatim) |
+| Exploiting Hardware Utilization and Adaptive Dataflow for Efficient Sparse Convolution in 3D Point Clouds (PCEngine), Hong et al., 2023 | https://proceedings.mlsys.org/paper_files/paper/2023/file/8e3e27d07b3f663b7f85c819b9692163-Paper-mlsys2023.pdf | 22.84% utilization on light workloads; fetch-on-demand for small C; gather+scatter up to 40% | small-channel dataflow | sparse_kernels: opened (PDF pp. 1-8) |
+| Spira: Exploiting Voxel Data Structural Properties for Efficient Sparse Convolution, 2026 | https://arxiv.org/abs/2511.20834 | Latest engine, inference only | related work | sparse_kernels: search |
+| WarpConvNet (NVlabs), 2025-2026 | https://nvlabs.github.io/WarpConvNet/user_guide/sparse_convolutions_internals/ | AB/ABt/AtB as separate tuned kernels; atomic-free mask_gemm; C <= 16 guidance | kernel design | sparse_kernels: opened (2 doc pages) |
+| Submanifold Sparse Convolutional Networks / SparseConvNet, Graham & van der Maaten, 2017 | https://github.com/facebookresearch/SparseConvNet | Training with a ground state | related work (see prior-art memo) | sparse_kernels: search (license checked) |
+| Inference, Learning and Attention Mechanisms that Exploit and Preserve Sparsity in CNNs, Hackel et al., 2018/2020 | https://arxiv.org/abs/1801.10585 | GPU sparse backward ("stricter", approximate); >10x on 3D; weak at small resolution | related work | sparse_kernels: opened (HTML + PDF Sec. 4) |
+| Efficient Spatially Sparse Inference for Conditional GANs and Diffusion Models (SIGE), Li et al., 2022/2023 | https://arxiv.org/abs/2211.02048 ; https://github.com/lmxyy/sige | Cached reference + batch-stacked block gather + fused scatter; 1.9x at 15.5%; break-even 65-75% on 3090; weak at low resolution | forward kernel design; break-even; the f + a latency model | sparse_kernels: opened (v1 verbatim; v4 PDF Fig. 10, ablation, limitations) |
+| Dynamic Convolutions: Exploiting Spatial Sparsity for Faster Inference, Verelst & Tuytelaars, 2020 | https://arxiv.org/abs/1912.03203 | Gather/scatter overhead table; trained with dense masks | related work | sparse_kernels: opened |
+| EvConv: Fast CNN Inference on Event Camera Inputs, Durvasula et al., 2023 | https://arxiv.org/abs/2303.04670 | 83-98% FLOP cut -> 0.94-1.6x on small nets | break-even caution | sparse_kernels: opened (~75% verbatim) |
+| Masked Autoencoders Are Scalable Vision Learners, He et al., 2021 | https://arxiv.org/abs/2111.06377 | Row dropping: 2.8x wall clock for 3.3x FLOPs | packing analogy for conv1 | sparse_kernels: opened |
+| Scaling Language-Image Pre-training via Masking (FLIP), Li et al., 2023 | https://arxiv.org/abs/2212.00794 | 0.33x time at 0.28x FLOPs | packing analogy | sparse_kernels: opened |
+| PatchDropout: Economizing Vision Transformers Using Patch Dropout, Liu et al., 2023 | https://arxiv.org/abs/2208.07220 | FLOP/memory halving; no wall clock | related work | sparse_kernels: opened |
+| ConvNeXt V2: Co-designing and Scaling ConvNets with Masked Autoencoders, Woo et al., 2023 | https://arxiv.org/abs/2301.00808 | Sparse-conv CNN training only ~1.05-1.8x at 40% active (A6000) | break-even for small CNNs | sparse_kernels: opened (incl. Appendix C, Fig. 6 PDF) |
+| Designing BERT for Convolutional Networks (SparK), Tian et al., 2023 | https://arxiv.org/abs/2301.03580 | Sparse conv for masking, not for speed | related work | sparse_kernels: opened |
+| Efficient Sequence Packing without Cross-contamination (v1: "Packing: Towards 2x NLP BERT Acceleration"), Krell et al. (Graphcore), 2021 | https://arxiv.org/abs/2107.02027 | Cross-sample packing ~2x at >50% padding | packing analogy | sparse_kernels: search (title from memory) |
+| ESDA: A Composable Dynamic Sparse Dataflow Architecture for Efficient Event-based Vision Processing on FPGA, 2024 | https://arxiv.org/abs/2401.05626 | Event sparse conv lands on FPGAs, not GPUs | event-camera note | sparse_kernels: search |
+| No Dense Tensors Needed: Fully Sparse Object Detection on Event Voxel Grids (SparseVoxelDet), 2026 | https://arxiv.org/abs/2603.21638 | Event detector trained with spconv; memory numbers only | event-camera note | sparse_kernels: search |
+| Boosting MLPerf Training Performance with Full-Stack Optimization, NVIDIA blog | https://developer.nvidia.com/blog/boosting-mlperf-training-performance-with-full-stack-optimization/ | Unpadding = dynamic shapes vs CUDA graphs | fixed cap + overflow | sparse_kernels: search |
+| Sparse Weight Activation Training (SWAT), Raihan & Aamodt, 2020 | https://arxiv.org/abs/2001.01969 | Speedups only on a simulated accelerator | related work | sparse_kernels: opened (overheads in tail) |
+| ReSprop: Reuse Sparsified Backpropagation, Goli & Aamodt, 2020 | https://openaccess.thecvf.com/content_CVPR_2020/papers/Goli_ReSprop_Reuse_Sparsified_Backpropagation_CVPR_2020_paper.pdf | Fine-grained backward sparsity doesn't pay on GPUs | related work | sparse_kernels: opened (PDF pp. 1, 2, 6, 7) |
+| SparseTrain: Leveraging Dynamic Sparsity in Training DNNs on General-Purpose SIMD Processors, Gong et al., 2020 | https://arxiv.org/abs/1911.10175 | Exact ReLU-sparsity training on CPU; cross-over 10-20%; BN removes it | related work | sparse_kernels: opened (HTML + PDF Sec. 5) |
+| Sparse GPU Kernels for Deep Learning (Sputnik), Gale et al., 2020 | https://arxiv.org/abs/2006.10901 | Weight-sparse SpMM beats dense from 71% sparsity on V100 | weight-sparsity contrast | sparse_kernels: opened |
+| PECAN: A Product-Quantized Content Addressable Memory Network, Ran et al., 2022/2023 | https://arxiv.org/abs/2208.13571 | Learned prototype tables, approximate | sprite-table related work | sparse_kernels: opened (training details in tail) |
+| DeepGEMM: Accelerated Ultra Low-Precision Inference on CPU Architectures using Lookup Tables, Ganji et al., 2023 | https://arxiv.org/abs/2304.09049 | Exact LUT over quantized values; inference only | sprite-table related work | sparse_kernels: opened |
+| Deep Convolutional Tables: Deep Learning without Convolutions, Dekel, Keller, Bar-Hillel, 2024 | https://arxiv.org/abs/2304.11706 | Table-indexed layers trained by soft relaxation | sprite-table related work | sparse_kernels: search |
+| Pixel Embedding: Fully Quantized CNN with Differentiable Lookup Table, 2024 | https://arxiv.org/abs/2407.16174 | First-layer LUT with a differentiable table | sprite-table related work | sparse_kernels: search |
 
 ## Engineering lessons worth citing or footnoting
 
