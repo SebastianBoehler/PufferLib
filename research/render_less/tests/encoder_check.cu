@@ -313,6 +313,13 @@ static int check(int B, int sparse_input) {
                             dW1r[oc * KK + kh * K1 + kw] += gv * X(b, oh * S1 + kh, ow * S1 + kw);
                 }
     for (auto& v : dW1r) v = rp(v);
+#ifdef BPXE_FREEZE_C1
+    // Frozen conv1: the kernel must write dW1 = 0 exactly (the rest is unchanged).
+    int dw1_nonzero = 0;
+    for (double v : dW1) dw1_nonzero += v != 0.0;
+    printf("check: frozen conv1, %d/%d dW1 entries nonzero (must be 0)\n", dw1_nonzero, (int)dW1.size());
+    dW1 = dW1r;  // excluded from the reference comparison below
+#endif
 
 #ifdef PRECISION_FLOAT
     const double tol = 1e-4, cos_min = 0.999999;
@@ -347,6 +354,9 @@ static int check(int B, int sparse_input) {
     printf("check: %d/%d reference outputs > 0\n", nz, B * HID);
     fails += nondet;
     fails += nz < B * HID / 8;
+#ifdef BPXE_FREEZE_C1
+    fails += dw1_nonzero != 0;
+#endif
 
     // Coverage: a single-pixel change anywhere in the frame must reach mm1.
     // Probe the four corners, the Breakout paddle rows (source y 312-319, the

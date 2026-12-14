@@ -621,3 +621,54 @@ reference, plus phase splits for the Pong `rg` and `rgsp` builds. Go/no-go as in
 B gets time-to-target runs on a task only if the `rgsp` build's fwd+bwd ns/sample at the tuned
 minibatch is at least 1.25x faster than the `rg` build's on the same frames. The gate is
 against `rg` (the new dense baseline), not against dense G.
+
+**Amendment 17 result, Breakout and Ocean Pong (jobs 3230666 / 3230667, commit 38b92b57).**
+Gates: render checks pass with the flag (Breakout `gpu==cpu render: 0/1536512 frames differ`
+after adding the background back; Pong 0/1280064 frames differ, 0 non-integer values).
+Encoder checks pass. All legacy evals of the raw and G arms are byte-identical to jobs
+3230598 / 3230597. **Identity holds:** every `rg` eval file is byte-identical to the G arm's
+(10/10 disjoint plus 2/2 legacy per task). So the learning is exactly G's, and only time
+changes. Checkpoint clock, misses infinite, same job:
+
+| task | horizon | raw | G (in encoder) | rg (in renderer) |
+|---|---|---|---|---|
+| Breakout | 35.5M | 2/5, inf | 4/5, 2.13 s | 4/5, **1.95 s** |
+| Breakout | 55M | 5/5, 2.32 s, 11.6M steps/s | 5/5, 2.14 s, 10.8M | 5/5, **1.95 s**, 11.8M |
+| Ocean Pong | 5M | 5/5, 0.85 s | 5/5, 0.77 s | 5/5, **0.76 s** |
+| Ocean Pong | 10M | 5/5, 0.76 s, 3.1M steps/s | 5/5, 0.76 s, 2.8M | 5/5, **0.68 s**, 3.1M |
+
+`rg` runs at raw throughput with G's learning: -16% time to target vs raw on Breakout and
+-11% on Pong (10M). Per the decision rule, `rg` replaces G as the input on both tasks.
+
+**Amendment 17b result (job 3230669): B is still a no-go.** Real frames minus the background,
+fwd+bwd ns/sample at the tuned minibatch (median of 3): Pong `rg` 33.8 vs `rgsp` 30.3
+(1.12x); Breakout `rg` 22.6 vs `rgsp` 22.1 (1.02x). The gate was 1.25x. Phase split on Pong:
+the dense `rg` backward is 3.46e7 clocks (dense G 6.9e7): staging 21%, dW2+gc 26%,
+col2im 22%, dW1 32%. Sparse cuts dW1 to 11%, but compaction raises staging to 43% and the
+total to 4.7e7 clocks. B stops here.
+
+## Amendment 18 (2026-12-14, before the runs): a fixed first conv layer (last test of the pilot)
+
+- **Question (from the user):** conv1 does generic feature extraction. Can it be a fixed,
+  deterministic transform instead of a learned layer? A fixed layer has no backward pass, so
+  on Pong 54% of the fused conv backward (col2im + dW1), plus the frame staging, goes away.
+- **Change:** `-DBPXE_FREEZE_C1`. The fused backward computes only dW2 (no frame load or
+  staging, gc, col2im or dW1) and writes dW1 = 0. Muon has no weight decay and a zero
+  momentum buffer, so conv1 stays exactly at its initial value. `-DBPXE_C1_DCT` also sets
+  conv1 to a fixed bank: the 8 lowest-frequency 8x8 DCT-II basis functions in zigzag order,
+  each as a +/- pair (16 channels, so the ReLU keeps both signs), scaled to the mean norm of
+  a Kaiming-uniform filter. It runs after the random inits, so conv2 and the projection get the
+  same initial weights in all arms. Forward is unchanged: conv1 still runs in the encoder.
+  Moving it into the renderer is not tested. Its ceiling is the conv1 forward time.
+- **Arms (renderer-subtracted input, raw arms' tuned configs unchanged):** `pixelscu16rg-c1`,
+  `pixelscu16rgfz-c1` (frozen random), `pixelscu16rgfd-c1` (fixed DCT), and the same three
+  `pongpxcu16*-c3` arms. Horizons, seeds 73-77, targets, `CKPT_STEPS`, eval settings and
+  `EVAL_DISJOINT=1` as in amendment 17.
+- **Gates:** `encoder_check` passes for the frozen builds (dW1 exactly 0, everything else
+  against the CPU reference, repeated gradients bit-identical). The `rg` arms' evals are
+  byte-identical to jobs 3230666 / 3230667, since the dense source is unchanged token for token.
+- **Also reported:** a kernel bench of the frozen builds against `rg` on real frames (not a gate).
+- **Decision, per frozen arm and task:** "helps" if it reaches the target on at least as many
+  seeds as `rg` at both horizons and its median time (misses infinite) at the longer horizon is
+  lower. Anything else is "hurts". A general claim needs both tasks to agree. Whatever the
+  outcome, this is the pilot's last experiment, so it is reported and the pilot is written up.

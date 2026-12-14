@@ -240,6 +240,24 @@ __global__ void __launch_bounds__(BLOCK_SIZE) bpxe_col2im2(
 #define BPXE_W2_S 132     // W2 row stride (bf16 pairs): conflict-free B loads
 #define BPXE_MT1 ((BPXE_C1_SPATIAL + 15) / 16)
 #define BPXE_MT2 ((BPXE_C2_SPATIAL + 15) / 16)
+// -DBPXE_FREEZE_C1 (research/render_less amendment 18): conv1 is a fixed
+// transform. The backward kernel computes only dW2 (no frame staging, gc,
+// col2im or dW1) and dW1 is written as 0, so Muon (no weight decay) never moves
+// conv1. -DBPXE_C1_DCT (implies it) sets conv1 to the 8 lowest-frequency 8x8
+// DCT-II basis functions in zigzag order, each as a +/- pair (16 channels, so
+// the ReLU keeps both signs), scaled to the mean norm of a Kaiming-uniform
+// filter. Without the flags the source is unchanged.
+#ifdef BPXE_C1_DCT
+#ifndef BPXE_FREEZE_C1
+#define BPXE_FREEZE_C1
+#endif
+#endif
+#ifdef BPXE_FREEZE_C1
+#if defined(BPXE_PATCH) || defined(BPXE_IM2COL) || defined(BPXE_SPARSE)
+#error "BPXE_FREEZE_C1 is implemented for the fused dense conv encoder only"
+#endif
+#endif
+
 #ifdef BPXE_SPARSE
 // -DBPXE_SPARSE (research/render_less design B, PROTOCOL.md amendment 16): the
 // convs skip rows that are exactly zero. This encoder has no conv biases, so a
@@ -611,12 +629,14 @@ __device__ __forceinline__ void bpxe_bwd_load(const precision_t* __restrict__ in
         int B, precision_t* pf, BpxeVec8* pa, BpxeVec8* pg) {
     long b0 = tile * BPXE_BT;
     int nb = B - b0 < BPXE_BT ? (int)(B - b0) : BPXE_BT;
+#ifndef BPXE_FREEZE_C1
     const precision_t* src = in + b0 * BPXE_FRAME;
     #pragma unroll
     for (int j = 0; j < BPXE_FR_PER; j++) {
         int i = threadIdx.x + 256 * j;
         pf[j] = i < nb * BPXE_FRAME ? src[i] : from_float(0.0f);
     }
+#endif
     const BpxeVec8* m8 = (const BpxeVec8*)(mm1 + b0 * BPXE_C1_SPATIAL * 16);
     #pragma unroll
     for (int j = 0; j < BPXE_ACT_PER; j++) {
@@ -686,6 +706,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
         tp_ = clock64();
 #endif
         // Frames scaled by 1/255 into the zero-padded tiles; relu(mm1); g2.
+#ifndef BPXE_FREEZE_C1
         #pragma unroll
         for (int j = 0; j < BPXE_FR_PER; j++) {
             int i = threadIdx.x + 256 * j;
@@ -695,6 +716,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                     = __float2bfloat16(BPXE_IN_MASKED(tile * BPXE_BT + bl < B, to_float(pf[j]), k));
             }
         }
+#endif
         #pragma unroll
         for (int j = 0; j < BPXE_ACT_PER; j++) {
             int i = threadIdx.x + 256 * j;
@@ -827,6 +849,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                 bpxe_mma(d2[1][i], a[1][0], a[1][1], a[1][2], a[1][3], b[0], b[1]);
             }
         }
+#ifndef BPXE_FREEZE_C1
         // gc[r][n] = sum_oc g2[r][oc] W2[oc][n]: M = r, K = oc, N = n.
 #ifdef BPXE_SPARSE
         // gc rows in compact order: gc row k is g2 row rows2[k].
@@ -960,6 +983,7 @@ __global__ void __launch_bounds__(256) bpxe_conv_bwd(
                 bpxe_pk(fr[pix[2]], fr[pix[3]]));
         }
         __syncwarp();
+#endif
         BPXE_MARK(3);
     }
     float* out = part + (long)blockIdx.x * BPXE_WPART;
@@ -1134,6 +1158,31 @@ static void bpx_encoder_init_weights(void* w, uint64_t* seed, cudaStream_t strea
     puf_kaiming_init(&c2, sqrtf(2.0f), (*seed)++, stream);
 #endif
     puf_kaiming_init(&pj, sqrtf(2.0f), (*seed)++, stream);
+#ifdef BPXE_C1_DCT
+    // After the random inits, so conv2 and proj get the same seeds as without it.
+    static_assert(BPXE_C1_OC == 16 && BPXE_C1_COL_W == 64, "DCT conv1 is 16 x (8x8)");
+    const int zz[8][2] = {{0, 0}, {0, 1}, {1, 0}, {2, 0}, {1, 1}, {0, 2}, {0, 3}, {1, 2}};
+    const float scale = sqrtf(2.0f) / 8.0f * 8.0f / sqrtf(3.0f);  // Kaiming-uniform filter norm
+    float h[16 * 64];
+    for (int k = 0; k < 8; k++) {
+        int u = zz[k][0], v = zz[k][1];
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++) {
+                float cu = u ? sqrtf(2.0f / 8.0f) : sqrtf(1.0f / 8.0f);
+                float cv = v ? sqrtf(2.0f / 8.0f) : sqrtf(1.0f / 8.0f);
+                float b = cu * cv * cosf((2 * y + 1) * u * 3.14159265f / 16.0f)
+                    * cosf((2 * x + 1) * v * 3.14159265f / 16.0f) * scale;
+                h[(2 * k) * 64 + y * 8 + x] = b;
+                h[(2 * k + 1) * 64 + y * 8 + x] = -b;
+            }
+    }
+    float* buf;
+    cudaMalloc(&buf, sizeof(h));
+    cudaMemcpyAsync(buf, h, sizeof(h), cudaMemcpyHostToDevice, stream);
+    cast<<<grid_size(16 * 64), BLOCK_SIZE, 0, stream>>>(ew->conv1_w.data, buf, 16 * 64);
+    cudaStreamSynchronize(stream);
+    cudaFree(buf);
+#endif
 }
 
 // Param and grad registration order must match (conv1, conv2, proj).
