@@ -91,10 +91,23 @@ static double cosine(const std::vector<double>& a, const std::vector<double>& b)
     return (aa > 0 && bb > 0) ? ab / sqrt(aa * bb) : (aa == bb ? 1.0 : 0.0);
 }
 
-// Background of the frame as the encoder subtracts it (BPXE_BG_SUB), else a flat 19.
+// Background of the frame as the encoder subtracts it (BPXE_BG_SUB), 0 when the
+// renderer already subtracted it (RENDER_BG_SUB), else a flat 19.
+#if defined(RENDER_BG_SUB) && !defined(ATARI_PONG_PIXELS)
+// The renderer's table, to subtract from raw dumped frames in the bench.
+#if defined(PONG_PIXELS)
+#include "../../../ocean/pong/bpxe_bg_pong.h"
+#else
+#include "../../../ocean/breakout/bpxe_bg_breakout.h"
+#endif
+static const float render_bg_host[BPX_W * BPX_H] = {BPXE_BG_VALUES};
+#endif
 static float bg_at(int i) {
-#ifdef BPXE_BG_SUB
+#if defined(BPXE_BG_SUB)
     return bpxe_bg_host[i];
+#elif defined(RENDER_BG_SUB)
+    (void)i;
+    return 0.0f;
 #else
     (void)i;
     return 19.0f;
@@ -117,7 +130,11 @@ static void make_input(std::vector<float>& x, int B, int sparse_input) {
         for (int k = 0; k < ns; k++) {
             int h = 1 + rnd() % 4, w = 1 + rnd() % 3;
             int r0 = rnd() % (BPX_H - h + 1), c0 = rnd() % (BPX_W - w + 1);
+#ifdef RENDER_BG_SUB
+            float v = (float)((int)(rnd() % 511) - 255);  // frame - background: either sign
+#else
             float v = (float)(rnd() % 256);
+#endif
             for (int r = r0; r < r0 + h; r++)
                 for (int c = c0; c < c0 + w; c++) f[r * BPX_W + c] = v;
         }
@@ -403,6 +420,15 @@ static int bench(int B_roll, int B_train, int iters) {
                 for (int j = 0; j < F; j++) x[got * F + j] = to_float(rec[i * F + j]);
         }
         fclose(fp);
+#ifdef RENDER_BG_SUB
+#ifdef ATARI_PONG_PIXELS
+        fprintf(stderr, "bench: no host background for Atari dumps\n"); return 1;
+#else
+        // Dumps hold raw frames; the renderer would have written frame - background.
+        for (long i = 0; i < got; i++)
+            for (int j = 0; j < F; j++) x[i * F + j] -= render_bg_host[j];
+#endif
+#endif
         for (long i = got; i < B_train && got > 0; i++)
             for (int j = 0; j < F; j++) x[i * F + j] = x[(i % got) * F + j];
         long act = 0, tot = 0;  // conv1 windows that differ from the background
@@ -474,7 +500,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && !strcmp(argv[1], "check")) {
         // B = 17 leaves a partial warp group in the fused forward.
         int fails = check(16, 0) + check(17, 0);
-#ifdef BPXE_BG_SUB
+#if defined(BPXE_BG_SUB) || defined(RENDER_BG_SUB)
         // Background + sprites: exercises the sparse paths (and partial tiles).
         fails += check(16, 1) + check(33, 1);
 #endif

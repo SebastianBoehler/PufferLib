@@ -72,10 +72,18 @@ static Gpu make_gpu(int n) {
 }
 
 // Frame of env i as uint8; counts values that are not integers in 0..255.
+#if defined(PONG_PIXELS) && defined(RENDER_BG_SUB)
+static const float render_bg_host[OBS_SIZE] = {BPXE_BG_VALUES};  // pong.cu's table
+#endif
 static uint32_t frame_hash(const obs_t* o, long* nonint) {
     unsigned char f[OBS_SIZE];
     for (int p = 0; p < OBS_SIZE; p++) {
+#if defined(PONG_PIXELS) && defined(RENDER_BG_SUB)
+        // The env wrote frame - background; the hash is of the frame.
+        float v = __bfloat162float(o[p]) + render_bg_host[p];
+#else
         float v = __bfloat162float(o[p]);
+#endif
         if (v != (float)(int)v || v < 0 || v > 255) (*nonint)++;
         f[p] = (unsigned char)v;
     }

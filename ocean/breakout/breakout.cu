@@ -620,6 +620,23 @@ __global__ void gpu_breakout_step_kernel(Env* __restrict__ envs,
 // part under the ball), using _rn intrinsics so nvcc cannot fuse them into FMAs.
 // That makes the frame byte-identical to the CPU rasterizer on x86-64 (checked
 // by research/render_less/tests/gpu_render_check.cu).
+// -DRENDER_BG_SUB (research/render_less amendment 17): every pixel is written
+// as frame - background, with the per-pixel table design G subtracted inside the
+// encoder (bpxe_bg_breakout.h). Frame and table are integers in 0..255, so the
+// difference is exact in bf16 and the raw encoder's obs / 255 equals G's input
+// bit for bit. Without the flag BPX_OUT is the plain write, token for token.
+#ifdef RENDER_BG_SUB
+#ifdef BPXE_BG_SUB
+#error "RENDER_BG_SUB and BPXE_BG_SUB would subtract the background twice"
+#endif
+#include "bpxe_bg_breakout.h"
+static_assert(BPXE_BG_H == BPX_H && BPXE_BG_W == BPX_W, "background is for another frame size");
+__device__ float bpx_render_bg[BPX_OBS_SIZE] = {BPXE_BG_VALUES};
+#define BPX_OUT(p, v) __float2bfloat16((v) - __ldg(&bpx_render_bg[p]))
+#else
+#define BPX_OUT(p, v) __float2bfloat16(v)
+#endif
+
 typedef struct BpxgRect {
     float x0, y0, x1, y1, k;
     int px0, px1, py0, py1, valid;
@@ -699,7 +716,7 @@ __global__ void __launch_bounds__(BREAKOUT_BLOCK) gpu_bpx_render_kernel(
         if ((py < band0 || py >= band1)
                 && !(pad.valid && py >= pad.py0 && py < pad.py1)
                 && !(ball.valid && py >= ball.py0 && py < ball.py1)) {
-            out[p] = __float2bfloat16((float)BPX_BG);
+            out[p] = BPX_OUT(p, (float)BPX_BG);
             continue;
         }
         float a = bg;
@@ -733,7 +750,7 @@ __global__ void __launch_bounds__(BREAKOUT_BLOCK) gpu_bpx_render_kernel(
             }
         }
         float v = bpxg_min(bpxg_max(a, 0.0f), 255.0f);
-        out[p] = __float2bfloat16((float)(int)__fadd_rn(v, 0.5f));
+        out[p] = BPX_OUT(p, (float)(int)__fadd_rn(v, 0.5f));
     }
 }
 

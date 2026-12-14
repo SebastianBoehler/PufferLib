@@ -182,6 +182,23 @@ __device__ static void pong_step(Env* e, float act, float* reward, float* termin
 }
 
 #ifdef PONG_PIXELS
+// -DRENDER_BG_SUB (research/render_less amendment 17): every pixel is written
+// as frame - background, with the per-pixel table design G subtracted inside the
+// encoder (bpxe_bg_pong.h, a flat PPX_BG). Both are integers in 0..255, so the
+// difference is exact in bf16 and the raw encoder's obs / 255 equals G's input
+// bit for bit. Without the flag PPX_OUT is the plain write, token for token.
+#ifdef RENDER_BG_SUB
+#ifdef BPXE_BG_SUB
+#error "RENDER_BG_SUB and BPXE_BG_SUB would subtract the background twice"
+#endif
+#include "bpxe_bg_pong.h"
+static_assert(BPXE_BG_H == PPX_H && BPXE_BG_W == PPX_W, "background is for another frame size");
+__device__ float ppx_render_bg[OBS_SIZE] = {BPXE_BG_VALUES};
+#define PPX_OUT(i, v) __float2bfloat16((v) - __ldg(&ppx_render_bg[i]))
+#else
+#define PPX_OUT(i, v) __float2bfloat16(v)
+#endif
+
 // pong_pixels.h ppx_cov with the same float operations in the same order.
 __device__ static float ppx_cov_gpu(int px, int py, float x0, float y0, float x1, float y1) {
     float lx = px * PPX_SCALE, hx = lx + PPX_SCALE;
@@ -243,7 +260,7 @@ __device__ static void pong_observe(const Env* e, obs_t* obs, int lane) {
             v = __fadd_rn(v, 0.5f);
             v = (float)(unsigned char)(v < 255 ? v : 255);
         }
-        obs[i] = __float2bfloat16(v);
+        obs[i] = PPX_OUT(i, v);
     }
 }
 #else

@@ -1,11 +1,15 @@
 // GPU pixel renderer (breakout.cu, -DBREAKOUT_PIXELS) vs the CPU rasterizer on
-// the same env states: frames must be byte-identical. Drives the GPU env with
+// the same env states: frames must be byte-identical (with -DRENDER_BG_SUB,
+// after adding the background the env subtracted back). Drives the GPU env with
 // a mix of random and ball-tracking actions (so bricks break and episodes
 // reset), checks every step's frames for all envs, and times the render kernel.
 // Built by scripts/baseline_job.sh: nvcc this file + gcc cpu_ref_render.c.
 // Usage: gpu_render_check [num_envs] [steps]
 #include "ocean/breakout/breakout.cu"
 #include <vector>
+#ifdef RENDER_BG_SUB
+static const float render_bg_host[OBS_SIZE] = {BPXE_BG_VALUES};  // breakout.cu's table
+#endif
 
 extern "C" {
 int cpu_ref_init(void);
@@ -54,7 +58,14 @@ int main(int argc, char** argv) {
             frames++;
             int bad = 0;
             for (int p = 0; p < OBS_SIZE; p++) {
+#ifdef RENDER_BG_SUB
+                // The env wrote frame - background; adding it back must give the CPU frame.
+                float gv = __bfloat162float(o[(size_t)i * OBS_SIZE + p]) + render_bg_host[p];
+                int g = (int)gv;
+                if (gv != (float)g) g = -1000;
+#else
                 int g = (int)__bfloat162float(o[(size_t)i * OBS_SIZE + p]);
+#endif
                 int d = abs(g - (int)ref[p]);
                 if (d) { bad = 1; bad_px++; if (d > maxd) maxd = d; }
             }

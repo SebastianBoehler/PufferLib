@@ -576,3 +576,48 @@ At 110 KB of smem, sparse G runs at 40.9 ns vs dense G 46.8 (1.14x); at 160 KB, 
 G's backward is 6.9e7 clocks (staging 36%) vs raw 4.7e7 (staging 16%). Most of B's saving is
 eaten by G's subtraction inside the encoder, so the next candidate is subtracting the
 background in the renderer.
+
+## Amendment 17 (2026-12-14, before the runs): background subtraction in the renderer
+
+- **Change:** `-DRENDER_BG_SUB` (arm suffix `rg`). The GPU renderers write `frame - bg`
+  instead of `frame`, and the encoder is the raw build (`obs / 255`). Breakout and Ocean Pong
+  subtract design G's tables (`bpxe_bg_breakout.h`, `bpxe_bg_pong.h`). Frames and tables are
+  integers in 0..255, so `frame - bg` is exact in bf16, and the raw encoder's input equals G's
+  `(frame - bg) / 255` bit for bit. Atari Pong subtracts its exact static background
+  (`d_apong_bg` as float), computed in float and rounded to bf16 once. Cells outside the box
+  cells are exactly 0 there. Without the flag every renderer write is the old expression,
+  token for token. The flag cannot be combined with `-DBPXE_BG_SUB` (compile error).
+- **Why:** dense G spends 36% of its backward staging the frames (raw: 16%; job 3230640),
+  and it loses 6-10% steps/s against raw (amendment 12a). The renderer already touches every
+  pixel, so the subtraction should cost nothing there.
+- **Arms and runs (one job per task, amendment 12 horizons, seeds 73-77, 256 eval episodes,
+  `EVAL_STRIDE=8`, async 0, `EVAL_DISJOINT=1`):**
+  - Breakout: `pixelscu16-c1`, `pixelscu16bg-c1`, `pixelscu16rg-c1`.
+  - Ocean Pong: `pongpxcu16-c3`, `pongpxcu16bg-c3`, `pongpxcu16rg-c3`.
+  - Atari Pong: `apongpxcu4-c1`, `apongpxcu4rg-c1` (`rg` arms use the raw arms' configs,
+    unchanged; amendment 13/14 horizons 30M and 80M, `CKPT_STEPS=1048576`).
+- **Gates:**
+  - Render checks with the flag compare `env frame + bg` to the CPU rasterizer
+    (Breakout: byte-identical; Pong: frame hashes) or the host build (Atari: the amendment 13
+    tolerance, and box cells == dense GPU render bit for bit). `encoder_check` passes on dense
+    and on sprite-on-zero inputs of either sign.
+  - Every legacy eval (seed 73, old streams) of the raw and G arms is byte-identical to jobs
+    3230598 / 3230597 / 3230596.
+  - **Identity:** every `rg` eval file on Breakout and Ocean Pong (all seeds and horizons,
+    disjoint and legacy) is byte-identical to the G arm's in the same job. If any differs, the
+    run is void and reported as such.
+- **Reported:** steps/s and median time to target per arm (checkpoint clock, misses infinite),
+  and the same-job pixel/state ratios using amendment 14's state numbers.
+- **Decision:** on Breakout and Ocean Pong the learning is G's by construction, so `rg`
+  replaces G as the G input if it has at least G's steps/s. On Atari, `rg` is a new input,
+  decided against `apongpxcu4-c1` by the amendment 12 rule ("helps", "neutral" or "hurts").
+  This is the third task for G, and it uses an exact background rather than a measured mode.
+
+**Amendment 17b (before the run): design B again, on renderer-subtracted frames.** Kernel
+bench with `KB_REAL=1`. The M1 dumps hold raw frames, so for `rg` builds the bench subtracts
+the same table on the host before the run. Builds: `pongpxcu16rg-c3` (= the raw encoder),
+`pongpxcu16rgsp-c3`, `pixelscu16rg-c1`, `pixelscu16rgsp-c1`, and the dense G builds for
+reference, plus phase splits for the Pong `rg` and `rgsp` builds. Go/no-go as in amendment 16:
+B gets time-to-target runs on a task only if the `rgsp` build's fwd+bwd ns/sample at the tuned
+minibatch is at least 1.25x faster than the `rg` build's on the same frames. The gate is
+against `rg` (the new dense baseline), not against dense G.

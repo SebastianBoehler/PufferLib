@@ -133,12 +133,26 @@ __host__ __device__ static void apong_step(EnvConfig* c, Env* e, float act, floa
     }
 }
 
+#ifdef ATARI_PONG_PIXELS
+// -DRENDER_BG_SUB (research/render_less amendment 17): every pixel is written
+// as its gray level minus the static background's (d_apong_bgf, filled by
+// apong_bg_kernel), in float, then rounded to bf16 once. Cells outside the box
+// cells equal the background bit for bit, so they are exactly 0. Without the
+// flag APX_OUT is the plain write, token for token.
+#ifdef RENDER_BG_SUB
+__device__ float d_apong_bgf[OBS_SIZE];
+#define APX_OUT(i, v) __float2bfloat16(__fsub_rn(v, __ldg(&d_apong_bgf[i])))
+#else
+#define APX_OUT(i, v) __float2bfloat16(v)
+#endif
+#endif
+
 __device__ static void apong_observe(Env* e, obs_t* obs, int lane) {
 #ifdef ATARI_PONG_PIXELS
     PixelCtx px = pixel_ctx(&e->ram.obs);
     for (int i = lane; i < OBS_SIZE; i += APONG_LANES) {
         float v = pixel_at(px, 0, i / IMG_W, i % IMG_W);
-        obs[i] = __float2bfloat16((v + 1.0f) * 127.5f);
+        obs[i] = APX_OUT(i, (v + 1.0f) * 127.5f);
     }
 #else
     float o[N_RAW_OBS];
@@ -150,14 +164,21 @@ __device__ static void apong_observe(Env* e, obs_t* obs, int lane) {
 }
 
 #ifdef ATARI_PONG_PIXELS
-// The static background (no paddles, ball or digits) in obs encoding.
+// The static background (no paddles, ball or digits) in obs encoding: all 0
+// under RENDER_BG_SUB, where d_apong_bgf keeps its gray levels.
 __device__ obs_t d_apong_bg[OBS_SIZE];
 
 __global__ void apong_bg_kernel(void) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < OBS_SIZE) {
         float v = pixel_at(background_ctx(-1, -1), 0, i / IMG_W, i % IMG_W);
+#ifdef RENDER_BG_SUB
+        float g = (v + 1.0f) * 127.5f;
+        d_apong_bgf[i] = g;
+        d_apong_bg[i] = __float2bfloat16(__fsub_rn(g, g));
+#else
         d_apong_bg[i] = __float2bfloat16((v + 1.0f) * 127.5f);
+#endif
     }
 }
 
@@ -188,7 +209,7 @@ __device__ static void apong_observe_boxes(Env* e, obs_t* obs, int lane, float* 
     int n = env_sparse_pixel_obs_warp(&d_acfg, &e->ram.obs, 0, lane, e->box_idx, vals,
         MAX_SPARSE_PIXEL_OBS);
     for (int j = lane; j < n; j += APONG_LANES) {
-        obs[e->box_idx[j]] = __float2bfloat16((vals[j] + 1.0f) * 127.5f);
+        obs[e->box_idx[j]] = APX_OUT(e->box_idx[j], (vals[j] + 1.0f) * 127.5f);
     }
     if (lane == 0) {
         e->box_n = n;

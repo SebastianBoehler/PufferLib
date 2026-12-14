@@ -50,7 +50,14 @@ static void host_obs(Env* e, float* out) {
 #ifdef ATARI_PONG_PIXELS
     PixelCtx px = pixel_ctx(&e->ram.obs);
     for (int i = 0; i < OBS_SIZE; i++) {
+#ifdef RENDER_BG_SUB
+        // Frame minus the static background, in float, rounded once (atari_pong.cu).
+        float g = (pixel_at(px, 0, i / IMG_W, i % IMG_W) + 1.0f) * 127.5f;
+        float b = (pixel_at(background_ctx(-1, -1), 0, i / IMG_W, i % IMG_W) + 1.0f) * 127.5f;
+        out[i] = __bfloat162float(__float2bfloat16(g - b));
+#else
         out[i] = __bfloat162float(__float2bfloat16((pixel_at(px, 0, i / IMG_W, i % IMG_W) + 1.0f) * 127.5f));
+#endif
     }
 #else
     float o[N_RAW_OBS];

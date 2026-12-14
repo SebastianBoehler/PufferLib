@@ -16,6 +16,9 @@
 # the encoder sees frame minus a fixed background (design G). "bgsp" adds -DBPXE_SPARSE
 # on top (design B: the convs skip exactly-zero rows). A "dense" suffix on
 # apongpxcuN keeps the old full-frame redraw every step (-DAPONG_DENSE_RENDER).
+# An "rg" suffix (pixelscu16rg, pongpxcu16rg, apongpxcu4rg) adds -DRENDER_BG_SUB: the
+# renderer writes frame minus the background and the encoder is the raw one
+# (amendment 17); "rgsp" adds -DBPXE_SPARSE on top.
 # A suffix after '-' (e.g. pixelscu12-tuned) keeps the build and adds the train
 # arguments in research/render_less/configs/<arm>.args (no total_timesteps: the
 # horizon grid sets it).
@@ -23,17 +26,22 @@ arm_flags() {
     case "${1%%-*}" in
         stockcu) echo "" ;;
         pixelscu) echo "-DBREAKOUT_PIXELS" ;;
+        pixelscu[0-9]*rgsp) b=${1%%-*}; b=${b%rgsp}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu} -DRENDER_BG_SUB -DBPXE_SPARSE" ;;
+        pixelscu[0-9]*rg) b=${1%%-*}; b=${b%rg}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu} -DRENDER_BG_SUB" ;;
         pixelscu[0-9]*bgsp) b=${1%%-*}; b=${b%bgsp}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu} -DBPXE_BG_SUB -DBPXE_SPARSE" ;;
         pixelscu[0-9]*bg) b=${1%%-*}; b=${b%bg}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu} -DBPXE_BG_SUB" ;;
         pixelscu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelscu}" ;;
         pixelsi2c[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#pixelsi2c} -DBPXE_IM2COL" ;;
         patchcu[0-9]*) b=${1%%-*}; echo "-DBREAKOUT_PIXELS -DBPX_SCALE=${b#patchcu} -DBPXE_PATCH=8" ;;
         pong|pongcu) echo "" ;;
+        pongpxcu[0-9]*rgsp) b=${1%%-*}; b=${b%rgsp}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu} -DRENDER_BG_SUB -DBPXE_SPARSE" ;;
+        pongpxcu[0-9]*rg) b=${1%%-*}; b=${b%rg}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu} -DRENDER_BG_SUB" ;;
         pongpxcu[0-9]*bgsp) b=${1%%-*}; b=${b%bgsp}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu} -DBPXE_BG_SUB -DBPXE_SPARSE" ;;
         pongpxcu[0-9]*bg) b=${1%%-*}; b=${b%bg}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu} -DBPXE_BG_SUB" ;;
         pongpxcu[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpxcu}" ;;
         pongpx[0-9]*) b=${1%%-*}; echo "-DPONG_PIXELS -DPPX_SCALE=${b#pongpx}" ;;
         apongcu) echo "" ;;
+        apongpxcu[0-9]*rg) b=${1%%-*}; b=${b%rg}; echo "-DATARI_PONG_PIXELS -DAPX_SCALE=${b#apongpxcu} -DRENDER_BG_SUB" ;;
         apongpxcu[0-9]*dense) b=${1%%-*}; b=${b%dense}; echo "-DATARI_PONG_PIXELS -DAPX_SCALE=${b#apongpxcu} -DAPONG_DENSE_RENDER" ;;
         apongpxcu[0-9]*) b=${1%%-*}; echo "-DATARI_PONG_PIXELS -DAPX_SCALE=${b#apongpxcu}" ;;
         *) echo "unknown arm $1" >&2; exit 1 ;;
