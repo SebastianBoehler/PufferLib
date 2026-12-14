@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel encoders: a catch-up for the render-less project</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f7f7f5;
+  --surface-1: var(--card, #ffffff);
+  --border: #e3e3e0;
+  --grid: #ececea;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
+  --neutral: #b9b9b6;
+  --hl: rgba(37,125,224,.28);
+  --hl2: rgba(244,114,48,.30);
+  --px-bg: #131313;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+    --neutral: #555553; --hl: rgba(51,140,237,.35); --hl2: rgba(231,102,36,.38);
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+  --neutral: #555553; --hl: rgba(51,140,237,.35); --hl2: rgba(231,102,36,.38);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { color: var(--text-primary);
+  font: 15px/1.55 var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif); }
+main { max-width: 960px; margin: 0 auto; padding: 4px 0 24px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; }
+h2 { font-size: 19px; margin: 0 0 4px; }
+h3 { font-size: 15px; margin: 14px 0 4px; }
+.sub { color: var(--text-secondary); margin: 0 0 24px; }
+section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px 22px; margin: 0 0 18px; }
+.kicker { color: var(--text-secondary); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
+p { margin: 8px 0; }
+.muted { color: var(--text-secondary); font-size: 13px; }
+code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--grid); padding: 1px 4px; border-radius: 4px; }
+.row { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+.col { flex: 1 1 280px; min-width: 0; }
+svg text { fill: var(--text-primary); font-family: inherit; }
+svg .t2 { fill: var(--text-secondary); }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12.5px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.15); opacity: 0; transition: opacity .08s; z-index: 10; max-width: 280px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); margin: 6px 0; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+  background: var(--c); margin-right: 5px; vertical-align: -1px; }
+table { border-collapse: collapse; font-size: 13px; width: 100%; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+details { margin-top: 8px; font-size: 13px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+.grid-canvas { display: block; image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--border); }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.card h3 { margin-top: 0; }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--border);
+  color: var(--text-secondary); margin: 0 4px 4px 0; }
+.eq { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--grid); padding: 8px 10px; border-radius: 8px; margin: 8px 0; overflow-x: auto; }
+ol, ul { margin: 6px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main>
+<div class="kicker">Render less, learn faster · catch-up</div>
+<h1>How a pixel encoder works, where our time goes, and which ideas could close the gap</h1>
+<p class="sub">Written 2026-12-14 for choosing the next research direction. Numbers come from our A100 runs on Galvani unless marked otherwise. Hover over the charts and grids.</p>
+
+<!-- 1 -->
+<section>
+<div class="kicker">1 · The job</div>
+<h2>An encoder turns a frame into a short list of numbers</h2>
+<p>The policy can't use 756 raw pixel values directly, so it needs a summary. The encoder is the first block of one model that learns end to end. It reads one frame and writes 64 numbers, its <em>features</em>. These are not named facts like "ball x". They are whatever the training signal found useful. The MinGRU after it is the memory: it carries velocity and history across frames, so the encoder only ever sees one frame.</p>
+<svg id="pipe" viewBox="0 0 900 190" width="100%" role="img" aria-label="Pipeline from frame to action"></svg>
+<p class="muted">Our tuned Breakout pixel arm (<code>pixelscu16-c1</code>): the frame is downscaled 16× to 21×36 and padded to 28×36 so both convolutions end exactly on the edge. Rendering, env, MinGRU, heads and the PPO learner stay fixed in every comparison. Only the encoder box changes.</p>
+</section>
+
+<!-- 2 -->
+<section>
+<div class="kicker">2 · Convolution</div>
+<h2>A filter is a tiny template that slides over the image</h2>
+<div class="row">
+<div class="col">
+<p>Layer 1 has 16 filters, each 8×8 pixels. Each filter is placed on the frame every 4 pixels (stride 4). At every spot it multiplies its 64 weights with the 64 pixels below it and sums them up: <em>how much does this window look like my template?</em> The result is 16 small maps of 6×8 numbers.</p>
+<p>Layer 2 does the same on those maps: 32 filters of 4×4 over all 16 maps, stride 2. Each of its outputs "sees" a 20×20 pixel window of the original frame. That window is its <strong>receptive field</strong>. Hover the cells on the right to see it.</p>
+<p>After a convolution comes a <strong>ReLU</strong>, which sets negative values to 0. That's the only nonlinearity, and it matters later (section 6).</p>
+</div>
+<div class="col" style="flex:1 1 420px">
+<svg id="rf" viewBox="0 0 440 215" width="100%" role="img" aria-label="Receptive field explorer"></svg>
+<div class="legend"><span style="--c:var(--hl)">conv1 window (8×8)</span><span style="--c:var(--hl2)">conv2 receptive field (20×20)</span></div>
+</div>
+</div>
+<h3>Learned vs fixed templates</h3>
+<div class="row">
+<div class="col">
+<p><strong>Learned</strong> (our CNN): the 16 templates start random. Every PPO update nudges them by gradient descent toward whatever predicts reward and value. That needs a <strong>backward pass</strong> through the encoder.</p>
+<p><strong>Fixed</strong> (FlashRL): the templates are chosen by hand. FlashRL uses the 2-D DCT, the same cosine patterns JPEG uses, and keeps 8 of them per 8×8 patch. Nothing is learned in the encoder, so there's no encoder backward pass. A <strong>patch embedding</strong> (as in ViTs) is the middle ground: cut the frame into non-overlapping patches and apply one learned linear map to each patch.</p>
+</div>
+<div class="col" style="flex:0 1 300px">
+<canvas id="dct" class="grid-canvas" width="8" height="8" style="width:288px;height:72px" aria-label="First 8 DCT basis patterns"></canvas>
+<p class="muted">The 8 lowest-frequency 8×8 DCT patterns in zigzag order, computed in this page. FlashRL takes these 8 coefficients per patch.</p>
+</div>
+</div>
+</section>
+
+<!-- 3 -->
+<section>
+<div class="kicker">3 · Cost</div>
+<h2>Training runs the encoder about six times per agent step</h2>
+<div class="row">
+<div class="col">
+<p>One forward pass of the Breakout encoder is about <strong>110k multiply-adds</strong> (MACs). The backward pass costs about twice that, because it computes gradients for the inputs and the weights. Each agent step goes through the encoder once while collecting the rollout. With replay ratio 1.6, the learner then runs about 1.6 forward plus backward passes over that same frame.</p>
+<div class="eq">1 (rollout) + 1.6 × (1 fwd + 2 bwd) ≈ 5.8 forward-equivalents ≈ 0.64M MACs per agent step</div>
+<p>An A100 peaks at 312 bf16 TFLOPS, about 156 trillion MACs per second. On arithmetic alone, the encoder would cap us near 240M steps/s. We run at 11.6M. So the cost isn't the arithmetic. It's moving data in and out of memory, launching kernels, and the small, awkward shapes. Every idea below should be judged on <em>bytes moved and kernels launched</em> as well as MACs.</p>
+</div>
+<div class="col">
+<svg id="macs" viewBox="0 0 420 170" width="100%" role="img" aria-label="Forward MACs per layer"></svg>
+<p class="muted">Forward MACs per layer, Breakout at 21×36. conv1: 6×8 positions × 64 weights × 16 filters. conv2: 2×3 × 256 × 32. Projection: 192 × 64.</p>
+</div>
+</div>
+</section>
+
+<!-- 4 -->
+<section>
+<div class="kicker">4 · Where we are</div>
+<h2>Pixels need about the same number of steps, but each step is slower</h2>
+<p>Both arms got the same tuning (150-trial sweep, 3-candidate screen, confirmation on seeds 73-77). Steps to the target score are close, and on Breakout pixels even need fewer. Time to target is 2.3× to 7.9× worse for pixels, because pixel steps per second are 3.4× to 6.6× lower. The gap is throughput, so a faster encoder that learns just as well per step would close it.</p>
+<div class="legend"><span style="--c:var(--s1)">state observations</span><span style="--c:var(--s2)">pixels (fused CNN)</span></div>
+<div class="row">
+<div class="col"><svg id="steps" viewBox="0 0 440 210" width="100%" role="img" aria-label="Steps to target"></svg></div>
+<div class="col"><svg id="time" viewBox="0 0 440 210" width="100%" role="img" aria-label="Time to target"></svg></div>
+</div>
+<p class="muted">Median over seeds 73-77, trainer uptime when the first passing checkpoint was saved. Targets: Ocean Pong eval ≥ 16, Breakout ≥ 800, Atari Pong ≥ 16. The Atari "state" arm uses the 128-byte RAM. FlashRL learns Atari Pong from pixels in 1.25 s on the same A100, by its own metric (training mean ≥ 16, not held-out eval). It uses a fixed sparse DCT and an MLP with no memory, so it's a different setup, not the same bar.</p>
+<details><summary>Table view</summary>
+<table><tr><th>task</th><th>arm</th><th class="num">steps to target</th><th class="num">time to target</th><th class="num">steps/s</th></tr>
+<tr><td>Ocean Pong</td><td>state</td><td class="num">2.0M</td><td class="num">0.22 s</td><td class="num">9.0M</td></tr>
+<tr><td></td><td>pixels</td><td class="num">2.4M</td><td class="num">0.95 s</td><td class="num">2.5M</td></tr>
+<tr><td>Breakout</td><td>state</td><td class="num">40.0M</td><td class="num">1.01 s</td><td class="num">39.3M</td></tr>
+<tr><td></td><td>pixels</td><td class="num">26.9M</td><td class="num">2.31 s</td><td class="num">11.6M</td></tr>
+<tr><td>Atari Pong</td><td>RAM</td><td class="num">16.8M</td><td class="num">1.22 s</td><td class="num">13.9M</td></tr>
+<tr><td></td><td>pixels</td><td class="num">19.9M</td><td class="num">9.60 s</td><td class="num">2.1M</td></tr></table>
+</details>
+<p class="muted"><strong>Caveat:</strong> "held-out" eval episodes use the same env RNG streams as training, because the env seeds its RNG by env index (PROTOCOL.md, "Note on held-out"). Both arms are affected the same way. For a paper, eval seeds should be truly disjoint.</p>
+</section>
+
+<!-- 5 -->
+<section>
+<div class="kicker">5 · Profile</div>
+<h2>Where the GPU time goes</h2>
+<p>Share of GPU kernel time for one training run per arm (nsys, job 3229808, async 0). For pixels the encoder is the largest block: 43% on Breakout, 52% on Ocean Pong. Matmuls (projection, MinGRU gates, heads) and the MinGRU scan make up most of the rest. Rendering is 11% on Breakout.</p>
+<div class="legend">
+<span style="--c:var(--s1)">pixel encoder</span><span style="--c:var(--s2)">matmuls</span><span style="--c:var(--s3)">MinGRU scan</span><span style="--c:var(--s4)">render</span><span style="--c:var(--s5)">transpose + optimizer</span><span style="--c:var(--s6)">env sim + other</span>
+</div>
+<svg id="prof" viewBox="0 0 900 150" width="100%" role="img" aria-label="Kernel time shares"></svg>
+<p class="muted">This profile predates the latest kernel work (ldmatrix, prefetch, W2ᵀ in shared memory), which cut fused encoder time from 27.1 to 17.6 ns per sample on Breakout. The encoder share is smaller now. Re-profile before claiming any number. Ocean Pong's renderer runs inside the env kernel, so it shows up under env sim.</p>
+<details><summary>Table view</summary>
+<table><tr><th>block</th><th class="num">Breakout pixels</th><th class="num">Ocean Pong pixels</th><th class="num">Breakout state</th></tr>
+<tr><td>pixel encoder</td><td class="num">43.4%</td><td class="num">52.3%</td><td class="num">–</td></tr>
+<tr><td>matmuls (cuBLAS)</td><td class="num">23.0%</td><td class="num">27.1%</td><td class="num">50.5%</td></tr>
+<tr><td>MinGRU scan</td><td class="num">11.6%</td><td class="num">8.2%</td><td class="num">24.8%</td></tr>
+<tr><td>render</td><td class="num">11.0%</td><td class="num">(in env)</td><td class="num">–</td></tr>
+<tr><td>transpose + optimizer</td><td class="num">5.7%</td><td class="num">6.5%</td><td class="num">6.1%</td></tr>
+<tr><td>env sim + other</td><td class="num">5.2%</td><td class="num">5.8%</td><td class="num">18.7%</td></tr></table>
+</details>
+</section>
+
+<!-- 6 -->
+<section>
+<div class="kicker">6 · The opening</div>
+<h2>Almost nothing changes between frames</h2>
+<div class="row">
+<div class="col" style="flex:0 1 340px">
+<canvas id="frame" class="grid-canvas" width="36" height="21" style="width:324px;height:189px" aria-label="Schematic Breakout frame"></canvas>
+<div class="btns" role="group" aria-label="frame view">
+<button data-v="t" aria-pressed="true">frame t</button><button data-v="t1" aria-pressed="false">frame t+1</button><button data-v="d" aria-pressed="false">changed pixels</button><button data-v="bg" aria-pressed="false">vs. background</button>
+</div>
+<p class="muted" id="framecap">Schematic 21×36 Breakout frame, not a captured observation.</p>
+</div>
+<div class="col">
+<p>From one frame to the next, the ball moves and the paddle may shift. Here that's a handful of the 756 pixels. A dense CNN still recomputes every window. Two ways to reuse the work:</p>
+<h3>a) Cache against the previous frame</h3>
+<p>Recompute only the windows the change touches and keep the rest from the last frame (DeltaCNN, Skip-Convolutions). This is exact while the weights stay the same, which holds during a rollout. It breaks in the learner: after every update the cached features are stale. That's why Dot's plan starts with a <em>fixed</em> transform (DCT or Walsh). With fixed templates, caching is always exact.</p>
+<h3>b) Subtract a shared background</h3>
+<p>Convolution before the ReLU is linear, so it splits:</p>
+<div class="eq">conv(background + Δ) = conv(background) + conv(Δ)</div>
+<p><code>conv(background)</code> is the same for all 4096 agents. You compute it once per weight update, not once per frame. <code>conv(Δ)</code> is nonzero only near sprites. After the ReLU, layer 2 only differs from its background value inside those windows. So forward <em>and</em> backward stay exact with weights that keep learning. This is the "sprite-delta" design. Press "vs. background" to see Δ.</p>
+<p class="muted">Catch: on Breakout, broken bricks make each agent's frame drift away from the shared background over an episode, so Δ grows. Pong's background never changes. At 21×36 the whole frame is small, so kernel overhead can eat the savings. That's why the first step is measuring the sparsity, not assuming it.</p>
+</div>
+</div>
+</section>
+
+<!-- 7 -->
+<section>
+<div class="kicker">7 · The menu</div>
+<h2>Mechanisms we could build, after the prior-art audit</h2>
+<p class="muted">The threat level says how much of the idea is already published (from the pass-2 audit, <code>notes/research_pass2_prior_art.md</code>). High means it's mostly done; low means mostly new. I opened the three sources that decide B and G myself.</p>
+<div class="cards">
+<div class="card"><h3>G. Background-subtracted input <span class="tag" style="border-color:var(--s6);color:var(--s6)">new first step</span></h3>
+<span class="tag">learned</span><span class="tag">no new kernels</span><span class="tag">threat: low-medium</span>
+<p>Feed the same CNN <code>frame − background</code> instead of the frame. Off-sprite inputs become exactly 0. That's a dense experiment we can run this week: raw vs subtracted, 5 seeds, same protocol.</p>
+<p class="muted">Why it matters twice: (1) Norton 2026 found it helped on Pong. Frozen encoders went from never reaching 18 in 50M steps to under 5M, and trained encoders went from 2.83–4.64M to 1.67–2.29M steps (one run per encoder). No clear effect on Breakout. (2) With zero input off-sprite, B becomes plain sparse convolution with one constant "ground state" per layer, which is Graham's 2014 scheme.</p></div>
+<div class="card"><h3>B. Exact sparse CNN, batched across the minibatch</h3>
+<span class="tag">learned</span><span class="tag">exact</span><span class="tag">threat: medium</span>
+<p>Compute only the windows near sprites, in forward and backward, and pack the active windows of the whole minibatch into dense tensor-core tiles.</p>
+<p class="muted">Already published: Graham 2014 computes a shared ground state once per layer (spatially constant background). PrefixFlow 2026 does the "sum gradients onto the shared part, one backward" trick for LLM prefixes, exact within bf16 tolerance, 1.9× end to end. Still open: cross-sample packing for many small frames, a per-env reference, and judging it by PPO time-to-score. That makes it a systems contribution, not a new principle. Published GPU break-even sparsity is high (78–92% for unstructured sparse conv on large images). Packing may lower it, but nobody has measured that.</p></div>
+<div class="card"><h3>A. Fixed transform + temporal cache</h3>
+<span class="tag">fixed</span><span class="tag">exact</span><span class="tag">threat: medium-high</span>
+<p>DCT or Walsh features per tile, recomputed only where pixels changed (Dot's main bet). Compare dense vs cached versions of the same transform first.</p>
+<p class="muted">Already published: FlashRL (fixed sparse DCT), harmonic networks (learned mixing of fixed DCT filters), Run-Length Tokenization (drops static patches in training, approximate, 30–40% faster fine-tuning). It's still a valuable control, because it measures what fixed features cost in steps.</p></div>
+<div class="card"><h3>C. Rasterize straight into conv1 features</h3>
+<span class="tag">learned</span><span class="tag">exact</span><span class="tag">threat: low</span>
+<p>Summed-area tables over the <em>filters</em>, so a rectangle's conv1 response is a few lookups and nothing gets rendered. A variant from the interdisciplinary memo: a precomputed response table per sprite and offset, exact because the sprite set is finite.</p>
+<p class="muted">Nobody seems to have built SATs over conv weights (box convolutions build them over the input). The motivation is weaker, though: object lists already exist (OCAtari, JAXtari). The pitch that survives is training without rendering and then running the same weights on real pixels.</p></div>
+<div class="card"><h3>D. Frozen cross-game encoder</h3>
+<span class="tag">pretrained</span><span class="tag">no backward</span><span class="tag">threat: high</span>
+<p>Pretrain once, freeze, train only the memory and heads.</p>
+<p class="muted">Mostly done: Atari-PB, ATC, VEP and Hansen et al. pretrain, freeze and test on held-out games, though none measures time-to-score. Norton: frozen random encoders need ≥8.9× the steps on raw Pong frames, and Breakout stays far behind. Only worth it combined with G.</p></div>
+<div class="card"><h3>E/F. Controls</h3>
+<span class="tag">control</span><span class="tag">cheap</span>
+<p>One-conv or learned-patch encoder (already tried: 2.5× faster per step, 2-3× more steps on Breakout). Dot's scripted pixel tracker, as a bound on how much the learner needs to see. Frame-difference input without an RNN is already published (Amiranashvili et al. 2018), so it stays an ablation.</p></div>
+</div>
+</section>
+
+<!-- 8 -->
+<section>
+<div class="kicker">8 · Your call</div>
+<h2>What I'd do first</h2>
+<ol>
+<li><strong>Measure</strong> (one Slurm job): re-profile all three pixel arms with the current kernels, and log the fraction of pixels that differ from the background and from the previous frame, per task. That caps what B can ever save.</li>
+<li><strong>G, the dense background-subtraction test</strong>, on Ocean Pong and Breakout: raw vs subtracted input, same tuned config, 5 seeds, held-out eval. No new kernels. If it costs no steps (or saves some, as Norton saw on Pong), B is safe to build.</li>
+<li><strong>B</strong>, if the active fraction in step 1 is low enough: Graham-style sparse conv on the subtracted input, packed across the minibatch, with a PrefixFlow-style parity check against the dense kernel. The claim stays clean because it's the same function, so any saved time is pure wall-clock win.</li>
+<li><strong>A as the fixed-feature control</strong>, as Dot proposed, so the paper can say what learning the features buys.</li>
+</ol>
+<p><strong>Open choice:</strong> which task first. Breakout (Dot's suggestion) has the smallest gap, 2.3×, and its background changes as bricks break. Pong-style games have static backgrounds and the biggest gaps (4.3× Ocean, 7.9× Atari). I'd run steps 1 and 2 on both, since they're cheap, and pick B's first target from the numbers.</p>
+<p class="muted">Also before any paper claim: make the eval seeds truly disjoint from training (section 4 caveat).</p>
+</section>
+</main>
+<div class="tip" id="tip"></div>
+</div>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const css = n => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(n).trim();
+const tip = document.getElementById("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 14, innerWidth - 290); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.opacity = 0; }
+function el(tag, attrs, parent, text) { const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; if (parent) parent.appendChild(n); return n; }
+function hover(n, html) { n.addEventListener("mousemove", e => showTip(e, html)); n.addEventListener("mouseleave", hideTip); }
+
+/* 1 pipeline */
+(function () {
+  const s = document.getElementById("pipe");
+  const boxes = [
+    ["frame", "21×36 px", "756 numbers", "Downscaled grayscale Breakout frame, padded to 28×36 inside the encoder."],
+    ["conv1", "16 filters 8×8, stride 4", "16 × 6×8 = 768", "Each filter slides over the frame in steps of 4 px; ReLU after."],
+    ["conv2", "32 filters 4×4, stride 2", "32 × 2×3 = 192", "Each output sees a 20×20 px window of the frame; ReLU after."],
+    ["projection", "linear 192 → 64", "64 features", "One matrix multiply; this is the encoder's output."],
+    ["MinGRU", "memory", "hidden 64", "Carries history across frames, so velocity can be inferred."],
+    ["heads", "action + value", "PPO", "Action logits and the value estimate the PPO learner trains on."]];
+  const w = 128, gap = 26, y = 40, h = 96;
+  boxes.forEach((b, i) => {
+    const x = 6 + i * (w + gap);
+    const enc = i >= 1 && i <= 3;
+    const g = el("g", {}, s);
+    el("rect", { x, y, width: w, height: h, rx: 10, fill: enc ? css("--hl") : "transparent", stroke: css("--border"), "stroke-width": 1.5 }, g);
+    el("text", { x: x + w / 2, y: y + 30, "text-anchor": "middle", "font-weight": 600, "font-size": 15 }, g, b[0]);
+    el("text", { x: x + w / 2, y: y + 54, "text-anchor": "middle", "font-size": 11.5, class: "t2" }, g, b[1]);
+    el("text", { x: x + w / 2, y: y + 76, "text-anchor": "middle", "font-size": 12.5 }, g, b[2]);
+    hover(g, `<b>${b[0]}</b><br>${b[3]}`);
+    if (i < boxes.length - 1) el("path", { d: `M${x + w + 4} ${y + h / 2} h${gap - 10} l-5 -4 m5 4 l-5 4`, stroke: css("--text-secondary"), fill: "none", "stroke-width": 1.5 }, s);
+  });
+  el("text", { x: 6 + (w + gap) + (3 * w + 2 * gap) / 2, y: 28, "text-anchor": "middle", "font-size": 12.5, class: "t2" }, s, "the encoder (what we are replacing)");
+  el("text", { x: 6 + (w + gap) + (3 * w + 2 * gap) / 2, y: 162, "text-anchor": "middle", "font-size": 12.5, class: "t2" }, s, "≈ 110k multiply-adds per frame, forward");
+})();
+
+/* 2 receptive field */
+(function () {
+  const s = document.getElementById("rf");
+  const H = 28, W = 36, c = 6.6, ox = 8, oy = 22;
+  el("text", { x: ox, y: 14, "font-size": 12, class: "t2" }, s, "input 28×36 (padded)");
+  const img = el("g", {}, s);
+  for (let r = 0; r < H; r++) for (let q = 0; q < W; q++) {
+    let v = 0.08;
+    if (r < 21 && q < 36) { if (r >= 3 && r <= 8) v = 0.35 + 0.08 * ((r - 3) % 3); if (r === 19 && q >= 15 && q <= 19) v = 0.7; if (r === 13 && q === 21) v = 1; }
+    else v = 0.02;
+    el("rect", { x: ox + q * c, y: oy + r * c, width: c - .6, height: c - .6, fill: `rgba(127,127,127,${v})` }, img);
+  }
+  const win1 = el("rect", { fill: css("--hl"), stroke: css("--s1"), "stroke-width": 1.5, visibility: "hidden" }, s);
+  const win2 = el("rect", { fill: css("--hl2"), stroke: css("--s2"), "stroke-width": 1.5, visibility: "hidden" }, s);
+  const gx = ox + W * c + 20;
+  el("text", { x: gx, y: 14, "font-size": 12, class: "t2" }, s, "conv1 6×8");
+  const c1 = 9;
+  for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++) {
+    const n = el("rect", { x: gx + q * c1, y: oy + r * c1, width: c1 - 1.5, height: c1 - 1.5, rx: 2, fill: css("--s1"), opacity: .55 }, s);
+    n.addEventListener("mouseenter", () => { win2.setAttribute("visibility", "hidden");
+      Object.entries({ x: ox + q * 4 * c, y: oy + r * 4 * c, width: 8 * c, height: 8 * c }).forEach(([k, v]) => win1.setAttribute(k, v)); win1.setAttribute("visibility", "visible"); });
+    hover(n, `conv1 cell (${r}, ${q})<br>reads input rows ${r * 4}–${r * 4 + 7}, cols ${q * 4}–${q * 4 + 7}`);
+  }
+  const gy2 = oy + 6 * c1 + 30;
+  el("text", { x: gx, y: gy2 - 8, "font-size": 12, class: "t2" }, s, "conv2 2×3");
+  const c2 = 18;
+  for (let r = 0; r < 2; r++) for (let q = 0; q < 3; q++) {
+    const n = el("rect", { x: gx + q * c2, y: gy2 + r * c2, width: c2 - 2, height: c2 - 2, rx: 3, fill: css("--s2"), opacity: .7 }, s);
+    n.addEventListener("mouseenter", () => { win1.setAttribute("visibility", "hidden");
+      Object.entries({ x: ox + q * 8 * c, y: oy + r * 8 * c, width: 20 * c, height: 20 * c }).forEach(([k, v]) => win2.setAttribute(k, v)); win2.setAttribute("visibility", "visible"); });
+    hover(n, `conv2 cell (${r}, ${q})<br>reads conv1 rows ${r * 2}–${r * 2 + 3}, cols ${q * 2}–${q * 2 + 3}<br>= input rows ${r * 8}–${r * 8 + 19}, cols ${q * 8}–${q * 8 + 19}`);
+  }
+  el("text", { x: gx, y: gy2 + 2 * c2 + 22, "font-size": 11.5, class: "t2" }, s, "hover a cell");
+})();
+
+/* DCT basis */
+(function () {
+  const cv = document.getElementById("dct"); const N = 8, K = 8, pad = 1;
+  cv.width = K * N + (K - 1) * pad; cv.height = N; cv.style.height = (288 * N / cv.width) + "px";
+  const ctx = cv.getContext("2d"); const im = ctx.createImageData(cv.width, cv.height);
+  const zz = [[0,0],[0,1],[1,0],[2,0],[1,1],[0,2],[0,3],[1,2]];
+  zz.forEach(([u, v], k) => {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const b = Math.cos((2 * x + 1) * v * Math.PI / 16) * Math.cos((2 * y + 1) * u * Math.PI / 16);
+      const g = Math.round(127.5 + 127.5 * b); const px = k * (N + pad) + x; const i = 4 * (y * cv.width + px);
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = g; im.data[i + 3] = 255;
+    }
+  });
+  ctx.putImageData(im, 0, 0);
+})();
+
+/* 3 MACs bars */
+(function () {
+  const s = document.getElementById("macs");
+  const d = [["conv1", 49152], ["conv2", 49152], ["projection", 12288]];
+  const x0 = 90, x1 = 360, max = 50000;
+  [0, 25000, 50000].forEach(t => { const x = x0 + (x1 - x0) * t / max;
+    el("line", { x1: x, x2: x, y1: 10, y2: 140, stroke: css("--grid") }, s);
+    el("text", { x, y: 158, "text-anchor": "middle", "font-size": 11, class: "t2" }, s, t ? (t / 1000) + "k" : "0"); });
+  d.forEach(([n, v], i) => { const y = 22 + i * 40; const w = (x1 - x0) * v / max;
+    el("text", { x: x0 - 8, y: y + 13, "text-anchor": "end", "font-size": 12.5 }, s, n);
+    const r = el("path", { d: `M${x0} ${y} h${w - 4} a4 4 0 0 1 4 4 v12 a4 4 0 0 1 -4 4 h${-(w - 4)} z`, fill: css("--s1") }, s);
+    el("text", { x: x0 + w + 6, y: y + 14, "font-size": 12 }, s, (v / 1000).toFixed(1) + "k");
+    hover(r, `<b>${n}</b>: ${v.toLocaleString()} MACs per frame (forward)`); });
+})();
+
+/* 4 steps + time */
+function grouped(id, title, unit, rows, fmt) {
+  const s = document.getElementById(id);
+  el("text", { x: 0, y: 14, "font-size": 13, "font-weight": 600 }, s, title);
+  const x0 = 96, x1 = 380, max = Math.max(...rows.flatMap(r => [r[1], r[2]]));
+  rows.forEach((r, i) => {
+    const y = 36 + i * 58;
+    el("text", { x: x0 - 8, y: y + 20, "text-anchor": "end", "font-size": 12.5 }, s, r[0]);
+    [[r[1], "--s1", "state"], [r[2], "--s2", "pixels"]].forEach(([v, c, lab], j) => {
+      const yy = y + j * 21, w = Math.max(6, (x1 - x0) * v / max);
+      const p = el("path", { d: `M${x0} ${yy} h${w - 4} a4 4 0 0 1 4 4 v11 a4 4 0 0 1 -4 4 h${-(w - 4)} z`, fill: css(c) }, s);
+      el("text", { x: x0 + w + 6, y: yy + 13, "font-size": 12 }, s, fmt(v));
+      hover(p, `<b>${r[0]}, ${r[3] && j === 0 ? r[3] : lab}</b><br>${fmt(v)} ${unit}`);
+    });
+  });
+}
+const T = [["Ocean Pong", 2.0, 2.4], ["Breakout", 40.0, 26.9], ["Atari Pong", 16.8, 19.9, "RAM"]];
+grouped("steps", "Steps to target (millions)", "steps", T, v => v.toFixed(1) + "M");
+grouped("time", "Time to target (seconds)", "", [["Ocean Pong", 0.22, 0.95], ["Breakout", 1.01, 2.31], ["Atari Pong", 1.22, 9.60, "RAM"]], v => v.toFixed(2) + " s");
+
+/* 5 profile stacked */
+(function () {
+  const s = document.getElementById("prof");
+  const cats = ["pixel encoder", "matmuls", "MinGRU scan", "render", "transpose + optimizer", "env sim + other"];
+  const cols = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6"];
+  const rows = [["Breakout pixels", [43.4, 23.0, 11.6, 11.0, 5.7, 5.2]], ["Ocean Pong pixels", [52.3, 27.1, 8.2, 0, 6.5, 5.8]], ["Breakout state", [0, 50.5, 24.8, 0, 6.1, 18.7]]];
+  const x0 = 140, x1 = 890;
+  rows.forEach(([n, v], i) => { const y = 12 + i * 44; let x = x0;
+    el("text", { x: x0 - 10, y: y + 19, "text-anchor": "end", "font-size": 12.5 }, s, n);
+    const tot = v.reduce((a, b) => a + b, 0);
+    v.forEach((p, j) => { if (!p) return; const w = (x1 - x0) * p / tot;
+      const r = el("rect", { x: x + 1, y, width: Math.max(1, w - 2), height: 28, rx: 3, fill: css(cols[j]) }, s);
+      if (w > 44) el("text", { x: x + w / 2, y: y + 18.5, "text-anchor": "middle", "font-size": 11.5, fill: "#fff", "font-weight": 600, style: "fill:#fff;pointer-events:none" }, s, Math.round(p) + "%");
+      hover(r, `<b>${n}</b><br>${cats[j]}: ${p.toFixed(1)}% of kernel time`); x += w; });
+  });
+})();
+
+/* 6 frame demo */
+(function () {
+  const cv = document.getElementById("frame"); const ctx = cv.getContext("2d"); const W = 36, H = 21;
+  const bricks = [99, 171, 222, 139, 172, 99];
+  function render(ball, pad, broken) {
+    const f = new Uint8Array(W * H).fill(19);
+    for (let r = 0; r < 6; r++) for (let q = 0; q < W; q++) if (!broken.has(r * 100 + Math.floor(q / 3))) f[(3 + r) * W + q] = bricks[r];
+    for (let q = pad; q < pad + 5; q++) f[19 * W + q] = 179;
+    f[ball[0] * W + ball[1]] = 255; return f; }
+  const bg = render([0, 0], 15, new Set()); bg[0] = 19; for (let q = 15; q < 20; q++) bg[19 * W + q] = 19;
+  const broken = new Set([5 * 100 + 4, 5 * 100 + 5, 4 * 100 + 5, 5 * 100 + 9]);
+  const a = render([13, 21], 15, broken), b = render([14, 22], 16, broken);
+  const cap = document.getElementById("framecap");
+  function draw(v) { const im = ctx.createImageData(W, H); let n = 0;
+    for (let i = 0; i < W * H; i++) { let r, g, bl;
+      if (v === "t" || v === "t1") { const x = v === "t" ? a[i] : b[i]; r = g = bl = x; }
+      else { const ref = v === "d" ? a[i] : bg[i]; const ch = b[i] !== ref; if (ch) n++;
+        if (ch) { r = 244; g = 114; bl = 48; } else { const x = Math.round(b[i] * 0.25); r = g = bl = x; } }
+      im.data.set([r, g, bl, 255], 4 * i); }
+    ctx.putImageData(im, 0, 0);
+    cap.textContent = v === "d" ? `${n} of ${W * H} pixels changed from frame t to t+1 (${(100 * n / (W * H)).toFixed(1)}%). Schematic, not a captured observation.`
+      : v === "bg" ? `${n} of ${W * H} pixels differ from the shared background (all bricks, no ball or paddle) (${(100 * n / (W * H)).toFixed(1)}%): ball, paddle and the 4 broken bricks. Schematic.`
+      : "Schematic 21×36 Breakout frame, not a captured observation."; }
+  document.querySelectorAll(".btns button").forEach(bt => bt.addEventListener("click", () => {
+    document.querySelectorAll(".btns button").forEach(x => x.setAttribute("aria-pressed", x === bt)); draw(bt.dataset.v); }));
+  draw("t");
+})();
+</script>
+</body>
+</html>

@@ -159,6 +159,169 @@ straight into learned filters via summed-area tables as the most promising desig
 | Delfosse et al., JAXtari, 2026 | https://arxiv.org/abs/2610.23650 | 15 GPU-native Atari games; object PPO 8 min vs pixel 32 min per 100M | more games for gap B; transfer | opus (abstract) |
 | Xiao et al., MVP; Ma et al., VIP; Majumdar et al., VC-1; Locatello et al., Slot Attention; Yarats et al., SAC-AE; Cobbe et al., Procgen; Freeman et al., Brax | https://arxiv.org/abs/2203.06173 ; https://arxiv.org/abs/2210.00030 ; https://arxiv.org/abs/2303.18240 ; https://arxiv.org/abs/2006.15055 ; https://arxiv.org/abs/1910.01741 ; https://arxiv.org/abs/1912.01588 | Pretrained/object/AE encoders and benchmarks | related work | memory: check before citing |
 
+## D2. Paper track, pass-2 research (2026-12-14)
+
+Second research pass. Three delegates (Opus 5.5) wrote `notes/research_pass2_prior_art.md`
+(adversarial prior-art audit), `notes/research_pass2_sota_wallclock.md` (wall-clock SOTA) and
+`notes/research_pass2_interdisciplinary.md` (other fields). The main session wrote
+`notes/research_pass2_lead_searches.md`, its own searches plus direct checks of Graham 2014,
+PrefixFlow 2026 and Norton 2026. Wave-2 memos (verification, sparse kernels) are merged below
+when done. Rows already listed in sections A-D are skipped. The last column starts with the memo
+tag; `snippet` means only a search-engine extract was seen, `partial`/`summary` means part of the
+reading came from a fetch tool's summary. Check those against the paper before citing.
+
+Main corrections from this pass: sprite-delta backprop has prior art (Graham 2014 constant ground
+state; PrefixFlow 2026 shared-part delayed backward), so it is a systems contribution. Frozen
+cross-game encoders and frame-difference inputs are largely done. New cheap first experiment:
+background-subtracted input (ALE Basic 2013, Norton 2026).
+
+| Source | Link | Idea it gives us | Where it would go | Checked |
+|---|---|---|---|---|
+| Submanifold Sparse Convolutional Networks, Graham & van der Maaten, 2017 | https://ar5iv.labs.arxiv.org/html/1706.01307 | Ground state once per forward in training; SC discards it, VSC ≠ dense conv | Candidate 1 related work | prior_art: full |
+| PrefixFlow: Training-Time KV Caching for Schedule-Level Prefix Reuse in LLM RL Training, Li et al., 2026 (ATC 2026) | https://arxiv.org/abs/2606.01143 | Shared-prefix forward once, accumulate grads, one delayed backward; bf16-tolerance parity protocol; 1.9x end to end | Candidate 1 backward design + parity test; new idea 2 | prior_art: full (tail summary for Sec. 4) |
+| Prefix Grouper: Efficient GRPO Training through Shared-Prefix Forward, Liu et al., 2025 | https://arxiv.org/abs/2506.05433 | Proof of identical forward outputs and gradients with shared prefix | Candidate 1 exactness proof template | prior_art: full |
+| AEGNN: Asynchronous Event-based Graph Neural Networks, Schaefer, Gehrig, Scaramuzza, CVPR 2022 | https://arxiv.org/abs/2203.17149 | Synchronous training, asynchronous exact inference | Candidate 1 contrast | prior_art: full |
+| TorchSparse++, Tang et al., MICRO 2023 | https://arxiv.org/abs/2311.12862 | Exact sparse conv training on GPUs; dgrad/wgrad share maps; 1.2-1.3x over SpConv v2 | Candidate 1 kernel design | prior_art: full (tail summary for backward) |
+| Stochastic Backpropagation, Cheng et al., CVPR 2022 | https://arxiv.org/abs/2203.16755 | Approximate sparse backward for video (10% faster) | Candidate 1 contrast | prior_art: abs |
+| Training for temporal sparsity in deep neural networks, Yousefzadeh & Sifalakis, 2021 | https://arxiv.org/abs/2107.07305 | Delta Activation Layer: trains for temporal sparsity, surrogate grads, inference savings | Candidate 1 contrast | prior_art: full (tail summary) |
+| SpVOS: Efficient VOS with Triple Sparse Convolution, Lin, Chen, Yu, IEEE TIP 2023 | https://arxiv.org/abs/2310.15115 | Mixed sparse training, forward-only sparse masks, STE | Candidate 1 contrast | prior_art: full (tail summary) |
+| meProp: Sparsified Back Propagation, Sun et al., ICML 2017 | https://arxiv.org/abs/1706.06197 | Top-k gradient sparsification (approximate) | Candidate 1 related work | prior_art: search |
+| SparseProp: Efficient Sparse Backpropagation, Nikdan et al., ICML 2023 | https://arxiv.org/abs/2302.04852 | Sparse *weights* backprop on CPU, not input sparsity | Candidate 1 related work (to dismiss) | prior_art: search |
+| Accelerating Large-Kernel Convolution Using Summed-Area Tables, Zhang, Halber, Rusinkiewicz, 2019 | https://arxiv.org/abs/1906.11367 | Bilinear-interpolated SAT corners with closed-form gradients | Candidate 2 fractional-edge backward | prior_art: full |
+| Recognizing Vector Graphics without Rasterization (YOLaT), Jiang et al., NeurIPS 2021 | https://arxiv.org/abs/2111.03281 | Learn on primitives without rasterizing; 1.3 vs 8.2 ms | Candidate 2 related work | prior_art: full |
+| AlphaStar Unplugged, Mathieu et al., 2023 | https://arxiv.org/abs/2308.03526 | Scatter unit embeddings into feature planes | Candidate 2 closest prior; new idea 3 | prior_art: full (§4.2) |
+| DI-engine ScatterConnection source | https://di-engine-docs.readthedocs.io/en/latest/_modules/ding/torch_utils/network/scatter_connection.html | Reference implementation (add/cover) | New idea 3 baseline | prior_art: full |
+| DRaCoN, Raj et al., 2022 | https://arxiv.org/abs/2203.15798 | Differentiable rasterization of learned features, then CNN | Candidate 2 related work | prior_art: search |
+| Investigating Pre-Training Objectives for Generalization in Vision-Based RL (Atari-PB), Kim et al., ICML 2024 | https://arxiv.org/abs/2406.06037 | Frozen ResNet-50 from 50 games, near/far-OOD held out; no wall-clock | Candidate 3 closest prior | prior_art: full (tail summary) |
+| Value Explicit Pretraining, Lekkala et al., RA-L 2026 | https://arxiv.org/abs/2312.12339 | Frozen encoder + PPO on held-out Atari shooters | Candidate 3 related work | prior_art: full (tail summary) |
+| Why Units Die in the Layer After a Frozen Random Encoder, Norton, 2026 | https://arxiv.org/abs/2611.29752 | Mean-screen subtraction: Pong to 18 in <5M vs none in 50M; Breakout gap stays | New idea 1; candidate 3 | prior_art: full (tail summary for tables) |
+| Multi-Game Decision Transformers, Lee et al., 2022 | https://arxiv.org/abs/2205.15241 | 41-game pretraining, held-out fine-tuning | Candidate 3 related work | prior_art: search |
+| The Arcade Learning Environment, Bellemare et al., JAIR 2013 | https://ar5iv.labs.arxiv.org/html/1207.4708 | Basic/BASS: per-game precomputed background removed before features | New idea 1 precedent | prior_art: full (§3.1.1) |
+| Harmonic Convolutional Networks based on DCT, Ulicny, Krylov, Dahyot, 2020 | https://arxiv.org/abs/2001.06570 | Learned mixing of fixed DCT filters; truncation compresses | Candidate 4 DCT parameterization | prior_art: abs |
+| DCT-Based Decorrelated Attention for ViTs, Pan et al., 2024 | https://arxiv.org/abs/2405.13901 | DCT init of attention (not patch embed) | Candidate 4 (no DCT patch-init precedent) | prior_art: search |
+| Convolutional Initialization for Data-Efficient ViTs, Zheng, Li, Lucey, 2024 | https://arxiv.org/abs/2401.12511 | Structured init for ViTs (no DCT in abstract) | Candidate 4 related work | prior_art: abs |
+| Motion Perception in RL with Dynamic Objects, Amiranashvili et al., CoRL 2018 | https://arxiv.org/abs/1901.03162 | Image difference ≥ stack, > LSTM; TinyFlowNet ~1800 pairs/s | Candidate 5 closest prior | prior_art: full |
+| Reinforcement Learning with Latent Flow (Flare), Shang et al., NeurIPS 2021 | https://arxiv.org/abs/2101.01857 | Latent differences beat stacking; pixel-difference variant weaker | Candidate 5 related work | prior_art: full |
+| Temporal Shift Reinforcement Learning, Thomas et al., 2021 | https://arxiv.org/abs/2109.02145 | Parameter-free temporal channel shift beats stacking | Candidate 5 related work | prior_art: full |
+| State-Assisted Guidance for Efficient Visual RL (SAGE), Jing et al., Dec 2026 | https://arxiv.org/abs/2612.11022 | State teacher → pixel student; no wall-clock | Related work (newest pixel-vs-state) | prior_art: full (tail summary) |
+| System / paper | Task, obs | Hardware | Number | sota_wallclock: What it measures |
+| **Ours** (render-less pilot) | Atari Pong port, pixels vs state, PPO + fused CNN | A100 | state 1.2 s, pixels 9.6 s to held-out 18; pixel SPS 2.1M vs 16.3M needed | sota_wallclock: held-out time-to-score |
+| FlashRL post 5 (Dec 9 2026) | Atari Pong from RAM-computed 52x40 gray pixels, fixed 8x8 DCT (8 coeffs/patch), MLP | RTX 5090; Ryzen 5950X | "~1 second" to +16 point diff (median, 16 seeds); 8 s on CPU; rl_games/EnvPool median +6 in 2 min at sticky 0.25; ~79M steps (150x128x4096, our arithmetic) | sota_wallclock: **training** point difference, sampled actions; compile inclusion unstated |
+| FlashRL README | same | RTX 30+ | "~1B SPS" `flash` backend; "120 DCT coefficients (instead of 8400 pixels)" | sota_wallclock: throughput; README and post disagree on obs size (120/8400 vs 240/2080) |
+| PufferLib 4.0 blog | Ocean suite, MinGRU, no pixel envs | RTX 5090 | 15M SPS standard model, >20M small; "3-5x faster" solves vs 3.0 | sota_wallclock: training SPS; no pixel/CNN numbers |
+| PufferLib 3.0 blog | Ocean | RTX 5090 | up to 4M SPS; Breakout "30 second demo" video | sota_wallclock: training SPS; no obs type / score stated |
+| PufferLib 2.0 (RLC 2025) | Ocean Pong / Breakout (state) | RTX 4090 | Pong 3-5 s, Breakout 20-30 s | sota_wallclock: solve time (snippet only) |
+| JAXtari (NeurIPS 2026) | 15 JAX Atari games, 84x84 gray 4-stack vs objects | A100 40GB | pixel PPO mean 32 min / 100M steps (2048 envs); object 8 min (8192 envs) but paper also says 12 and 17 min; ">=11M SPS" env | sota_wallclock: fixed-work time incl. JIT; not time-to-score |
+| PQN (ICLR 2025) | Atari-10, Nature-style CNN, Craftax | GPU type not found in read text | Atari-10: 1 h vs 2.5 h PPO; +100M frames ~30 min reaches Rainbow median | sota_wallclock: time to fixed frames |
+| Octax (ICLR 2026) | CHIP-8 64x32 pixels, PPO | RTX 3090 (env); A100 (training) | 350k SPS env-only (8192 envs) vs EnvPool ~25k; training runs avg 65 min for 5M steps with 24 runs sharing one A100 | sota_wallclock: env-only; shared-GPU training |
+| Craftax (ICML 2024) | Craftax symbolic vs pixels | RTX 4090 | symbolic "around 10x faster" than pixels (§3.1); Classic-Symbolic 405,618 SPS end-to-end (Table 1); PPO 1B steps in 51 min | sota_wallclock: training SPS (symbolic only measured) |
+| ManiSkill3 (2024/25) | PickCube PPO, state vs 128x128 RGB | RTX 4090 | state ~1 min, RGB ~10 min to near-100% success | sota_wallclock: time to success, tuned for speed (partial) |
+| Squint (RA-L 2026) | ManiSkill3, 16x16 wrist cam (area-downsampled from 128x128) + proprio, SAC | RTX 3090 | 15 min budget, most tasks <6 min; "similar training speed as the SAC state agent" (§VI, Fig. 5); compile + CUDA graphs + bf16 ">5x"; 60% updates / 38% sim+render | sota_wallclock: time to success curve |
+| MuJoCo Playground (2025) | Madrona-rendered Cartpole / Panda | RTX 4090 | render 6% / 18%, updates 91% / 57% | sota_wallclock: per-stage split (verified pass 1) |
+| PyBatchRender (Jan 2026) | CartPoleBalance render | RTX 4090 | 1.6M FPS vs Madrona MJX 403k at 64x64; cites PPO at 30-50k FPS | sota_wallclock: render-only throughput |
+| PixelBrax (2025) | Brax from pixels in JAX | A100 40GB | "two orders of magnitude faster" than CPU-render benchmarks (figure only) | sota_wallclock: env + render + conv fwd |
+| Rendering-free event frames (Oct 2026) | analytic event proxy, 64x64 | RTX 4090 | 17 µs vs 6.9 ms per frame; 40M steps in 34 min (abstract: <30 min) | sota_wallclock: training time; changes the sensor |
+| Agile flight from pixels (RSS 2024) | quadrotor, 84x84 gate mask | n/s | state ~3 h vs pixels ~1 day (400M steps), Fig. 4 | sota_wallclock: training time |
+| MSPR (2026) | goal-cond. RL, 64x64 | RTX 4090 / H100 MIG | state ~3.5 h vs pixels ~4.5 h (App. C.3, partial) | sota_wallclock: training time |
+| SAGE (Dec 2026) | DMC/Meta-World pixels with state guidance | — | no wall-clock; ~85% of SAC-state return | sota_wallclock: frames only |
+| CuLE (2019/20) | Atari Pong on GPU emulator | Titan V | 3.1 / 5.9 min to score 18 | sota_wallclock: time-to-score (verified pass 1) |
+| BBF (ICML 2023) | Atari 100k, scaled IMPALA | A100 | "10 hours with a single CPU and half of an A100" (RR8, §5); "about 6 hours on single GPU" (§4) | sota_wallclock: time to 100k steps |
+| DreamerV3 (2023/25) | Atari 100k | A100 | 0.1 A100 GPU-days per run (Table 9), vs EffMuZero 0.6, IRIS 3.5, SPR 0.1 | sota_wallclock: GPU-days to 100k steps |
+| SpeedyZero (ICLR 2023) | Atari 100k | multi-node cluster | human-level in 35 min, 14.5x EfficientZero | sota_wallclock: distributed (abstract only) |
+| BTR (ICML 2025) | Atari 200M, IMPALA-style | RTX 4090 desktop | 200M frames in 12 h (11.5 h); A100 22 h; PQN "2 Hours" in Table A3 | sota_wallclock: time to fixed frames (partial) |
+| RISE (Dec 2025) | Atari, recurrent off-policy + frozen ResNet18 encodings | RTX 4090 | 84% less walltime than LSTM baseline | sota_wallclock: time to fixed frames |
+| MR.Q (ICLR 2025) | Atari + continuous | n/s | Atari only parameter counts (4.4M vs DreamerV3 187M); FPS only for HalfCheetah (49 vs 18) | sota_wallclock: no Atari wall-clock |
+| DrQ-v2 (ICLR 2022) | DMC pixels | V100 | 96 FPS vs DrQ 28 / CURL 16; easy/medium/hard 2.9/8.6/86 h | sota_wallclock: training FPS |
+| V-Simba (RLC 2026) | DMC/Adroit/Meta-World pixels, pointwise-conv encoder | RTX 3090 | 5.4 → 4.8 h per 1M DMC steps, 7.2M → 5.0M params | sota_wallclock: training time |
+| Gaze on the Prize (2025) | ManiSkill3 PPO 128x128 | A40 | CNN 0.90 s/iter (2,120 SPS); ViT-2M 9.00 s (410); DINOv2 ViT-S 3.01 s | sota_wallclock: per-iteration encoder cost |
+| Impoola / Higher resolution (TMLR 2026) | Procgen-HD 48-112 px | A100 | 64→112 px ~2.7x training time; Impoola 0.9M vs Impala 4.4M params | sota_wallclock: training time vs resolution (partial) |
+| QuaRL / ActorQ (TMLR 2022) | DMC/Gym, int8 actors | V100 + CPU actors | 1.5-5.41x end-to-end to 95% reward | sota_wallclock: time-to-reward (actor-only quantisation) |
+| Simplicial Embeddings (ICLR 2026 per OpenReview) | FastTD3/PPO incl. 28 pixel Atari games | — | "no loss in runtime"; timing table covers humanoid only | sota_wallclock: timing on state tasks only |
+| PufferLib 4.0 release, Suarez, 2026 | https://puffer.ai/blog/4.0/ | 15M / >20M SPS on one 5090; no pixel numbers | systems related work | sota_wallclock: opened |
+| PufferLib 3.0 release, Suarez, 2025 | https://puffer.ai/blog/3.0/ | up to 4M SPS on one 5090 | systems related work | sota_wallclock: opened |
+| Octax, Radji, Michel, Piteau, 2025/26 | https://arxiv.org/abs/2510.01764 | 350k SPS CHIP-8 pixels vs EnvPool 25k; 65 min runs | GPU pixel env related work | sota_wallclock: partial |
+| PyBatchRender, Rudakov, Shock, Cowley, 2026 | https://arxiv.org/abs/2601.01288 | 1.6M FPS render vs Madrona 403k; PPO 30-50k FPS bound | render-cost related work | sota_wallclock: opened |
+| Rendering-Free Event Frame Simulation, Ou et al., 2026 | https://arxiv.org/abs/2610.37543 | skip rendering entirely: 17 µs vs 6.9 ms/frame | "render less" related work | sota_wallclock: opened |
+| Demonstrating Agile Flight from Pixels without State Estimation, Geles et al., 2024 | https://arxiv.org/abs/2406.12505 | state ~3 h vs pixels ~1 day | gap prior | sota_wallclock: opened |
+| MSPR, Chidambaram Adaikkappan et al., 2026 | https://arxiv.org/abs/2605.09364 | state 3.5 h vs pixels 4.5 h | gap prior | sota_wallclock: partial |
+| DreamerV3, Hafner, Pasukonis, Ba, Lillicrap, 2023/25 | https://arxiv.org/abs/2301.04104 | Atari 100k 0.1 A100 GPU-days (Table 9) | Atari 100k compute context | sota_wallclock: opened (PDF) |
+| EfficientZero V2, Wang et al. (authors from memory), 2024 | https://arxiv.org/abs/2403.00564 | no Atari wall-clock found | related work | sota_wallclock: partial |
+| SpeedyZero, Mei et al., ICLR 2023 | https://mlanthology.org/iclr/2023/mei2023iclr-speedyzero/ | Atari 100k human-level in 35 min, distributed | wall-clock context | sota_wallclock: abstract |
+| MR.Q, Fujimoto et al., 2025 | https://arxiv.org/abs/2501.16142 | small model, faster than model-based; no Atari timing | related work | sota_wallclock: partial |
+| RISE, Clark, Evers, Hare, 2025 | https://arxiv.org/abs/2512.20513 | precomputed frozen-encoder features cut walltime 84% | frozen-encoder arm | sota_wallclock: opened |
+| Cleanba, Huang et al., ICLR 2024 | https://arxiv.org/abs/2310.00036 | 1 A100 + 10 CPU Atari; reproducible async | systems related work | sota_wallclock: snippet |
+| RAD, Laskin et al., NeurIPS 2020 | https://arxiv.org/abs/2004.14990 | augmentation time per 100k steps (Table 6, not 5) | augmentation cost | sota_wallclock: partial |
+| V-Simba, Kim et al., RLC 2026 | https://arxiv.org/abs/2608.07870 | pointwise convs + LN encoder, 5.4→4.8 h per 1M steps | encoder design related work | sota_wallclock: opened |
+| SimBa, Lee et al., ICLR 2025 | https://arxiv.org/abs/2410.09754 | architecture-level compute efficiency (state) | related work | sota_wallclock: snippet |
+| SimbaV2, Lee et al., ICML 2025 | https://arxiv.org/abs/2502.15280 | state-only; no pixel results | related work | sota_wallclock: snippet |
+| BRO, Nauman et al., 2024 | https://arxiv.org/abs/2405.16158 | wall-clock vs TD-MPC2 (state) | related work | sota_wallclock: snippet |
+| FlashSAC, Kim et al., RSS 2026 | https://arxiv.org/abs/2604.04539 | vision DMC wall-clock only in figures | related work | sota_wallclock: partial |
+| Gaze on the Prize, Lee et al., 2025 | https://arxiv.org/abs/2510.08442 | PPO iteration: CNN 0.90 s vs ViT-2M 9.00 s on A40 | encoder-cost evidence | sota_wallclock: partial |
+| In value-based deep RL, a pruned network is a good network, Obando-Ceron, Courville, Castro, ICML 2024 | https://arxiv.org/abs/2402.12479 | 95% sparse Impala +50-60%; Nature CNN little gain; no speed | sparse encoder arm | sota_wallclock: partial |
+| The State of Sparse Training in Deep RL, Graesser, Evci, Elsen, Castro, ICML 2022 | https://arxiv.org/abs/2206.10369 | sparse > dense at equal params; FLOP savings only theoretical | sparse encoder arm | sota_wallclock: partial |
+| A Closer Look at Sparse Training in Deep RL, NeurIPS 2024 | https://neurips.cc/virtual/2024/109144 | RigL in DQN; bias removal | sparse related work | sota_wallclock: snippet |
+| QuaRL, Krishnan et al., TMLR 2022 | https://arxiv.org/abs/1910.01055 | int8 actors 1.5-5.41x end-to-end | low-precision arm | sota_wallclock: partial |
+| Simplicial Embeddings, Obando-Ceron et al., 2025/26 | https://arxiv.org/abs/2510.13704 | pixel Atari PPO gains, runtime-neutral (timed on humanoid only) | projection-layer idea | sota_wallclock: partial |
+| Hausknecht & Stone, Deep Recurrent Q-Learning, 2015 | https://arxiv.org/abs/1507.06527 | LSTM vs frame stack on ALE | frame stack vs MinGRU ablation | sota_wallclock: memory (via POPGym Arcade snippet) |
+| POPGym Arcade, 2025 | https://arxiv.org/abs/2503.01450 | GPU pixel POMDPs; memory vs stacking | frame stack vs recurrence | sota_wallclock: snippet |
+| Theoretical and Empirical Analysis of Sparse Convolution, Tuteja et al., 2026 (SC'26 workshop) | https://arxiv.org/abs/2611.17212 | A100 sparse-conv break-even ~91-92%, max 1.65x at 98% | break-even discussion (Sec. 6) | interdisciplinary: opened (partial HTML; Fig. 5 values from summary) |
+| When deep learning models on GPU can be accelerated by taking advantage of unstructured sparsity, Pietroń & Żurek, 2020 | https://arxiv.org/abs/2011.06295 | Sparse path only pays above ~78-90% | Sec. 6 | interdisciplinary: opened (partial HTML) |
+| Exploiting NVIDIA Ampere Structured Sparsity with cuSPARSELt, Busato & Pool, 2020 | https://developer.nvidia.com/blog/exploiting-ampere-structured-sparsity-with-cusparselt/ | 2:4 GEMM 1.3-1.6x on large BERT GEMMs | reject 2:4 | interdisciplinary: opened (full) |
+| Accelerating Transformer Pre-training with 2:4 Sparsity, Hu et al., 2024 | https://arxiv.org/abs/2404.01847 | End-to-end 2:4 training only ~1.2x | reject 2:4 | interdisciplinary: opened (partial; Table 11 from summary) |
+| Accelerating Transformer Inference and Training with 2:4 Activation Sparsity, Haziza et al., 2025 | https://arxiv.org/abs/2503.16672 | Backward sparsity is hard (reduction-dim only) | reject 2:4 | interdisciplinary: opened (full HTML) |
+| Exploiting Activation based Gradient Output Sparsity to Accelerate Backpropagation in CNNs, Sarma et al., 2021 | https://arxiv.org/abs/2109.07710 | Backward sparsity gains only on a simulated accelerator | related work (training-side sparsity) | interdisciplinary: opened (partial) |
+| SparseTem, Wang et al., 2024 | https://arxiv.org/abs/2410.20790 | DeltaCNN-style 1.57-1.79x on RTX 4090, inference only | related work | interdisciplinary: opened (partial) |
+| ResidualViT for Efficient Temporally Dense Video Encoding, Soldan et al., 2025 | https://arxiv.org/abs/2509.13255 | I-frame features + residual tokens, 2.5x, frozen ViT | related work (token path) | interdisciplinary: opened (partial) |
+| CATS: Combined Activation and Temporal Suppression, Zhu et al., WACV 2024 | https://openaccess.thecvf.com/content/WACV2024/papers/Zhu_CATS_Combined_Activation_and_Temporal_Suppression_for_Efficient_Network_Inference_WACV_2024_paper.pdf | Train with delta-sparsity penalty | Sec. 2 ablation | interdisciplinary: search only (403 on fetch) |
+| RGB no more: Minimally-decoded JPEG Vision Transformers, Park & Johnson, 2023 | https://arxiv.org/abs/2211.16421 | Training gains come from skipped decoding (up to 39.2%) | related work | interdisciplinary: opened (partial) |
+| CNNs for JPEGs: A Study in Computational Cost, dos Santos, Sebe, Almeida, 2020/2023 | https://arxiv.org/abs/2012.14426 | DCT input is not cheaper per se | reject DCT-domain arm | interdisciplinary: opened (partial) |
+| Mimic The Raw Domain, Battash et al., 2020 | https://arxiv.org/abs/1911.08206 | I-frame + residuals, no motion vectors | residual-only input | interdisciplinary: opened (most of text) |
+| CodecSight, Zou et al., 2026 | https://arxiv.org/abs/2604.06036 | Codec signals pick patches to recompute; 3-5.4x but approximate | contrast for exact skip flags | interdisciplinary: opened (partial) |
+| Deep Contextual Video Compression (DCVC), Li, Li, Lu, 2021; DCVC-FM, 2024 | https://arxiv.org/abs/2109.15047 ; https://arxiv.org/abs/2402.17414 | Conditional coding; periodic reference refresh | per-env reference refresh (Breakout) | interdisciplinary: search only |
+| LUT-NN, Tang et al., MobiCom 2023 | https://arxiv.org/abs/2302.03213 | Precomputed centroid x weight tables, soft-PQ training; lookups slower than FLOPs suggest | top transfer 1 (exact centroids) | interdisciplinary: opened (partial) |
+| TabConv: Low-Computation CNN Inference via Table Lookups, Gupta et al., CF 2024 | https://arxiv.org/abs/2404.05872 | PQ tables for conv; big table memory | Sec. 4 contrast | interdisciplinary: opened (partial) |
+| Local Binary Convolutional Neural Networks, Juefei-Xu, Boddeti, Savvides, CVPR 2017 | https://arxiv.org/abs/1608.06049 | Fixed sparse filters + learned 1x1 mix | fixed-front-end baseline | interdisciplinary: search only |
+| AdderNet, Chen et al., CVPR 2020 | https://arxiv.org/abs/1912.13200 | Multiplication-free conv; no GPU kernels | rejected | interdisciplinary: search only |
+| MarioNette: Self-Supervised Sprite Learning, Smirnov et al., NeurIPS 2021 | https://arxiv.org/abs/2104.14553 | Learn a sprite dictionary from game frames | atlas for envs without a draw list | interdisciplinary: search only |
+| Vello sparse strips (Levien talk + README), 2025 | https://skia.googlesource.com/external/github.com/linebender/vello/+/refs/heads/main/sparse_strips | Per-tile command lists, coarse binning | sprite-to-window binning | interdisciplinary: search only |
+| Deferred Rendering for Current and Future Rendering Pipelines, Intel (Lauritzen), 2010 | https://www.intel.com/content/www/us/en/developer/articles/technical/deferred-rendering-for-current-and-future-rendering-pipelines.html | Tile-based culling in compute shaders | sprite-to-window binning | interdisciplinary: search only |
+| Token Merging: Your ViT But Faster, Bolya et al., ICLR 2023 | https://arxiv.org/abs/2210.09461 | Physical token reduction gives training speedup (1.5x DeiT-S) | token path (Sec. 7) | interdisciplinary: opened (partial) |
+| Not All Patches are What You Need (EViT), Liang et al., ICLR 2022 | https://arxiv.org/abs/2202.07800 | Fuse dropped tokens into one token | background token | interdisciplinary: opened (partial) |
+| DynamicViT, Rao et al., NeurIPS 2021 | https://arxiv.org/abs/2106.02034 | Masked pruning in training gives no training speedup | Sec. 7 lesson | interdisciplinary: abstract only |
+| Efficient Video Transformers with Spatial-Temporal Token Selection (STTS), Wang et al., ECCV 2022 | https://arxiv.org/abs/2111.11591 | Differentiable top-K token selection | Sec. 7 | interdisciplinary: opened (partial) |
+| A Unified Theory of Early Visual Representations from Retina to Cortex, Lindsey, Ocko, Ganguli, Deny, ICLR 2019 | https://arxiv.org/abs/1901.00945 | Narrow retinal bottleneck (1-4 ch) | top transfer 3 | interdisciplinary: opened (partial) |
+| Learning to Perceive in Deep Model-Free RL, Querido, Sardinha, Melo, 2023 | https://arxiv.org/abs/2301.03730 | Glimpses: 86% fewer pixels, Pong tie, SpaceInvaders worse | reject learned gaze | interdisciplinary: opened (partial; GBAC tables from summary) |
+| Learning Actions and Control of Focus of Attention with a Log-Polar-like Sensor, Göransson & Krueger, 2023 | https://arxiv.org/abs/2309.12634 | Log-polar input, 5x less data on Pong/Breakout | related work | interdisciplinary: search only |
+| Deep Predictive Coding Networks (PredNet), Lotter, Kreiman, Cox, ICLR 2017 | https://arxiv.org/abs/1605.08104 | Forward only prediction errors | related work | interdisciplinary: search only |
+| Leveraging Event Streams with Deep RL for End-to-End UAV Tracking, Souissi, Fradi, Papadakis, 2024 | https://arxiv.org/abs/2410.14685 | Event RL densifies events into frames | related work | interdisciplinary: opened (full) |
+| event2vec, 2025 | https://arxiv.org/abs/2504.15371 | Events as tokens for GPU efficiency | token path related work | interdisciplinary: search only |
+| Qin, spike sparsity on SIMD hardware (Temporal Aggregated Convolution), 2026 | https://arxiv.org/abs/2603.13810 | Five sparse-spike methods lose to dense conv | Sec. 2 caution | interdisciplinary: search extract |
+| Look Ma, No Bubbles! Low-Latency Megakernel for Llama-1B, Spector et al., 2025 | https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles | Launch cost ~2.1 us (1.3 us with graphs) | Sec. 6 (reject megakernel) | interdisciplinary: opened (full) |
+| Understanding GPU Megakernels: Why Residency Can Mislead, Qiang et al., 2026 | https://arxiv.org/abs/2611.00495 | Separate kernels with PDL beat ordered persistent by 5.7% | Sec. 6 | interdisciplinary: opened (partial) |
+| Jetfire: INT8 Transformer Pretraining, Xi et al., ICML 2024 | https://arxiv.org/abs/2403.12422 | INT8 training 1.42x per block | Sec. 6 (low priority) | interdisciplinary: search extract |
+| When and Why to Use TMA, 2026 | https://arxiv.org/abs/2610.34907 | TMA vs cp.async characterization | Sec. 6 | interdisciplinary: search only |
+| NVIDIA A100 datasheet | https://images.nvidia.com/data-center/a100/a100-datasheet.pdf | bf16 312 / int8 624 TOPS, 2x with 2:4 | Sec. 6 | interdisciplinary: search extract |
+| Temporally Efficient Deep Learning with Spikes, O'Connor & Welling, 2017 | https://arxiv.org/abs/1706.04159 | delta coding breaks when weights change: motivates background reference over previous-frame cache | related work, design B motivation | lead_searches: snippet |
+| Sideways: Depth-Parallel Training of Video Models, Malinowski et al., 2020 | https://arxiv.org/abs/2001.06232 | approximate activation reuse during video training | related work (approximate training reuse) | lead_searches: snippet |
+| EVA2: Exploiting Temporal Redundancy in Live Computer Vision, Buckler et al., 2018 | https://arxiv.org/abs/1803.06312 | motion-compensated activation reuse; argues deltas miss the real bottleneck | related work, kernel-cost argument | lead_searches: snippet |
+| MotionDeltaCNN, Parger et al., 2022 | https://arxiv.org/abs/2210.09887 | camera motion eats 40-60% of delta savings | related work; Atari scrolling games caveat | lead_searches: snippet |
+| Event Neural Networks, Dutson et al., 2022 | https://arxiv.org/abs/2112.00891 | event-style sparse updates for frame CNNs | related work | lead_searches: snippet |
+| High-efficiency sparse convolution operator for event-based cameras, 2025 (Frontiers) | https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11936924/ | claims first sparse conv faster than dense on event data: break-even is hard | kernel-design discussion | lead_searches: snippet |
+| Deep Neural Networks with Box Convolutions, Burkov & Lempitsky, 2018 | https://papers.nips.cc/paper/7859-deep-neural-networks-with-box-convolutions | learned box filters via integral images | design C lineage | lead_searches: snippet |
+| MobileNeRF (via Neural Rendering hardware review), Chen et al., 2023 | https://arxiv.org/abs/2208.00277 | precompute and store an encoder's output | design C/lookup analogy | lead_searches: snippet (via review 2402.00028) |
+| Hadamax Encoding, Kooi, Yang & François-Lavet, NeurIPS 2025 | https://arxiv.org/abs/2505.15345 | strongest model-free Atari encoder; accuracy, extra compute | baseline encoder candidate; related work | lead_searches: snippet |
+| SPIRL: salient patch selection with MAE background separation, 2024 | https://arxiv.org/abs/2402.03329 | separate background from moving objects, keep salient patches | related work (patch selection) | lead_searches: snippet |
+| A Differentiable Atari VCS, 2026 | https://arxiv.org/abs/2606.22447 | different "Jaxtari" numbers (3M steps/s, GTX 1080 Ti): name clash, check before citing | footnote | lead_searches: snippet |
+| TResNet: High Performance GPU-Dedicated Architecture, Ridnik et al., WACV 2021 | https://arxiv.org/abs/2003.13630 | space-to-depth stem instead of strided conv, because low-FLOP layers are memory-bound on GPUs | dense baseline: conv1 8x8/4 rewritten as space-to-depth (4x4 -> 16 ch) + 2x2 conv removes our im2col pass; strengthens the fair baseline | lead_searches: snippet |
+| No More Strided Convolutions or Pooling (SPD-Conv), Sunkara & Luo, 2022 | https://arxiv.org/abs/2208.03641 | SPD + non-strided conv for low-res images and small objects | same as above; small-sprite argument | lead_searches: snippet |
+| Impoola: The Power of Average Pooling for Image-Based Deep RL, 2025 | https://arxiv.org/abs/2503.05546 | global average pooling shrinks the projection; Impala-CNN beats Nature-CNN | encoder-architecture related work; projection cost | lead_searches: snippet |
+| Background-modeling-based coding for surveillance video (background reference prediction), Zhang et al., IEEE TIP 2014 | https://idm.pku.edu.cn/__local/C/B0/FC/F0CA27B409E95E59F7DE080BBDA_B2F4ACB5_6539FE.pdf | codecs keep a modeled background picture as a long-term reference and code frames as background differences: the codec analogue of designs G and B | intro/related work (interdisciplinary motivation) | lead_searches: snippet |
+| Optimizing hierarchical prediction in HEVC with a background G-picture, IEEE TIP 2014 | (PKU IDM PDF via search) | background as long-term reference can hurt foreground blocks: analogue of per-env reference drift on Breakout | discussion of Breakout's changing background | lead_searches: snippet |
+| Motion background modeling for moving-camera surveillance coding, IEEE TMM 2018 | https://doi.org/10.1109/TMM.2018.2829163 | running-average background with global motion compensation | future work: scrolling games | lead_searches: snippet |
+| Effective Image Differencing with ConvNets for Real-time Transient Hunting (TransiNet), Sedaghat & Mahabal, 2018 | https://arxiv.org/abs/1710.01422 | astronomy: template subtraction then CNN; learned differencing | intro analogy for background-subtracted CNN input | lead_searches: snippet |
+| Tucker et al. 2017, CNN on reference-subtracted optical images | https://academic.oup.com/mnras/article/472/3/3101/4093080 | CNNs work well on difference images | intro analogy | lead_searches: snippet |
+| There's no difference: CNNs for transient detection without difference imaging, 2022 | https://arxiv.org/abs/2203.07390 | bypass subtraction; subtraction is the bottleneck there (opposite cost structure to ours: our background is free and exact) | discussion | lead_searches: snippet |
+
 ## Engineering lessons worth citing or footnoting
 
 - Coverage-based "over" compositing mis-blends pixels shared by abutting shapes
