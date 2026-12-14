@@ -466,3 +466,39 @@ Pong 10M: raw 2.1-2.6M, G 1.6-2.9M). Pong's step resolution is one checkpoint (1
 2.1M vs 2.4M is about two checkpoints. The G arm's numbers changed between the `__constant__`
 and `__ldg` builds (codegen), which shows how sensitive individual seeds are. The effect is
 consistent in direction on both tasks, but it is not yet a significance claim.
+
+## Amendment 14 (2026-12-14, before the runs): pixel builds with the state arms' configs
+
+- **Question:** how much of the pixel-state gap comes from the tuned configs rather than the
+  pixels? M1 put the matmuls (policy width, projection, minibatch work) at 27-35% of pixel kernel
+  time. The tuned pixel configs are 2-4x wider (hidden 64/128 vs 32) and differ in horizon,
+  agents and minibatch.
+- **Arms:** `pixelscu16-sc`, `pongpxcu16-sc`, `apongpxcu4-sc`. These are the current pixel builds
+  (Atari with box rendering, raw input) run with `stockcu-c3`, `pongcu-c3` and `apongcu-c2`'s
+  args, copied unchanged (no tuning). Each job also runs the task's tuned state arm and tuned
+  pixel arm (and G on Breakout and Pong), so every ratio is same-job.
+- **Runs:** horizons, targets, checkpoint steps and seeds 73-77 as in the confirmations
+  (Breakout 35.5M/55M, eval >= 800, 655360; Ocean Pong 5M/10M, >= 16, 131072; Atari Pong
+  30M/80M, >= 16, 1048576). `EVAL_STRIDE=8`, async 0. Evals per amendment 15.
+- **Reported:** per arm, seeds reached, median time (misses infinite), median steps, steps/s,
+  and the pixel/state time ratio for both pixel configs.
+- **Decision rule:** the state config "helps" a pixel build on a task if it reaches the target
+  on at least as many seeds and its median time is lower than the tuned pixel arm's. Otherwise
+  it "does not help". Either way the result is reported. One task does not establish generality.
+
+## Amendment 15 (2026-12-14, before the runs): disjoint env streams for evals
+
+- **Change:** the GPU envs (`breakout.cu`, `pong.cu`, `atari_pong.cu`) read an optional
+  `PUF_ENV_SEED`. When it is set and nonzero, env i's RNG starts from a hash of (seed, i)
+  (`ocean/env_seed.h`) instead of i. `ttt_job.sh` with `EVAL_DISJOINT=1` sets it to the eval
+  seed (train seed + 1000) for every eval. Training never sets it, so training is unchanged.
+  This resolves the "Note on held-out" above: evals no longer replay the training envs' streams.
+- **Gates:** each job's first seed (73) is also scored the old way (`evals_legacy/`). Those
+  files must be byte-identical to the latest earlier job for the same arm (3230578, 3230579,
+  3230561, 3229892, 3229665, 3229977). That shows training and the old eval path are unchanged.
+  The refactored eval search was checked locally against the old loop on 300 random
+  sequences (identical).
+- **Reported:** from now on, numbers use the disjoint evals. Training is deterministic, so
+  for every seed the earlier jobs' evals are the same checkpoints scored on the old streams.
+  The shift per arm (disjoint vs legacy median) is reported, and earlier conclusions are
+  rechecked against it.

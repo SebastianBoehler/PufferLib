@@ -10,6 +10,7 @@
 
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
+#include "../env_seed.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -806,8 +807,9 @@ Env* puf_vec_create(int n, Dict* env_kwargs,
     cudaMemcpyToSymbol(d_bcfg, &g_gpu.cfg, sizeof(GpuBreakoutConfig));
 
     Env* host_envs = (Env*)calloc(n, sizeof(Env));
+    unsigned int env_seed = puf_env_seed();
     for (int i = 0; i < n; i++) {
-        host_envs[i].rng = (unsigned int)(i + 1);
+        host_envs[i].rng = puf_env_stream(env_seed, i, (unsigned int)(i + 1));
         host_envs[i].num_balls = -1;
         host_envs[i].num_agents = 1;
         host_envs[i].tag = 0;

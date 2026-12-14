@@ -17,6 +17,7 @@
 #include <assert.h>
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
+#include "../env_seed.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -295,8 +296,9 @@ Env* puf_vec_create(int n, Dict* kw, obs_t* observations, float* actions, float*
     apong_bg_kernel<<<(OBS_SIZE + 255) / 256, 256>>>();
 #endif
     Env* host = (Env*)calloc(n, sizeof(Env));
+    unsigned int env_seed = puf_env_seed();
     for (int i = 0; i < n; i++) {
-        host[i].rng = i;
+        host[i].rng = puf_env_stream(env_seed, i, i);
         host[i].num_agents = 1;
     }
     cudaMalloc((void**)&g_apong.envs, n * sizeof(Env));

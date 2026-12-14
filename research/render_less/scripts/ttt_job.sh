@@ -80,9 +80,14 @@ done
 # Score checkpoints on held-out episodes (eval seed = train seed + 1000).
 # Coarse pass over every EVAL_STRIDE-th checkpoint plus the last; then the
 # checkpoints before the first coarse pass, in order, until one reaches TARGET.
-evalc() {  # bin ckpt seed csv
+# EVAL_DISJOINT=1 (amendment 15): evals also give the envs their own streams
+# (PUF_ENV_SEED = eval seed; training never sets it, so training is unchanged).
+# The first seed is then also scored the old way into evals_legacy/, which must
+# stay byte-identical to earlier jobs.
+EVAL_DISJOINT=${EVAL_DISJOINT:-0}
+evalc() {  # bin ckpt seed csv env_seed
     local line
-    line=$(timeout 600 "./$1" eval "$2" --headless $(arm_args "${1#puffer_}") \
+    line=$(env ${5:+PUF_ENV_SEED=$5} timeout 600 "./$1" eval "$2" --headless $(arm_args "${1#puffer_}") \
         --base.eval_episodes="$EVAL_EPISODES" \
         --base.eval_agents="$EVAL_AGENTS" --train.minibatch_size=$((EVAL_AGENTS * 32)) \
         --base.seed="$3" 2>&1 | grep CUDA_EVAL | tail -1)
@@ -91,29 +96,43 @@ evalc() {  # bin ckpt seed csv
     echo "$((10#$step)),${score:-nan}" >> "$4"
     echo "${score:-nan}"
 }
-for r in "${runs[@]}"; do
-    IFS='|' read -r name id s <<< "$r"
-    mapfile -t ck < <(ls "$CKPT/$(arm_env "$name")/$id"/*.bin 2>/dev/null | sort)
-    csv="$OUT/evals/$id.csv"; echo "step,score" > "$csv"
-    n=${#ck[@]}
-    [ "$n" -gt 0 ] || { log "no checkpoints for $id"; failed=1; continue; }
-    log "eval $id ($n checkpoints)"
-    first=-1
+eval_run() {  # name id seed csv env_seed
+    local name=$1 id=$2 s=$3 csv=$4 es=$5 i sc first=-1
+    echo "step,score" > "$csv"
+    local n=${#ck[@]}
     for ((i = EVAL_STRIDE - 1; i < n; i += EVAL_STRIDE)); do
-        sc=$(evalc "puffer_$name" "${ck[$i]}" $((s + 1000)) "$csv")
+        sc=$(evalc "puffer_$name" "${ck[$i]}" $((s + 1000)) "$csv" "$es")
         if [ "$first" -lt 0 ] && awk -v a="$sc" -v t="$TARGET" 'BEGIN{exit !(a >= t)}'; then first=$i; fi
     done
     if [ $(( (n - 1) % EVAL_STRIDE )) != $((EVAL_STRIDE - 1)) ]; then
-        sc=$(evalc "puffer_$name" "${ck[$((n - 1))]}" $((s + 1000)) "$csv")
+        sc=$(evalc "puffer_$name" "${ck[$((n - 1))]}" $((s + 1000)) "$csv" "$es")
         # Only the final checkpoint passed: refine the interval before it too.
         if [ "$first" -lt 0 ] && awk -v a="$sc" -v t="$TARGET" 'BEGIN{exit !(a >= t)}'; then first=$((n - 1)); fi
     fi
     if [ "$first" -ge 0 ]; then
         for ((i = first - EVAL_STRIDE + 1; i < first; i++)); do
             [ "$i" -ge 0 ] || continue
-            sc=$(evalc "puffer_$name" "${ck[$i]}" $((s + 1000)) "$csv")
+            sc=$(evalc "puffer_$name" "${ck[$i]}" $((s + 1000)) "$csv" "$es")
             awk -v a="$sc" -v t="$TARGET" 'BEGIN{exit !(a >= t)}' && break
         done
+    fi
+}
+first_seed=${SEEDS%% *}
+for r in "${runs[@]}"; do
+    IFS='|' read -r name id s <<< "$r"
+    mapfile -t ck < <(ls "$CKPT/$(arm_env "$name")/$id"/*.bin 2>/dev/null | sort)
+    [ "${#ck[@]}" -gt 0 ] || { log "no checkpoints for $id"; failed=1; continue; }
+    if [ "$EVAL_DISJOINT" = 1 ]; then
+        log "eval $id (${#ck[@]} checkpoints, disjoint env streams)"
+        eval_run "$name" "$id" "$s" "$OUT/evals/$id.csv" $((s + 1000))
+        if [ "$s" = "$first_seed" ]; then
+            mkdir -p "$OUT/evals_legacy"
+            log "eval $id (legacy env streams)"
+            eval_run "$name" "$id" "$s" "$OUT/evals_legacy/$id.csv" ""
+        fi
+    else
+        log "eval $id (${#ck[@]} checkpoints)"
+        eval_run "$name" "$id" "$s" "$OUT/evals/$id.csv" ""
     fi
 done
 rm -rf "$CKPT"
